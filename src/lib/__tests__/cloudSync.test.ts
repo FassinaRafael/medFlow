@@ -109,6 +109,7 @@ describe("cloudSync", () => {
       expect(after.studyTopics).toHaveLength(0);
       expect(after.reviews).toHaveLength(0);
       expect(after.fieldNotes).toHaveLength(0);
+      expect(after.freeWindowBlocks).toHaveLength(0);
     } finally {
       await testDb.delete();
     }

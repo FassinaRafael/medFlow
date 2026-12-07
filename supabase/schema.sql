@@ -112,6 +112,29 @@ CREATE TABLE IF NOT EXISTS public.field_notes (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- 9. Free Window Planned Blocks
+CREATE TABLE IF NOT EXISTS public.free_window_blocks (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  semester_id UUID NOT NULL REFERENCES public.semesters(id) ON DELETE CASCADE,
+  day_of_week INT NOT NULL CHECK (day_of_week BETWEEN 1 AND 5),
+  start_time TEXT NOT NULL,
+  end_time TEXT NOT NULL CHECK (end_time > start_time),
+  category TEXT NOT NULL CHECK (category IN ('study', 'review', 'workout', 'personal', 'custom')),
+  title TEXT NOT NULL,
+  recurrence TEXT NOT NULL DEFAULT 'once' CHECK (recurrence IN ('once', 'week_a', 'week_b', 'weekly')),
+  date_key DATE,
+  subject_id UUID REFERENCES public.subjects(id) ON DELETE SET NULL,
+  study_format TEXT CHECK (study_format IS NULL OR study_format IN ('theory', 'questions', 'summary', 'flashcards')),
+  exam_id UUID REFERENCES public.exams(id) ON DELETE SET NULL,
+  review_id UUID REFERENCES public.reviews(id) ON DELETE SET NULL,
+  subtype_label TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  completed_dates TEXT[] NOT NULL DEFAULT '{}',
+  logged_minutes INT NOT NULL DEFAULT 0 CHECK (logged_minutes >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Indexes on user_id and all foreign keys
 CREATE INDEX IF NOT EXISTS idx_semesters_user ON public.semesters(user_id);
 CREATE INDEX IF NOT EXISTS idx_practice_locations_user ON public.practice_locations(user_id);
@@ -136,6 +159,11 @@ CREATE INDEX IF NOT EXISTS idx_field_notes_user_created ON public.field_notes(us
 CREATE INDEX IF NOT EXISTS idx_field_notes_semester ON public.field_notes(semester_id);
 CREATE INDEX IF NOT EXISTS idx_field_notes_subject ON public.field_notes(subject_id);
 CREATE INDEX IF NOT EXISTS idx_field_notes_location ON public.field_notes(location_id);
+CREATE INDEX IF NOT EXISTS idx_free_window_blocks_user_sem_day ON public.free_window_blocks(user_id, semester_id, day_of_week);
+CREATE INDEX IF NOT EXISTS idx_free_window_blocks_semester ON public.free_window_blocks(semester_id);
+CREATE INDEX IF NOT EXISTS idx_free_window_blocks_subject ON public.free_window_blocks(subject_id);
+CREATE INDEX IF NOT EXISTS idx_free_window_blocks_exam ON public.free_window_blocks(exam_id);
+CREATE INDEX IF NOT EXISTS idx_free_window_blocks_review ON public.free_window_blocks(review_id);
 
 -- Enable Row Level Security on all tables
 ALTER TABLE public.semesters ENABLE ROW LEVEL SECURITY;
@@ -147,6 +175,7 @@ ALTER TABLE public.exams ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.study_topics ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.field_notes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.free_window_blocks ENABLE ROW LEVEL SECURITY;
 
 -- Policies (strict owner-only access with TO authenticated and select auth.uid())
 CREATE POLICY "Users manage own semesters" ON public.semesters
@@ -190,6 +219,11 @@ CREATE POLICY "Users manage own reviews" ON public.reviews
   WITH CHECK ((select auth.uid()) = user_id);
 
 CREATE POLICY "Users manage own field notes" ON public.field_notes
+  FOR ALL TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
+
+CREATE POLICY "Users manage own free window blocks" ON public.free_window_blocks
   FOR ALL TO authenticated
   USING ((select auth.uid()) = user_id)
   WITH CHECK ((select auth.uid()) = user_id);

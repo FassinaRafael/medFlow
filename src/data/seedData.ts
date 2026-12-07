@@ -3,6 +3,7 @@ import type {
   ClassSession,
   Exam,
   FieldNote,
+  FreeWindowBlock,
   PracticeLocation,
   Semester,
   SpacedReview,
@@ -19,6 +20,7 @@ export interface SeedPayload {
   studyTopics: StudyTopic[];
   reviews: SpacedReview[];
   fieldNotes: FieldNote[];
+  freeWindowBlocks: FreeWindowBlock[];
 }
 
 export const SEED_SEMESTER_P6_ID = "sem-p6-2026-2";
@@ -592,5 +594,6 @@ export function buildInitialSeed(referenceDate = new Date()): SeedPayload {
     studyTopics,
     reviews,
     fieldNotes,
+    freeWindowBlocks: [],
   };
 }

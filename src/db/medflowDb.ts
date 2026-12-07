@@ -4,6 +4,7 @@ import type {
   ClassSession,
   Exam,
   FieldNote,
+  FreeWindowBlock,
   PracticeLocation,
   Semester,
   SpacedReview,
@@ -21,6 +22,7 @@ export class MedFlowDatabase extends Dexie {
   studyTopics!: Table<StudyTopic, string>;
   reviews!: Table<SpacedReview, string>;
   fieldNotes!: Table<FieldNote, string>;
+  freeWindowBlocks!: Table<FreeWindowBlock, string>;
 
   constructor(name = "medflow_db") {
     super(name);
@@ -34,6 +36,18 @@ export class MedFlowDatabase extends Dexie {
       studyTopics: "id, semesterId, subjectId, studiedAt",
       reviews: "id, semesterId, topicId, dueDate, completedAt",
       fieldNotes: "id, semesterId, subjectId, locationId, researchLater, createdAt",
+    });
+    this.version(2).stores({
+      semesters: "id, isActive, isArchived, createdAt",
+      practiceLocations: "id, name",
+      subjects: "id, semesterId, name",
+      classes: "id, semesterId, subjectId, locationId, dayOfWeek, frequency",
+      checklistStates: "id, classId, dateKey",
+      exams: "id, semesterId, subjectId, examDate",
+      studyTopics: "id, semesterId, subjectId, studiedAt",
+      reviews: "id, semesterId, topicId, dueDate, completedAt",
+      fieldNotes: "id, semesterId, subjectId, locationId, researchLater, createdAt",
+      freeWindowBlocks: "id, semesterId, dayOfWeek, recurrence, dateKey, subjectId, examId, reviewId",
     });
   }
 }

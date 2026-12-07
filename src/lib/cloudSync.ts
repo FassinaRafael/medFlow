@@ -4,9 +4,13 @@ import type {
   ClassSession,
   Exam,
   FieldNote,
+  FreeBlockCategory,
+  FreeBlockRecurrence,
+  FreeWindowBlock,
   PracticeLocation,
   Semester,
   SpacedReview,
+  StudyFormat,
   StudyTopic,
   Subject,
 } from "../types/domain";
@@ -30,6 +34,7 @@ export interface LocalSnapshot {
   studyTopics: StudyTopic[];
   reviews: SpacedReview[];
   fieldNotes: FieldNote[];
+  freeWindowBlocks: FreeWindowBlock[];
 }
 
 export const EMPTY_SNAPSHOT: LocalSnapshot = {
@@ -42,6 +47,7 @@ export const EMPTY_SNAPSHOT: LocalSnapshot = {
   studyTopics: [],
   reviews: [],
   fieldNotes: [],
+  freeWindowBlocks: [],
 };
 
 const UUID_REGEX =
@@ -91,6 +97,7 @@ export function remapLegacyIdsToUuids(snapshot: LocalSnapshot): LocalSnapshot {
   for (const t of snapshot.studyTopics) normalizeUuid(t.id, idMap);
   for (const r of snapshot.reviews) normalizeUuid(r.id, idMap);
   for (const n of snapshot.fieldNotes) normalizeUuid(n.id, idMap);
+  for (const b of snapshot.freeWindowBlocks ?? []) normalizeUuid(b.id, idMap);
 
   const semesters: Semester[] = snapshot.semesters.map((s) => ({
     ...s,
@@ -154,6 +161,15 @@ export function remapLegacyIdsToUuids(snapshot: LocalSnapshot): LocalSnapshot {
     locationId: normalizeNullableUuid(n.locationId, idMap),
   }));
 
+  const freeWindowBlocks: FreeWindowBlock[] = (snapshot.freeWindowBlocks ?? []).map((b) => ({
+    ...b,
+    id: normalizeUuid(b.id, idMap),
+    semesterId: normalizeUuid(b.semesterId, idMap),
+    subjectId: normalizeNullableUuid(b.subjectId, idMap),
+    examId: normalizeNullableUuid(b.examId, idMap),
+    reviewId: normalizeNullableUuid(b.reviewId, idMap),
+  }));
+
   return {
     semesters,
     practiceLocations,
@@ -164,6 +180,7 @@ export function remapLegacyIdsToUuids(snapshot: LocalSnapshot): LocalSnapshot {
     studyTopics,
     reviews,
     fieldNotes,
+    freeWindowBlocks,
   };
 }
 
@@ -177,6 +194,7 @@ export type SyncOutboxOperation =
   | { type: "upsert_topic_and_reviews"; topic: StudyTopic; reviews: SpacedReview[] }
   | { type: "upsert_review"; review: SpacedReview }
   | { type: "upsert_field_note"; note: FieldNote }
+  | { type: "upsert_free_window_block"; block: FreeWindowBlock }
   | {
       type: "delete_by_id";
       table:
@@ -185,7 +203,8 @@ export type SyncOutboxOperation =
         | "classes"
         | "exams"
         | "study_topics"
-        | "field_notes";
+        | "field_notes"
+        | "free_window_blocks";
       id: string;
     }
   | { type: "push_snapshot"; snapshot: LocalSnapshot }
@@ -330,6 +349,7 @@ export async function readLocalSnapshot(
     studyTopics,
     reviews,
     fieldNotes,
+    freeWindowBlocks,
   ] = await Promise.all([
     database.semesters.toArray(),
     database.practiceLocations.toArray(),
@@ -340,6 +360,7 @@ export async function readLocalSnapshot(
     database.studyTopics.toArray(),
     database.reviews.toArray(),
     database.fieldNotes.toArray(),
+    database.freeWindowBlocks.toArray(),
   ]);
 
   return {
@@ -352,6 +373,7 @@ export async function readLocalSnapshot(
     studyTopics,
     reviews,
     fieldNotes,
+    freeWindowBlocks,
   };
 }
 
@@ -359,6 +381,7 @@ export async function replaceLocalSnapshot(
   snapshot: LocalSnapshot,
   database: MedFlowDatabase = db,
 ): Promise<void> {
+  const blocks = snapshot.freeWindowBlocks ?? [];
   await database.transaction(
     "rw",
     [
@@ -371,6 +394,7 @@ export async function replaceLocalSnapshot(
       database.studyTopics,
       database.reviews,
       database.fieldNotes,
+      database.freeWindowBlocks,
     ],
     async () => {
       await database.semesters.clear();
@@ -382,6 +406,7 @@ export async function replaceLocalSnapshot(
       await database.studyTopics.clear();
       await database.reviews.clear();
       await database.fieldNotes.clear();
+      await database.freeWindowBlocks.clear();
 
       if (snapshot.semesters.length > 0) await database.semesters.bulkAdd(snapshot.semesters);
       if (snapshot.practiceLocations.length > 0) {
@@ -396,6 +421,7 @@ export async function replaceLocalSnapshot(
       if (snapshot.studyTopics.length > 0) await database.studyTopics.bulkAdd(snapshot.studyTopics);
       if (snapshot.reviews.length > 0) await database.reviews.bulkAdd(snapshot.reviews);
       if (snapshot.fieldNotes.length > 0) await database.fieldNotes.bulkAdd(snapshot.fieldNotes);
+      if (blocks.length > 0) await database.freeWindowBlocks.bulkAdd(blocks);
     },
   );
 }
@@ -517,6 +543,30 @@ function toFieldNoteRow(n: FieldNote, userId: string) {
   };
 }
 
+function toFreeWindowBlockRow(b: FreeWindowBlock, userId: string) {
+  return {
+    id: b.id,
+    user_id: userId,
+    semester_id: b.semesterId,
+    day_of_week: b.dayOfWeek,
+    start_time: b.startTime,
+    end_time: b.endTime,
+    category: b.category,
+    title: b.title,
+    recurrence: b.recurrence,
+    date_key: b.dateKey,
+    subject_id: b.subjectId,
+    study_format: b.studyFormat,
+    exam_id: b.examId,
+    review_id: b.reviewId,
+    subtype_label: b.subtypeLabel,
+    notes: b.notes,
+    completed_dates: b.completedDates,
+    logged_minutes: b.loggedMinutes,
+    created_at: b.createdAt,
+  };
+}
+
 function assertNoError(error: { message: string } | null): void {
   if (error) {
     throw new Error(error.message);
@@ -595,6 +645,14 @@ export async function pushSnapshotToCloud(
       .upsert(snapshot.fieldNotes.map((n) => toFieldNoteRow(n, userId)), { onConflict: "id" });
     assertNoError(error);
   }
+
+  const freeBlocks = snapshot.freeWindowBlocks ?? [];
+  if (freeBlocks.length > 0) {
+    const { error } = await supabase
+      .from("free_window_blocks")
+      .upsert(freeBlocks.map((b) => toFreeWindowBlockRow(b, userId)), { onConflict: "id" });
+    assertNoError(error);
+  }
 }
 
 export async function executeOutboxOperation(
@@ -629,6 +687,9 @@ export async function executeOutboxOperation(
       return;
     case "upsert_field_note":
       await cloudMutations.upsertFieldNote(operation.note, userId);
+      return;
+    case "upsert_free_window_block":
+      await cloudMutations.upsertFreeWindowBlock(operation.block, userId);
       return;
     case "delete_by_id":
       await cloudMutations.deleteById(operation.table, operation.id, userId);
@@ -743,7 +804,7 @@ export async function pullCloudToLocal(
 async function fetchRemoteSnapshotFromSupabase(userId: string): Promise<LocalSnapshot> {
   if (!supabase) return EMPTY_SNAPSHOT;
 
-  const [semRes, locRes, subRes, clsRes, chkRes, exmRes, topRes, revRes, noteRes] =
+  const [semRes, locRes, subRes, clsRes, chkRes, exmRes, topRes, revRes, noteRes, freeRes] =
     await Promise.all([
       supabase.from("semesters").select("*").eq("user_id", userId),
       supabase.from("practice_locations").select("*").eq("user_id", userId),
@@ -754,6 +815,7 @@ async function fetchRemoteSnapshotFromSupabase(userId: string): Promise<LocalSna
       supabase.from("study_topics").select("*").eq("user_id", userId),
       supabase.from("reviews").select("*").eq("user_id", userId),
       supabase.from("field_notes").select("*").eq("user_id", userId),
+      supabase.from("free_window_blocks").select("*").eq("user_id", userId),
     ]);
 
   assertNoError(semRes.error);
@@ -765,6 +827,7 @@ async function fetchRemoteSnapshotFromSupabase(userId: string): Promise<LocalSna
   assertNoError(topRes.error);
   assertNoError(revRes.error);
   assertNoError(noteRes.error);
+  assertNoError(freeRes.error);
 
   return {
     semesters: (semRes.data ?? []).map((r) => ({
@@ -854,12 +917,33 @@ async function fetchRemoteSnapshotFromSupabase(userId: string): Promise<LocalSna
       researchLater: Boolean(r.research_later),
       createdAt: String(r.created_at),
     })),
+    freeWindowBlocks: (freeRes.data ?? []).map((r) => ({
+      id: String(r.id),
+      semesterId: String(r.semester_id),
+      dayOfWeek: Number(r.day_of_week) as FreeWindowBlock["dayOfWeek"],
+      startTime: String(r.start_time).slice(0, 5),
+      endTime: String(r.end_time).slice(0, 5),
+      category: (r.category as FreeBlockCategory) ?? "custom",
+      title: String(r.title),
+      recurrence: (r.recurrence as FreeBlockRecurrence) ?? "once",
+      dateKey: r.date_key ? String(r.date_key).slice(0, 10) : null,
+      subjectId: r.subject_id ? String(r.subject_id) : null,
+      studyFormat: r.study_format ? (String(r.study_format) as StudyFormat) : null,
+      examId: r.exam_id ? String(r.exam_id) : null,
+      reviewId: r.review_id ? String(r.review_id) : null,
+      subtypeLabel: String(r.subtype_label ?? ""),
+      notes: String(r.notes ?? ""),
+      completedDates: Array.isArray(r.completed_dates) ? r.completed_dates.map(String) : [],
+      loggedMinutes: Number(r.logged_minutes ?? 0),
+      createdAt: String(r.created_at),
+    })),
   };
 }
 
 async function deleteAllCloudRowsForUser(userId: string): Promise<void> {
   if (!supabase) return;
   const tables = [
+    "free_window_blocks",
     "field_notes",
     "reviews",
     "study_topics",
@@ -908,7 +992,8 @@ export async function syncOnSignIn(
   const hasAnyCloudData =
     snapshot.semesters.length > 0 ||
     snapshot.practiceLocations.length > 0 ||
-    snapshot.fieldNotes.length > 0;
+    snapshot.fieldNotes.length > 0 ||
+    (snapshot.freeWindowBlocks?.length ?? 0) > 0;
 
   return { action: hasAnyCloudData ? "pulled_cloud" : "started_clean" };
 }
@@ -1073,6 +1158,13 @@ export const cloudMutations = {
       .upsert(toFieldNoteRow(note, userId), { onConflict: "id" });
     assertNoError(error);
   },
+  async upsertFreeWindowBlock(block: FreeWindowBlock, userId: string): Promise<void> {
+    if (!supabase) return;
+    const { error } = await supabase
+      .from("free_window_blocks")
+      .upsert(toFreeWindowBlockRow(block, userId), { onConflict: "id" });
+    assertNoError(error);
+  },
   async deleteById(
     table:
       | "practice_locations"
@@ -1080,7 +1172,8 @@ export const cloudMutations = {
       | "classes"
       | "exams"
       | "study_topics"
-      | "field_notes",
+      | "field_notes"
+      | "free_window_blocks",
     id: string,
     userId: string,
   ): Promise<void> {

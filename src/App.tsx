@@ -7,7 +7,7 @@ import { ClassDetailSheet } from "./components/ClassDetailSheet";
 import { ClassFormModal } from "./components/ClassFormModal";
 import { ExamModal } from "./components/ExamModal";
 import { FieldNoteModal } from "./components/FieldNoteModal";
-import { FocusTimerModal } from "./components/FocusTimerModal";
+import { FreeWindowPlannerSheet } from "./components/FreeWindowPlannerSheet";
 import { LocationModal } from "./components/LocationModal";
 import { OnboardingTourModal } from "./components/OnboardingTourModal";
 import { SemesterModal } from "./components/SemesterModal";
@@ -25,19 +25,23 @@ import {
   deleteClassSession,
   deleteExam,
   deleteFieldNote,
+  deleteFreeWindowBlock,
   deletePracticeLocation,
   deleteStudyTopic,
   deleteSubject,
   importSemesterBatch,
+  logFreeWindowBlockMinutes,
   resetLocalToSeedOnly,
   resetToSeed,
   saveClassSession,
   saveExam,
   saveFieldNote,
+  saveFreeWindowBlock,
   savePracticeLocation,
   saveSubject,
   seedIfEmpty,
   toggleChecklistItem,
+  toggleFreeWindowBlockCompleted,
   toggleReviewCompleted,
   updateSemester,
 } from "./db/repository";
@@ -66,6 +70,7 @@ import type {
   DayOfWeek,
   Exam,
   FieldNote,
+  FreeWindowContext,
   PracticeLocation,
   Semester,
   Subject,
@@ -204,7 +209,7 @@ export function App() {
   } | null>(null);
   const [classModalOpen, setClassModalOpen] = useState(false);
   const [editingClass, setEditingClass] = useState<ClassSession | null>(null);
-  const [focusLabel, setFocusLabel] = useState<string | null>(null);
+  const [plannerContext, setPlannerContext] = useState<FreeWindowContext | null>(null);
 
   const [subjectModalState, setSubjectModalState] = useState<{
     open: boolean;
@@ -325,6 +330,7 @@ export function App() {
   const studyTopics = useLiveQuery(() => db.studyTopics.toArray(), []) ?? [];
   const reviews = useLiveQuery(() => db.reviews.toArray(), []) ?? [];
   const fieldNotes = useLiveQuery(() => db.fieldNotes.toArray(), []) ?? [];
+  const freeWindowBlocks = useLiveQuery(() => db.freeWindowBlocks.toArray(), []) ?? [];
 
   const activeSemester = semesters.find((s) => s.isActive) ?? semesters[0];
   const currentSemester =
@@ -346,6 +352,7 @@ export function App() {
   const currentExams = exams.filter((e) => e.semesterId === currentSemesterId);
   const currentTopics = studyTopics.filter((t) => t.semesterId === currentSemesterId);
   const currentReviews = reviews.filter((r) => r.semesterId === currentSemesterId);
+  const currentFreeBlocks = freeWindowBlocks.filter((b) => b.semesterId === currentSemesterId);
 
   const pendingReviewsCount = getPendingReviewsCount(currentReviews, todayKey);
   const dueReviewsToday = getDueReviewsForDate(currentReviews, todayKey);
@@ -528,6 +535,7 @@ export function App() {
                 checklistStates={checklistStates}
                 dueReviews={dueReviewsToday}
                 topics={currentTopics}
+                freeWindowBlocks={currentFreeBlocks}
                 pendingReviewsCount={pendingReviewsCount}
                 selectedClassId={detailClassLive?.id ?? null}
                 previewMondayOnWeekend={previewMondayOnWeekend}
@@ -540,7 +548,19 @@ export function App() {
                   });
                 }}
                 onToggleReview={handleToggleReview}
-                onOpenFocusTimer={(label) => setFocusLabel(label)}
+                onToggleFreeBlockCompleted={(blockId, dateKey) => {
+                  if (currentSemester?.isArchived) return;
+                  void toggleFreeWindowBlockCompleted(blockId, dateKey)
+                    .then((updated) => {
+                      if (!updated) return;
+                      const done = updated.completedDates.includes(dateKey);
+                      showToast(done ? "Atividade concluída." : "Atividade reaberta.");
+                    })
+                    .catch((err) => {
+                      showToast(formatErrorMessage(err, "Erro ao atualizar atividade."), "error");
+                    });
+                }}
+                onOpenWindowPlanner={(ctx) => setPlannerContext(ctx)}
                 onNavigateToStudies={() => setActiveTab("estudos")}
                 onNavigateToSettings={() => setOverlay("settings")}
                 onStartImport={() => openImportFrom("none")}
@@ -583,12 +603,13 @@ export function App() {
                 classes={currentClasses}
                 subjects={currentSubjects}
                 locations={locations}
+                freeWindowBlocks={currentFreeBlocks}
                 onOpenAddClass={() => {
                   setEditingClass(null);
                   setClassModalOpen(true);
                 }}
                 onOpenClassDetail={(cls, dateKey) => setDetailTarget({ cls, dateKey })}
-                onOpenFocusTimer={(label) => setFocusLabel(label)}
+                onOpenWindowPlanner={(ctx) => setPlannerContext(ctx)}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 onStartImport={() => openImportFrom("none")}
               />
@@ -714,10 +735,33 @@ export function App() {
         }}
       />
 
-      <FocusTimerModal
-        open={focusLabel !== null}
-        windowLabel={focusLabel ?? ""}
-        onClose={() => setFocusLabel(null)}
+      <FreeWindowPlannerSheet
+        windowContext={plannerContext}
+        semesterId={currentSemesterId || activeSemesterId}
+        isReadOnly={currentSemester?.isArchived ?? false}
+        subjects={currentSubjects}
+        exams={currentExams}
+        reviews={currentReviews}
+        topics={currentTopics}
+        blocks={currentFreeBlocks}
+        onClose={() => setPlannerContext(null)}
+        onSaveBlock={saveFreeWindowBlock}
+        onDeleteBlock={deleteFreeWindowBlock}
+        onToggleBlockCompleted={async (blockId, dateKey) => {
+          const updated = await toggleFreeWindowBlockCompleted(blockId, dateKey);
+          if (updated) {
+            showToast(
+              updated.completedDates.includes(dateKey)
+                ? "Atividade concluída."
+                : "Atividade reaberta.",
+            );
+          }
+        }}
+        onLogFocusMinutes={async (blockId, minutes) => {
+          await logFreeWindowBlockMinutes(blockId, minutes);
+        }}
+        onToggleReview={handleToggleReview}
+        onNotify={showToast}
       />
 
       <SubjectModal

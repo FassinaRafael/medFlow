@@ -7,6 +7,7 @@ interface AdaptivePanelProps {
   children: ReactNode;
   contentClassName?: string;
   variant?: "drawer" | "dialog";
+  drawerWidthClass?: string;
 }
 
 const FOCUSABLE_SELECTOR = [
@@ -31,6 +32,7 @@ export function AdaptivePanel({
   children,
   contentClassName = "gap-md",
   variant = "drawer",
+  drawerWidthClass = "lg:w-[360px]",
 }: AdaptivePanelProps) {
   const panelRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -123,7 +125,7 @@ export function AdaptivePanel({
         className={`w-full max-w-[520px] mx-auto bg-surface-card border-t border-outline shadow-[0_-8px_24px_rgba(15,23,42,0.12)] px-page-margin pt-sm pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] flex flex-col max-h-[90vh] overflow-hidden overscroll-contain outline-none animate-sheet-up rounded-t-[20px] ${
           isDialog
             ? "lg:w-full lg:max-w-[520px] lg:h-auto lg:max-h-[85vh] lg:rounded-lg lg:border lg:border-outline lg:shadow-[0_16px_40px_rgba(15,23,42,0.16)] lg:mx-auto lg:p-lg lg:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] lg:animate-fade-in"
-            : "lg:w-[360px] lg:max-w-none lg:mx-0 lg:h-screen lg:max-h-screen lg:rounded-none lg:border-t-0 lg:border-l lg:border-outline lg:shadow-[-8px_0_24px_rgba(15,23,42,0.10)] lg:p-lg lg:pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] lg:animate-drawer-in"
+            : `${drawerWidthClass} lg:max-w-none lg:mx-0 lg:h-screen lg:max-h-screen lg:rounded-none lg:border-t-0 lg:border-l lg:border-outline lg:shadow-[-8px_0_24px_rgba(15,23,42,0.10)] lg:p-lg lg:pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] lg:animate-drawer-in`
         } ${contentClassName}`}
       >
         <div

@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import type { User as AuthUser } from "@supabase/supabase-js";
+import { FreeBlockCategoryIcon } from "../components/FreeWindowPlannerSheet";
 import type { CloudSyncState } from "../lib/cloudSync";
 import {
   getClassBadgeClasses,
@@ -30,8 +31,15 @@ import {
   formatFullPtDate,
   getIsoWeekday,
   getWeekdayMediumName,
+  timeToMinutes,
   toDateKey,
 } from "../lib/dateUtils";
+import {
+  computeWindowOccupancy,
+  formatMinutesBrief,
+  getBlocksForWindow,
+  isBlockCompletedOnDate,
+} from "../lib/freeWindowEngine";
 import {
   computeDayTimeline,
   findNextPractice,
@@ -42,6 +50,8 @@ import type {
   ChecklistState,
   ClassSession,
   DayOfWeek,
+  FreeWindowBlock,
+  FreeWindowContext,
   PracticeLocation,
   Semester,
   SpacedReview,
@@ -62,6 +72,7 @@ interface TodayScreenProps {
   checklistStates: ChecklistState[];
   dueReviews: SpacedReview[];
   topics: StudyTopic[];
+  freeWindowBlocks: FreeWindowBlock[];
   pendingReviewsCount: number;
   selectedClassId: string | null;
   previewMondayOnWeekend: boolean;
@@ -69,7 +80,8 @@ interface TodayScreenProps {
   onOpenClassDetail: (cls: ClassSession, dateKey: string) => void;
   onToggleChecklistItem: (classId: string, dateKey: string, item: string) => void;
   onToggleReview: (reviewId: string) => void;
-  onOpenFocusTimer: (label: string) => void;
+  onToggleFreeBlockCompleted: (blockId: string, dateKey: string) => void;
+  onOpenWindowPlanner: (context: FreeWindowContext) => void;
   onNavigateToStudies: () => void;
   onNavigateToSettings: () => void;
   onStartImport: () => void;
@@ -78,6 +90,13 @@ interface TodayScreenProps {
   user: AuthUser | null;
   syncState: CloudSyncState;
   onOpenAuth: () => void;
+}
+
+function inferShiftLabel(startTime: string): "MANHÃ" | "TARDE" | "NOITE" {
+  const mins = timeToMinutes(startTime);
+  if (mins < timeToMinutes("12:00")) return "MANHÃ";
+  if (mins < timeToMinutes("18:00")) return "TARDE";
+  return "NOITE";
 }
 
 const SYNC_BANNER_DISMISSED_KEY = "medflow_sync_banner_dismissed_v1";
@@ -94,6 +113,7 @@ export function TodayScreen({
   checklistStates,
   dueReviews,
   topics,
+  freeWindowBlocks,
   pendingReviewsCount,
   selectedClassId,
   previewMondayOnWeekend,
@@ -101,7 +121,8 @@ export function TodayScreen({
   onOpenClassDetail,
   onToggleChecklistItem,
   onToggleReview,
-  onOpenFocusTimer,
+  onToggleFreeBlockCompleted,
+  onOpenWindowPlanner,
   onNavigateToStudies,
   onNavigateToSettings,
   onStartImport,
@@ -151,12 +172,11 @@ export function TodayScreen({
       : null
     : (isoWeekday as DayOfWeek);
 
+  const effectiveParity: WeekParity =
+    isWeekend && previewMondayOnWeekend ? invertWeekParity(weekParity) : weekParity;
+
   const dayClasses = effectiveDay
-    ? getClassesForDay(
-        classes,
-        effectiveDay,
-        isWeekend && previewMondayOnWeekend ? invertWeekParity(weekParity) : weekParity,
-      )
+    ? getClassesForDay(classes, effectiveDay, effectiveParity)
     : [];
   const fullTimeline = computeDayTimeline(dayClasses);
   const mobileTimeline = fullTimeline.filter((block) => {
@@ -539,7 +559,17 @@ export function TodayScreen({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onOpenFocusTimer("Estudo de fim de semana")}
+                      onClick={() =>
+                        onOpenWindowPlanner({
+                          dayOfWeek: 1,
+                          dateKey: todayKey,
+                          weekParity,
+                          startTime: "08:00",
+                          endTime: "12:00",
+                          shiftLabel: "FIM DE SEMANA",
+                          initialMode: "focus",
+                        })
+                      }
                       className="px-md py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
                     >
                       Iniciar foco
@@ -567,7 +597,17 @@ export function TodayScreen({
                         </p>
                         <button
                           type="button"
-                          onClick={() => onOpenFocusTimer("Sessão livre de estudos")}
+                          onClick={() =>
+                            onOpenWindowPlanner({
+                              dayOfWeek: effectiveDay ?? 1,
+                              dateKey: timelineDateKey,
+                              weekParity: effectiveParity,
+                              startTime: "08:00",
+                              endTime: "12:00",
+                              shiftLabel: "MANHÃ",
+                              initialMode: "focus",
+                            })
+                          }
                           className="self-start inline-flex items-center gap-xs px-md py-2 min-h-[40px] bg-surface-card border border-outline rounded-md font-label text-label-md text-primary hover:bg-surface-subtle"
                         >
                           <Play className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -577,6 +617,20 @@ export function TodayScreen({
                     ) : (
                       mobileTimeline.map((block) => {
                         if (block.kind === "free") {
+                          const plannedBlocks = getBlocksForWindow(freeWindowBlocks, {
+                            semesterId: semester.id,
+                            dayOfWeek: effectiveDay ?? 1,
+                            weekParity: effectiveParity,
+                            dateKey: timelineDateKey,
+                            windowStart: block.startTime,
+                            windowEnd: block.endTime,
+                          });
+                          const occupancy = computeWindowOccupancy(
+                            block.startTime,
+                            block.endTime,
+                            plannedBlocks,
+                          );
+
                           return (
                             <div key={block.id} className="grid grid-cols-[48px_1fr] gap-md items-start">
                               <div className="pt-xs flex flex-col items-end tabular-nums">
@@ -590,28 +644,91 @@ export function TodayScreen({
 
                               <article className="bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-md flex flex-col gap-sm">
                                 <div className="flex items-start justify-between gap-sm">
-                                  <span
-                                    role="status"
-                                    className="inline-flex items-center px-sm py-xs rounded-full bg-surface-card border border-outline text-on-surface-secondary font-label text-label-sm uppercase tracking-wider"
-                                  >
-                                    Janela Livre
-                                  </span>
+                                  <div className="flex flex-wrap items-center gap-xs">
+                                    <span
+                                      role="status"
+                                      className="inline-flex items-center px-sm py-xs rounded-full bg-surface-card border border-outline text-on-surface-secondary font-label text-label-sm uppercase tracking-wider"
+                                    >
+                                      Janela Livre
+                                    </span>
+                                    {plannedBlocks.length > 0 && occupancy.freeMinutes > 0 ? (
+                                      <span className="font-label text-label-sm text-primary tabular-nums">
+                                        {formatMinutesBrief(occupancy.freeMinutes)} livres
+                                      </span>
+                                    ) : null}
+                                  </div>
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      onOpenFocusTimer(
-                                        `${block.startTime} – ${block.endTime} • ${block.label ?? ""}`,
-                                      )
+                                      onOpenWindowPlanner({
+                                        dayOfWeek: effectiveDay ?? 1,
+                                        dateKey: timelineDateKey,
+                                        weekParity: effectiveParity,
+                                        startTime: block.startTime,
+                                        endTime: block.endTime,
+                                        shiftLabel: inferShiftLabel(block.startTime),
+                                      })
                                     }
                                     className="inline-flex items-center gap-xs px-sm py-2 min-h-[40px] rounded-md bg-surface-card border border-outline font-label text-label-md text-primary transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                                   >
                                     <Play className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                                    <span>Iniciar foco</span>
+                                    <span>{plannedBlocks.length > 0 ? "Gerenciar" : "Planejar"}</span>
                                   </button>
                                 </div>
-                                <p className="font-body text-body-md text-on-surface text-pretty tabular-nums">
-                                  {block.label}
-                                </p>
+
+                                {plannedBlocks.length > 0 ? (
+                                  <ul className="flex flex-col gap-xs">
+                                    {plannedBlocks.map((b) => {
+                                      const isDone = isBlockCompletedOnDate(b, timelineDateKey);
+                                      return (
+                                        <li key={b.id}>
+                                          <button
+                                            type="button"
+                                            role="checkbox"
+                                            aria-checked={isDone}
+                                            disabled={isReadOnly}
+                                            onClick={() => {
+                                              if (!isReadOnly) {
+                                                onToggleFreeBlockCompleted(b.id, timelineDateKey);
+                                              }
+                                            }}
+                                            className="w-full bg-surface-card border border-outline rounded-md px-sm py-xs min-h-[40px] flex items-center gap-xs text-left hover:bg-surface-subtle"
+                                          >
+                                            <span
+                                              className={`w-4 h-4 rounded-sm flex items-center justify-center shrink-0 ${
+                                                isDone
+                                                  ? "bg-primary border border-primary"
+                                                  : "bg-surface border border-outline-dashed"
+                                              }`}
+                                            >
+                                              {isDone ? (
+                                                <Check className="w-3 h-3 text-on-primary" strokeWidth={1.75} aria-hidden="true" />
+                                              ) : null}
+                                            </span>
+                                            <FreeBlockCategoryIcon
+                                              category={b.category}
+                                              className="w-3.5 h-3.5 text-primary shrink-0"
+                                            />
+                                            <span className="font-label text-label-sm text-on-surface-secondary tabular-nums shrink-0">
+                                              {b.startTime} – {b.endTime}
+                                            </span>
+                                            <span
+                                              className={`font-body text-body-md truncate ${
+                                                isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
+                                              }`}
+                                            >
+                                              {b.title}
+                                            </span>
+                                          </button>
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+                                ) : (
+                                  <p className="font-body text-body-md text-on-surface text-pretty tabular-nums">
+                                    {block.label}
+                                  </p>
+                                )}
                               </article>
                             </div>
                           );
@@ -694,16 +811,39 @@ export function TodayScreen({
                         </p>
                         <button
                           type="button"
-                          onClick={() => onOpenFocusTimer("Sessão livre de estudos")}
+                          onClick={() =>
+                            onOpenWindowPlanner({
+                              dayOfWeek: effectiveDay ?? 1,
+                              dateKey: timelineDateKey,
+                              weekParity: effectiveParity,
+                              startTime: "08:00",
+                              endTime: "12:00",
+                              shiftLabel: "MANHÃ",
+                            })
+                          }
                           className="shrink-0 inline-flex items-center gap-xs px-md py-sm bg-surface-card text-primary border border-outline rounded-md font-label text-body-medium hover:bg-surface-subtle"
                         >
                           <Play className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
-                          <span>Iniciar foco</span>
+                          <span>Planejar janela</span>
                         </button>
                       </article>
                     ) : (
                       fullTimeline.map((block) => {
                         if (block.kind === "free") {
+                          const plannedBlocks = getBlocksForWindow(freeWindowBlocks, {
+                            semesterId: semester.id,
+                            dayOfWeek: effectiveDay ?? 1,
+                            weekParity: effectiveParity,
+                            dateKey: timelineDateKey,
+                            windowStart: block.startTime,
+                            windowEnd: block.endTime,
+                          });
+                          const occupancy = computeWindowOccupancy(
+                            block.startTime,
+                            block.endTime,
+                            plannedBlocks,
+                          );
+
                           return (
                             <div key={block.id} className="grid grid-cols-[96px_1fr] gap-md items-start">
                               <div className="pt-md flex flex-col items-end tabular-nums">
@@ -715,31 +855,94 @@ export function TodayScreen({
                                 </span>
                               </div>
 
-                              <article className="bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex items-center justify-between gap-md">
-                                <div className="flex flex-col gap-xs">
-                                  <span
-                                    role="status"
-                                    className="self-start inline-flex items-center px-sm py-xs rounded-full bg-surface-card border border-outline text-on-surface-secondary font-label text-label-sm uppercase tracking-wider"
+                              <article className="bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex flex-col gap-sm">
+                                <div className="flex items-center justify-between gap-md">
+                                  <div className="flex flex-wrap items-center gap-xs">
+                                    <span
+                                      role="status"
+                                      className="inline-flex items-center px-sm py-xs rounded-full bg-surface-card border border-outline text-on-surface-secondary font-label text-label-sm uppercase tracking-wider"
+                                    >
+                                      Janela Livre
+                                    </span>
+                                    {plannedBlocks.length > 0 && occupancy.freeMinutes > 0 ? (
+                                      <span className="font-label text-label-sm text-primary tabular-nums">
+                                        {formatMinutesBrief(occupancy.freeMinutes)} livres restantes
+                                      </span>
+                                    ) : null}
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onOpenWindowPlanner({
+                                        dayOfWeek: effectiveDay ?? 1,
+                                        dateKey: timelineDateKey,
+                                        weekParity: effectiveParity,
+                                        startTime: block.startTime,
+                                        endTime: block.endTime,
+                                        shiftLabel: inferShiftLabel(block.startTime),
+                                      })
+                                    }
+                                    className="shrink-0 inline-flex items-center gap-xs px-md py-sm bg-surface-card text-primary border border-outline rounded-md font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                                   >
-                                    Janela Livre
-                                  </span>
+                                    <Play className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                    <span>{plannedBlocks.length > 0 ? "Gerenciar" : "Planejar"}</span>
+                                  </button>
+                                </div>
+
+                                {plannedBlocks.length > 0 ? (
+                                  <ul className="flex flex-col gap-xs">
+                                    {plannedBlocks.map((b) => {
+                                      const isDone = isBlockCompletedOnDate(b, timelineDateKey);
+                                      return (
+                                        <li key={b.id}>
+                                          <button
+                                            type="button"
+                                            role="checkbox"
+                                            aria-checked={isDone}
+                                            disabled={isReadOnly}
+                                            onClick={() => {
+                                              if (!isReadOnly) {
+                                                onToggleFreeBlockCompleted(b.id, timelineDateKey);
+                                              }
+                                            }}
+                                            className="w-full bg-surface-card border border-outline rounded-md px-sm py-xs min-h-[40px] flex items-center gap-sm text-left hover:bg-surface-subtle"
+                                          >
+                                            <span
+                                              className={`w-4 h-4 rounded-sm flex items-center justify-center shrink-0 ${
+                                                isDone
+                                                  ? "bg-primary border border-primary"
+                                                  : "bg-surface border border-outline-dashed"
+                                              }`}
+                                            >
+                                              {isDone ? (
+                                                <Check className="w-3 h-3 text-on-primary" strokeWidth={1.75} aria-hidden="true" />
+                                              ) : null}
+                                            </span>
+                                            <FreeBlockCategoryIcon
+                                              category={b.category}
+                                              className="w-3.5 h-3.5 text-primary shrink-0"
+                                            />
+                                            <span className="font-label text-label-sm text-on-surface-secondary tabular-nums shrink-0">
+                                              {b.startTime} – {b.endTime}
+                                            </span>
+                                            <span
+                                              className={`font-body text-body-medium truncate ${
+                                                isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
+                                              }`}
+                                            >
+                                              {b.title}
+                                            </span>
+                                          </button>
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+                                ) : (
                                   <p className="font-body text-body-md text-on-surface tabular-nums">
                                     {block.label}
                                   </p>
-                                </div>
-
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onOpenFocusTimer(
-                                      `${block.startTime} – ${block.endTime} • ${block.label ?? ""}`,
-                                    )
-                                  }
-                                  className="shrink-0 inline-flex items-center gap-xs px-md py-sm bg-surface-card text-primary border border-outline rounded-md font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                                >
-                                  <Play className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                                  <span>Iniciar foco</span>
-                                </button>
+                                )}
                               </article>
                             </div>
                           );

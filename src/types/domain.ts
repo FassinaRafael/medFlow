@@ -5,6 +5,9 @@ export type ClassFrequency = "weekly" | "week_a" | "week_b";
 export type ClassType = "theory" | "practice";
 export type DayOfWeek = 1 | 2 | 3 | 4 | 5;
 export type ColorToken = "theory" | "practice";
+export type FreeBlockCategory = "study" | "review" | "workout" | "personal" | "custom";
+export type StudyFormat = "theory" | "questions" | "summary" | "flashcards";
+export type FreeBlockRecurrence = "once" | "week_a" | "week_b" | "weekly";
 
 export interface Semester {
   id: string;
@@ -94,6 +97,38 @@ export interface FieldNote {
   tags: string[];
   researchLater: boolean;
   createdAt: string; // ISO string
+}
+
+export interface FreeWindowBlock {
+  id: string;
+  semesterId: string;
+  dayOfWeek: DayOfWeek;
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  category: FreeBlockCategory;
+  title: string;
+  recurrence: FreeBlockRecurrence;
+  dateKey: string | null; // YYYY-MM-DD when recurrence === "once"
+  subjectId: string | null;
+  studyFormat: StudyFormat | null;
+  examId: string | null;
+  reviewId: string | null;
+  subtypeLabel: string;
+  notes: string;
+  completedDates: string[];
+  loggedMinutes: number;
+  createdAt: string; // ISO string
+}
+
+export interface FreeWindowContext {
+  dayOfWeek: DayOfWeek;
+  dateKey: string;
+  weekParity: WeekParity;
+  startTime: string;
+  endTime: string;
+  shiftLabel: string;
+  initialMode?: "plan" | "focus";
+  initialBlockId?: string;
 }
 
 export interface DetectedClassDraft {
@@ -197,6 +232,43 @@ export const fieldNoteInputSchema = z.object({
   tags: z.array(z.string().trim().min(1)).default([]),
   researchLater: z.boolean().default(false),
 });
+
+export const freeWindowBlockInputSchema = z
+  .object({
+    semesterId: z.string().min(1),
+    dayOfWeek: z.union([
+      z.literal(1),
+      z.literal(2),
+      z.literal(3),
+      z.literal(4),
+      z.literal(5),
+    ]),
+    startTime: z.string().regex(timePattern, "Horário inicial inválido."),
+    endTime: z.string().regex(timePattern, "Horário final inválido."),
+    category: z.enum(["study", "review", "workout", "personal", "custom"]),
+    title: z.string().trim().min(2, "Informe o título da atividade."),
+    recurrence: z.enum(["once", "week_a", "week_b", "weekly"]).default("once"),
+    dateKey: z.string().regex(dateKeyPattern, "Data inválida.").nullable().default(null),
+    subjectId: z.string().nullable().default(null),
+    studyFormat: z
+      .enum(["theory", "questions", "summary", "flashcards"])
+      .nullable()
+      .default(null),
+    examId: z.string().nullable().default(null),
+    reviewId: z.string().nullable().default(null),
+    subtypeLabel: z.string().trim().default(""),
+    notes: z.string().trim().default(""),
+    completedDates: z.array(z.string().regex(dateKeyPattern)).default([]),
+    loggedMinutes: z.number().int().min(0).default(0),
+  })
+  .refine((data) => data.endTime > data.startTime, {
+    message: "O horário final deve ser maior que o inicial.",
+    path: ["endTime"],
+  })
+  .refine((data) => data.recurrence !== "once" || Boolean(data.dateKey), {
+    message: "Informe a data para atividade pontual.",
+    path: ["dateKey"],
+  });
 
 export const detectedClassDraftSchema = z
   .object({

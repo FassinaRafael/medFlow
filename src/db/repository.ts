@@ -13,6 +13,7 @@ import {
   detectedClassDraftSchema,
   examInputSchema,
   fieldNoteInputSchema,
+  freeWindowBlockInputSchema,
   practiceLocationInputSchema,
   semesterInputSchema,
   studyTopicInputSchema,
@@ -21,6 +22,7 @@ import {
   type DetectedClassDraft,
   type Exam,
   type FieldNote,
+  type FreeWindowBlock,
   type PracticeLocation,
   type Semester,
   type StudyTopic,
@@ -104,6 +106,7 @@ export async function resetLocalToSeedOnly(
       database.studyTopics,
       database.reviews,
       database.fieldNotes,
+      database.freeWindowBlocks,
     ],
     async () => {
       await database.semesters.clear();
@@ -115,6 +118,7 @@ export async function resetLocalToSeedOnly(
       await database.studyTopics.clear();
       await database.reviews.clear();
       await database.fieldNotes.clear();
+      await database.freeWindowBlocks.clear();
 
       await database.semesters.bulkAdd(seed.semesters);
       await database.practiceLocations.bulkAdd(seed.practiceLocations);
@@ -612,6 +616,106 @@ export async function deleteFieldNote(
   if (shouldSyncCloud(database)) {
     await queueCloudOperation({ type: "delete_by_id", table: "field_notes", id: noteId }, database);
   }
+}
+
+// --- Free Window Planned Blocks ---
+export async function saveFreeWindowBlock(
+  input: Omit<FreeWindowBlock, "id" | "createdAt"> & { id?: string; createdAt?: string },
+  database: MedFlowDatabase = db,
+): Promise<FreeWindowBlock> {
+  const parsed = freeWindowBlockInputSchema.parse(input);
+  const block: FreeWindowBlock = {
+    id: input.id ?? newId(),
+    semesterId: parsed.semesterId,
+    dayOfWeek: parsed.dayOfWeek,
+    startTime: parsed.startTime,
+    endTime: parsed.endTime,
+    category: parsed.category,
+    title: parsed.title,
+    recurrence: parsed.recurrence,
+    dateKey: parsed.recurrence === "once" ? parsed.dateKey : null,
+    subjectId: parsed.subjectId,
+    studyFormat: parsed.studyFormat,
+    examId: parsed.examId,
+    reviewId: parsed.reviewId,
+    subtypeLabel: parsed.subtypeLabel,
+    notes: parsed.notes,
+    completedDates: parsed.completedDates,
+    loggedMinutes: parsed.loggedMinutes,
+    createdAt: input.createdAt ?? new Date().toISOString(),
+  };
+
+  await database.freeWindowBlocks.put(block);
+
+  if (shouldSyncCloud(database)) {
+    await queueCloudOperation({ type: "upsert_free_window_block", block }, database);
+  }
+
+  return block;
+}
+
+export async function deleteFreeWindowBlock(
+  blockId: string,
+  database: MedFlowDatabase = db,
+): Promise<void> {
+  await database.freeWindowBlocks.delete(blockId);
+
+  if (shouldSyncCloud(database)) {
+    await queueCloudOperation(
+      { type: "delete_by_id", table: "free_window_blocks", id: blockId },
+      database,
+    );
+  }
+}
+
+export async function toggleFreeWindowBlockCompleted(
+  blockId: string,
+  dateKey: string,
+  database: MedFlowDatabase = db,
+): Promise<FreeWindowBlock | null> {
+  const existing = await database.freeWindowBlocks.get(blockId);
+  if (!existing) return null;
+
+  const set = new Set(existing.completedDates ?? []);
+  if (set.has(dateKey)) {
+    set.delete(dateKey);
+  } else {
+    set.add(dateKey);
+  }
+
+  const updated: FreeWindowBlock = {
+    ...existing,
+    completedDates: Array.from(set),
+  };
+  await database.freeWindowBlocks.put(updated);
+
+  if (shouldSyncCloud(database)) {
+    await queueCloudOperation({ type: "upsert_free_window_block", block: updated }, database);
+  }
+
+  return updated;
+}
+
+export async function logFreeWindowBlockMinutes(
+  blockId: string,
+  addedMinutes: number,
+  database: MedFlowDatabase = db,
+): Promise<FreeWindowBlock | null> {
+  const existing = await database.freeWindowBlocks.get(blockId);
+  if (!existing) return null;
+
+  const safeAdded = Math.max(0, Math.round(addedMinutes));
+  const updated: FreeWindowBlock = {
+    ...existing,
+    loggedMinutes: (existing.loggedMinutes ?? 0) + safeAdded,
+  };
+  await database.freeWindowBlocks.put(updated);
+
+  if (shouldSyncCloud(database)) {
+    await queueCloudOperation({ type: "upsert_free_window_block", block: updated }, database);
+  }
+
+  return updated;
 }
 
 export type ImportSemesterBatchInput =
