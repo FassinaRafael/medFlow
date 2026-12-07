@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -7,9 +8,11 @@ import {
   Clock,
   Cloud,
   ListChecks,
+  LogIn,
   Navigation,
   Play,
   User,
+  X,
 } from "lucide-react";
 import type { User as AuthUser } from "@supabase/supabase-js";
 import type { CloudSyncState } from "../lib/cloudSync";
@@ -63,6 +66,8 @@ interface TodayScreenProps {
   onOpenAuth: () => void;
 }
 
+const SYNC_BANNER_DISMISSED_KEY = "medflow_sync_banner_dismissed_v1";
+
 export function TodayScreen({
   semester,
   weekParity,
@@ -88,6 +93,23 @@ export function TodayScreen({
   syncState,
   onOpenAuth,
 }: TodayScreenProps) {
+  const [syncBannerDismissed, setSyncBannerDismissed] = useState<boolean>(() => {
+    try {
+      return window.sessionStorage.getItem(SYNC_BANNER_DISMISSED_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  function handleDismissSyncBanner() {
+    setSyncBannerDismissed(true);
+    try {
+      window.sessionStorage.setItem(SYNC_BANNER_DISMISSED_KEY, "1");
+    } catch {
+      // Ignore storage failures in private browsing modes
+    }
+  }
+
   const now = new Date();
   const todayKey = toDateKey(now);
   const isoWeekday = getIsoWeekday(now);
@@ -161,24 +183,32 @@ export function TodayScreen({
 
         {/* Mobile: cloud sync + pílula Semana A/B */}
         <div className="lg:hidden flex items-center gap-xs shrink-0">
-          <button
-            type="button"
-            onClick={onOpenAuth}
-            aria-label={user ? "Conta e sincronização na nuvem" : "Entrar para sincronizar"}
-            className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-surface-card border border-outline shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-on-surface-secondary transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <Cloud
-              className={`w-3.5 h-3.5 ${
-                user
-                  ? syncState.status === "error"
-                    ? "text-error"
-                    : "text-primary"
-                  : ""
-              }`}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-          </button>
+          {user ? (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              aria-label="Conta e sincronização na nuvem"
+              className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-surface-card border border-outline shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-on-surface-secondary transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Cloud
+                className={`w-3.5 h-3.5 ${
+                  syncState.status === "error" ? "text-error" : "text-primary"
+                }`}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              aria-label="Entrar ou criar conta para sincronizar"
+              className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-primary-container border border-primary/25 text-on-primary-container font-label text-label-sm transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <LogIn className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span>Entrar</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -229,6 +259,46 @@ export function TodayScreen({
       </header>
 
       <main className="flex-1 px-page-margin pb-24 lg:px-xl lg:pb-xl flex flex-col gap-lg">
+        {!user && !syncBannerDismissed ? (
+          <section
+            aria-label="Aviso de modo local"
+            className="bg-primary-container border border-primary/20 rounded-lg px-page-margin py-md flex flex-col sm:flex-row sm:items-center justify-between gap-md"
+          >
+            <div className="flex items-start sm:items-center gap-md min-w-0">
+              <div className="w-8 h-8 rounded-md bg-surface-card border border-primary/20 flex items-center justify-center text-primary shrink-0">
+                <Cloud className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              </div>
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <h2 className="font-title text-title-md text-on-surface">
+                  Você está no modo local
+                </h2>
+                <p className="font-body text-body-md text-on-surface-secondary">
+                  Entre ou crie uma conta para sincronizar seus dados entre celular e iPad.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-sm self-end sm:self-center shrink-0">
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                className="inline-flex items-center gap-xs px-md py-xs rounded-md bg-primary text-on-primary font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 active:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <LogIn className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>Entrar</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDismissSyncBanner}
+                aria-label="Dispensar aviso de modo local"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-md text-on-surface-secondary transition-colors duration-120 ease-out hover:bg-surface-card hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <X className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </div>
+          </section>
+        ) : null}
+
         {!semester ? (
           <section className="bg-surface-card border border-outline rounded-lg p-page-margin flex flex-col gap-sm">
             <h2 className="font-title text-title-md text-on-surface">Nenhum período ativo</h2>

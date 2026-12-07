@@ -7,6 +7,7 @@ import {
   CalendarDays,
   ChevronDown,
   Cloud,
+  LogIn,
   Settings,
   Stethoscope,
 } from "lucide-react";
@@ -163,28 +164,49 @@ export function SidebarNav({
           </span>
         </button>
 
-        <button
-          type="button"
-          onClick={onOpenAuth}
-          className="w-full flex items-center justify-between gap-sm px-md py-sm rounded-md text-on-surface-secondary font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <span className="flex items-center gap-md min-w-0">
+        {user ? (
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            className="w-full flex items-center gap-sm px-sm py-sm rounded-md bg-primary-container border border-primary/20 text-on-surface text-left transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
             <Cloud
               className={`w-4 h-4 shrink-0 ${
-                user
-                  ? syncState.status === "error"
-                    ? "text-error"
-                    : "text-primary"
-                  : ""
+                syncState.status === "error" ? "text-error" : "text-primary"
               }`}
               strokeWidth={1.75}
               aria-hidden="true"
             />
-            <span className="truncate">
-              {user ? user.email?.split("@")[0] || "Conectado" : "Entrar para sincronizar"}
+            <span className="flex flex-col min-w-0">
+              <span className="font-label text-body-medium leading-tight truncate">
+                {user.email?.split("@")[0] || "Conectado"}
+              </span>
+              <span className="font-label text-label-sm text-on-surface-secondary leading-tight">
+                {syncState.status === "syncing"
+                  ? "Sincronizando..."
+                  : syncState.status === "error"
+                    ? "Erro na nuvem"
+                    : "Nuvem ativa"}
+              </span>
             </span>
-          </span>
-        </button>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            className="w-full flex items-center gap-sm px-sm py-sm rounded-md bg-primary text-on-primary text-left transition-opacity duration-120 ease-out hover:opacity-90 active:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <LogIn className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span className="flex flex-col min-w-0">
+              <span className="font-label text-body-medium leading-tight">
+                Entrar / Criar conta
+              </span>
+              <span className="font-label text-label-sm text-on-primary/80 leading-tight">
+                Salvar na nuvem
+              </span>
+            </span>
+          </button>
+        )}
 
         <button
           type="button"
