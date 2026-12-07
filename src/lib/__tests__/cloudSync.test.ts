@@ -1,6 +1,15 @@
+import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { buildInitialSeed } from "../../data/seedData";
-import { isUuid, remapLegacyIdsToUuids } from "../cloudSync";
+import { MedFlowDatabase } from "../../db/medflowDb";
+import { seedIfEmpty } from "../../db/repository";
+import {
+  EMPTY_SNAPSHOT,
+  isUuid,
+  readLocalSnapshot,
+  remapLegacyIdsToUuids,
+  replaceLocalSnapshot,
+} from "../cloudSync";
 
 describe("cloudSync", () => {
   it("remaps all legacy seed IDs to valid UUIDs while preserving foreign keys", () => {
@@ -49,6 +58,30 @@ describe("cloudSync", () => {
       expect(semesterIds.has(note.semesterId)).toBe(true);
       if (note.locationId) expect(locationIds.has(note.locationId)).toBe(true);
       if (note.subjectId) expect(subjectIds.has(note.subjectId)).toBe(true);
+    }
+  });
+
+  it("clears a seeded database completely when replacing with EMPTY_SNAPSHOT", async () => {
+    const testDb = new MedFlowDatabase(`medflow_sync_test_${Math.random().toString(36).slice(2)}`);
+    try {
+      await seedIfEmpty(testDb, new Date("2026-08-10T08:00:00"));
+      const before = await readLocalSnapshot(testDb);
+      expect(before.semesters.length).toBeGreaterThan(0);
+
+      await replaceLocalSnapshot(EMPTY_SNAPSHOT, testDb);
+      const after = await readLocalSnapshot(testDb);
+
+      expect(after.semesters).toHaveLength(0);
+      expect(after.practiceLocations).toHaveLength(0);
+      expect(after.subjects).toHaveLength(0);
+      expect(after.classes).toHaveLength(0);
+      expect(after.checklistStates).toHaveLength(0);
+      expect(after.exams).toHaveLength(0);
+      expect(after.studyTopics).toHaveLength(0);
+      expect(after.reviews).toHaveLength(0);
+      expect(after.fieldNotes).toHaveLength(0);
+    } finally {
+      await testDb.delete();
     }
   });
 });

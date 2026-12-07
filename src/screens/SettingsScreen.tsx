@@ -11,6 +11,7 @@ import {
   RefreshCw,
   RotateCcw,
   ScanLine,
+  Trash2,
 } from "lucide-react";
 import type { CloudSyncState } from "../lib/cloudSync";
 import { formatDayMonthNumeric } from "../lib/dateUtils";
@@ -32,6 +33,7 @@ interface SettingsScreenProps {
   onOpenLocationModal: (location: PracticeLocation | null) => void;
   onExportBackup: () => Promise<void>;
   onResetSeed: () => Promise<void>;
+  onClearAllData: () => Promise<void>;
 }
 
 export function SettingsScreen({
@@ -50,10 +52,12 @@ export function SettingsScreen({
   onOpenLocationModal,
   onExportBackup,
   onResetSeed,
+  onClearAllData,
 }: SettingsScreenProps) {
   const [apiKeyDraft, setApiKeyDraft] = useState(geminiApiKey);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   const handleSaveKey = (): void => {
     onSaveGeminiApiKey(apiKeyDraft.trim());
@@ -319,10 +323,10 @@ export function SettingsScreen({
                 <button
                   type="button"
                   onClick={() => setConfirmReset(true)}
-                  className="inline-flex items-center justify-center gap-xs px-md py-sm bg-surface-card border border-outline rounded-md font-label text-body-medium text-on-surface-secondary hover:bg-error-container hover:text-error"
+                  className="inline-flex items-center justify-center gap-xs px-md py-sm bg-surface-card border border-outline rounded-md font-label text-body-medium text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
                 >
                   <RotateCcw className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                  <span>Restaurar P6A</span>
+                  <span>Carregar modelo P6A</span>
                 </button>
               ) : (
                 <button
@@ -330,13 +334,49 @@ export function SettingsScreen({
                   onClick={() => {
                     void onResetSeed().then(() => {
                       setConfirmReset(false);
-                      setStatusMessage("Dados iniciais do P6A restaurados.");
+                      setStatusMessage("Modelo de exemplo P6A carregado.");
                     });
                   }}
-                  className="inline-flex items-center justify-center gap-xs px-md py-sm bg-error text-on-error rounded-md font-label text-body-medium"
+                  className="inline-flex items-center justify-center gap-xs px-md py-sm bg-primary text-on-primary rounded-md font-label text-body-medium"
                 >
-                  <span>Confirmar reset</span>
+                  <span>Confirmar modelo</span>
                 </button>
+              )}
+            </div>
+
+            <div className="pt-xs border-t border-outline flex flex-col gap-xs">
+              {!confirmClearAll ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearAll(true)}
+                  className="w-full inline-flex items-center justify-center gap-xs px-md py-sm bg-surface-card border border-outline rounded-md font-label text-body-medium text-error hover:bg-error-container"
+                >
+                  <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Limpar todos os dados</span>
+                </button>
+              ) : (
+                <div className="grid grid-cols-2 gap-sm">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearAll(false)}
+                    className="inline-flex items-center justify-center px-md py-sm bg-surface-card border border-outline rounded-md font-label text-body-medium text-on-surface hover:bg-surface-subtle"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void onClearAllData().then(() => {
+                        setConfirmClearAll(false);
+                        setStatusMessage("Todos os dados foram limpos.");
+                      });
+                    }}
+                    className="inline-flex items-center justify-center gap-xs px-md py-sm bg-error text-on-error rounded-md font-label text-body-medium hover:opacity-90"
+                  >
+                    <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Confirmar limpeza total</span>
+                  </button>
+                </div>
               )}
             </div>
           </div>

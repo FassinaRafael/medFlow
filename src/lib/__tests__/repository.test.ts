@@ -2,8 +2,10 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MedFlowDatabase } from "../../db/medflowDb";
 import {
+  clearAllData,
   createStudyTopicWithReviews,
   importSemesterBatch,
+  resetLocalToSeedOnly,
   seedIfEmpty,
   toggleChecklistItem,
   toggleReviewCompleted,
@@ -109,5 +111,30 @@ describe("repository & Dexie integration", () => {
 
     const p7 = await testDb.semesters.get(result.semester.id);
     expect(p7?.isActive).toBe(true);
+  });
+
+  it("clears all tables with clearAllData and restores P6A seed with resetLocalToSeedOnly", async () => {
+    const refDate = new Date("2026-08-10T09:00:00");
+    await seedIfEmpty(testDb, refDate);
+    expect(await testDb.semesters.count()).toBe(2);
+
+    await clearAllData(testDb);
+
+    expect(await testDb.semesters.count()).toBe(0);
+    expect(await testDb.practiceLocations.count()).toBe(0);
+    expect(await testDb.subjects.count()).toBe(0);
+    expect(await testDb.classes.count()).toBe(0);
+    expect(await testDb.checklistStates.count()).toBe(0);
+    expect(await testDb.exams.count()).toBe(0);
+    expect(await testDb.studyTopics.count()).toBe(0);
+    expect(await testDb.reviews.count()).toBe(0);
+    expect(await testDb.fieldNotes.count()).toBe(0);
+
+    await resetLocalToSeedOnly(testDb, refDate);
+
+    expect(await testDb.semesters.count()).toBe(2);
+    expect(await testDb.subjects.count()).toBe(9);
+    expect(await testDb.classes.count()).toBe(13);
+    expect(await testDb.fieldNotes.count()).toBe(4);
   });
 });

@@ -262,7 +262,7 @@ export function OnboardingTourModal({
             <p className="font-body text-body-md text-on-surface-secondary">
               {isSignedIn
                 ? "Tudo o que você editar aqui aparece nos seus outros aparelhos."
-                : "Seus dados já funcionam offline neste aparelho. Ao entrar com e-mail e senha, tudo sobe para a nuvem."}
+                : "Você pode explorar o app agora com o exemplo P6A. Ao entrar com e-mail e senha, sua conta começa limpa e sincronizada na nuvem."}
             </p>
             {!isSignedIn ? (
               <button

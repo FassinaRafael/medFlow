@@ -11,6 +11,9 @@ import {
   LogIn,
   Navigation,
   Play,
+  Plus,
+  RotateCcw,
+  ScanLine,
   User,
   X,
 } from "lucide-react";
@@ -61,6 +64,9 @@ interface TodayScreenProps {
   onOpenFocusTimer: (label: string) => void;
   onNavigateToStudies: () => void;
   onNavigateToSettings: () => void;
+  onStartImport: () => void;
+  onCreateSemester: () => void;
+  onLoadP6ATemplate: () => Promise<void>;
   user: AuthUser | null;
   syncState: CloudSyncState;
   onOpenAuth: () => void;
@@ -89,6 +95,9 @@ export function TodayScreen({
   onOpenFocusTimer,
   onNavigateToStudies,
   onNavigateToSettings,
+  onStartImport,
+  onCreateSemester,
+  onLoadP6ATemplate,
   user,
   syncState,
   onOpenAuth,
@@ -300,18 +309,60 @@ export function TodayScreen({
         ) : null}
 
         {!semester ? (
-          <section className="bg-surface-card border border-outline rounded-lg p-page-margin flex flex-col gap-sm">
-            <h2 className="font-title text-title-md text-on-surface">Nenhum período ativo</h2>
-            <p className="font-body text-body-md text-on-surface-secondary">
-              Crie ou ative um período acadêmico em Ajustes para visualizar seu radar diário.
-            </p>
-            <button
-              type="button"
-              onClick={onNavigateToSettings}
-              className="self-start px-md py-sm bg-primary text-on-primary rounded-md font-label text-body-medium"
-            >
-              Abrir Ajustes
-            </button>
+          <section
+            aria-label="Configuração inicial da grade"
+            className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-page-margin lg:p-xl flex flex-col gap-md"
+          >
+            <div className="flex flex-col gap-xs">
+              <h2 className="font-title text-title-md text-on-surface">
+                {user
+                  ? "Sua conta está pronta — comece montando sua grade"
+                  : "Nenhum período cadastrado ainda"}
+              </h2>
+              <p className="font-body text-body-md text-on-surface-secondary max-w-xl">
+                Importe sua grade por foto, PDF ou texto com IA, ou cadastre seu primeiro período
+                manualmente.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-sm">
+              <button
+                type="button"
+                onClick={onStartImport}
+                className="inline-flex items-center gap-xs px-md py-sm bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 active:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <ScanLine className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>Importar grade com IA</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onCreateSemester}
+                className="inline-flex items-center gap-xs px-md py-sm bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Plus className="w-4 h-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                <span>Criar período manualmente</span>
+              </button>
+            </div>
+
+            <div className="pt-sm border-t border-outline flex flex-wrap items-center justify-between gap-sm">
+              <button
+                type="button"
+                onClick={() => void onLoadP6ATemplate()}
+                className="inline-flex items-center gap-xs font-label text-label-md text-on-surface-secondary transition-colors duration-120 ease-out hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>Carregar modelo de exemplo (P6A)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onNavigateToSettings}
+                className="font-label text-label-md text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                Abrir Ajustes
+              </button>
+            </div>
           </section>
         ) : (
           <div className="flex flex-col gap-lg lg:grid lg:grid-cols-[1.85fr_1fr] lg:gap-xl lg:items-start">

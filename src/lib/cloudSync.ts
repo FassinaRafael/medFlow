@@ -32,6 +32,18 @@ export interface LocalSnapshot {
   fieldNotes: FieldNote[];
 }
 
+export const EMPTY_SNAPSHOT: LocalSnapshot = {
+  semesters: [],
+  practiceLocations: [],
+  subjects: [],
+  classes: [],
+  checklistStates: [],
+  exams: [],
+  studyTopics: [],
+  reviews: [],
+  fieldNotes: [],
+};
+
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -603,45 +615,60 @@ export async function pullCloudToLocal(
   }
 }
 
-export async function syncOnSignIn(
-  userId: string,
-  database: MedFlowDatabase = db,
-): Promise<{ action: "pushed_local" | "pulled_cloud" }> {
-  if (!supabase) {
-    return { action: "pushed_local" };
-  }
+async function deleteAllCloudRowsForUser(userId: string): Promise<void> {
+  if (!supabase) return;
+  const tables = [
+    "field_notes",
+    "reviews",
+    "study_topics",
+    "exams",
+    "class_checklist_states",
+    "classes",
+    "subjects",
+    "practice_locations",
+    "semesters",
+  ] as const;
 
+  for (const table of tables) {
+    const { error } = await supabase.from(table).delete().eq("user_id", userId);
+    assertNoError(error);
+  }
+}
+
+export async function clearCloudUserData(userId: string): Promise<void> {
+  if (!supabase) return;
   updateSyncState({ status: "syncing", errorMessage: null });
   try {
-    const { data, error } = await supabase
-      .from("semesters")
-      .select("id")
-      .eq("user_id", userId)
-      .limit(1);
-    assertNoError(error);
-
-    if (!data || data.length === 0) {
-      const current = await readLocalSnapshot(database);
-      const remapped = remapLegacyIdsToUuids(current);
-      await replaceLocalSnapshot(remapped, database);
-      await pushSnapshotToCloud(userId, remapped);
-      updateSyncState({
-        status: "synced",
-        errorMessage: null,
-        lastSyncedAt: new Date().toISOString(),
-      });
-      return { action: "pushed_local" };
-    }
-
-    await pullCloudToLocal(userId, database);
-    return { action: "pulled_cloud" };
+    await deleteAllCloudRowsForUser(userId);
+    updateSyncState({
+      status: "synced",
+      errorMessage: null,
+      lastSyncedAt: new Date().toISOString(),
+    });
   } catch (err) {
     updateSyncState({
       status: "error",
-      errorMessage: err instanceof Error ? err.message : "Falha na sincronização inicial.",
+      errorMessage: err instanceof Error ? err.message : "Erro ao limpar dados na nuvem.",
     });
     throw err;
   }
+}
+
+export async function syncOnSignIn(
+  userId: string,
+  database: MedFlowDatabase = db,
+): Promise<{ action: "started_clean" | "pulled_cloud" }> {
+  if (!supabase) {
+    return { action: "started_clean" };
+  }
+
+  const snapshot = await pullCloudToLocal(userId, database);
+  const hasAnyCloudData =
+    snapshot.semesters.length > 0 ||
+    snapshot.practiceLocations.length > 0 ||
+    snapshot.fieldNotes.length > 0;
+
+  return { action: hasAnyCloudData ? "pulled_cloud" : "started_clean" };
 }
 
 export async function replaceCloudWithLocalReset(
@@ -651,16 +678,7 @@ export async function replaceCloudWithLocalReset(
   if (!supabase) return;
   updateSyncState({ status: "syncing", errorMessage: null });
   try {
-    // Delete root tables (cascades or clears children)
-    await supabase.from("field_notes").delete().eq("user_id", userId);
-    await supabase.from("reviews").delete().eq("user_id", userId);
-    await supabase.from("study_topics").delete().eq("user_id", userId);
-    await supabase.from("exams").delete().eq("user_id", userId);
-    await supabase.from("class_checklist_states").delete().eq("user_id", userId);
-    await supabase.from("classes").delete().eq("user_id", userId);
-    await supabase.from("subjects").delete().eq("user_id", userId);
-    await supabase.from("practice_locations").delete().eq("user_id", userId);
-    await supabase.from("semesters").delete().eq("user_id", userId);
+    await deleteAllCloudRowsForUser(userId);
 
     const local = await readLocalSnapshot(database);
     const remapped = remapLegacyIdsToUuids(local);

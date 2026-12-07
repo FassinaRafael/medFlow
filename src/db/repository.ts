@@ -1,10 +1,13 @@
 import { buildInitialSeed } from "../data/seedData";
 import {
+  clearCloudUserData,
   cloudMutations,
+  EMPTY_SNAPSHOT,
   generateUuid,
   pushSnapshotToCloud,
   readLocalSnapshot,
   replaceCloudWithLocalReset,
+  replaceLocalSnapshot,
   runCloudMutation,
 } from "../lib/cloudSync";
 import { buildGoogleMapsSearchUrl } from "../lib/dateUtils";
@@ -88,7 +91,7 @@ export async function seedIfEmpty(
   return run();
 }
 
-export async function resetToSeed(
+export async function resetLocalToSeedOnly(
   database: MedFlowDatabase = db,
   referenceDate = new Date(),
 ): Promise<void> {
@@ -127,9 +130,24 @@ export async function resetToSeed(
       await database.fieldNotes.bulkAdd(seed.fieldNotes);
     },
   );
+}
+
+export async function resetToSeed(
+  database: MedFlowDatabase = db,
+  referenceDate = new Date(),
+): Promise<void> {
+  await resetLocalToSeedOnly(database, referenceDate);
 
   if (shouldSyncCloud(database)) {
     void runCloudMutation((userId) => replaceCloudWithLocalReset(userId, database));
+  }
+}
+
+export async function clearAllData(database: MedFlowDatabase = db): Promise<void> {
+  await replaceLocalSnapshot(EMPTY_SNAPSHOT, database);
+
+  if (shouldSyncCloud(database)) {
+    void runCloudMutation((userId) => clearCloudUserData(userId));
   }
 }
 

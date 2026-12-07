@@ -18,6 +18,7 @@ import { db } from "./db/medflowDb";
 import {
   activateSemester,
   archiveSemester,
+  clearAllData,
   createSemester,
   createStudyTopicWithReviews,
   deleteClassSession,
@@ -28,6 +29,7 @@ import {
   deleteSubject,
   exportBackupJson,
   importSemesterBatch,
+  resetLocalToSeedOnly,
   resetToSeed,
   saveClassSession,
   saveExam,
@@ -144,7 +146,28 @@ export function App() {
     let active = true;
 
     const init = async (): Promise<void> => {
-      await seedIfEmpty();
+      let sessionUser: User | null = null;
+      if (supabase) {
+        const { data } = await supabase.auth.getSession();
+        sessionUser = data.session?.user ?? null;
+      }
+
+      if (!active) return;
+      setAuthUser(sessionUser);
+
+      if (sessionUser) {
+        if (syncedUserIdRef.current !== sessionUser.id) {
+          syncedUserIdRef.current = sessionUser.id;
+          try {
+            await syncOnSignIn(sessionUser.id);
+          } catch {
+            // Sync error state is published via subscribeCloudSyncState
+          }
+        }
+      } else {
+        await seedIfEmpty();
+      }
+
       if (!active) return;
       setSeeded(true);
 
@@ -154,19 +177,6 @@ export function App() {
         }
       } catch {
         // Ignore storage errors in restricted contexts
-      }
-
-      if (supabase) {
-        const { data } = await supabase.auth.getSession();
-        const sessionUser = data.session?.user ?? null;
-        if (!active) return;
-        setAuthUser(sessionUser);
-        if (sessionUser && syncedUserIdRef.current !== sessionUser.id) {
-          syncedUserIdRef.current = sessionUser.id;
-          void syncOnSignIn(sessionUser.id).catch(() => {
-            // Sync error state is published via subscribeCloudSyncState
-          });
-        }
       }
     };
 
@@ -187,8 +197,11 @@ export function App() {
         syncedUserIdRef.current !== nextUser.id
       ) {
         syncedUserIdRef.current = nextUser.id;
-        void seedIfEmpty()
-          .then(() => syncOnSignIn(nextUser.id))
+        void syncOnSignIn(nextUser.id)
+          .then(() => {
+            setSelectedSemesterId(null);
+            setWeekParityOverride(null);
+          })
           .catch(() => {
             // Handled in sync state
           });
@@ -277,7 +290,9 @@ export function App() {
   const handleSignedOut = async (): Promise<void> => {
     syncedUserIdRef.current = null;
     resetCloudSyncState();
-    await seedIfEmpty();
+    await resetLocalToSeedOnly();
+    setSelectedSemesterId(null);
+    setWeekParityOverride(null);
   };
 
   const handleCompleteOnboarding = (): void => {
@@ -381,6 +396,11 @@ export function App() {
               setSelectedSemesterId(null);
               setWeekParityOverride(null);
             }}
+            onClearAllData={async () => {
+              await clearAllData();
+              setSelectedSemesterId(null);
+              setWeekParityOverride(null);
+            }}
           />
         ) : (
           <>
@@ -412,6 +432,13 @@ export function App() {
                 onOpenFocusTimer={(label) => setFocusLabel(label)}
                 onNavigateToStudies={() => setActiveTab("estudos")}
                 onNavigateToSettings={() => setOverlay("settings")}
+                onStartImport={() => setOverlay("import")}
+                onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
+                onLoadP6ATemplate={async () => {
+                  await resetToSeed();
+                  setSelectedSemesterId(null);
+                  setWeekParityOverride(null);
+                }}
                 user={authUser}
                 syncState={syncState}
                 onOpenAuth={() => setAuthModalOpen(true)}

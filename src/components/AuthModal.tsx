@@ -272,8 +272,8 @@ export function AuthModal({
 
             <p className="font-body text-body-md text-on-surface-secondary">
               {mode === "signup"
-                ? "Ao criar sua conta pela primeira vez, os dados locais deste aparelho serão enviados automaticamente para a nuvem."
-                : "Se você já usava em outro aparelho, seus dados serão sincronizados automaticamente."}
+                ? "Ao criar sua conta, os dados de demonstração são limpos automaticamente para você começar com a sua própria grade."
+                : "Ao entrar, seus dados salvos na nuvem serão carregados neste aparelho. Contas novas começam limpas."}
             </p>
 
             <button
