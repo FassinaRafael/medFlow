@@ -1,11 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { toDateKey } from "../lib/dateUtils";
+import { formatErrorMessage } from "../lib/errorUtils";
 import type { Semester } from "../types/domain";
 import { ModalSheet } from "./ModalSheet";
 
 interface SemesterModalProps {
   open: boolean;
   initialSemester: Semester | null;
+  canArchive?: boolean;
   onClose: () => void;
   onCreate: (payload: {
     name: string;
@@ -29,6 +31,7 @@ interface SemesterModalProps {
 export function SemesterModal({
   open,
   initialSemester,
+  canArchive = true,
   onClose,
   onCreate,
   onUpdate,
@@ -94,7 +97,35 @@ export function SemesterModal({
       }
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao salvar período.");
+      setError(formatErrorMessage(err, "Erro ao salvar período."));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleActivate = async (): Promise<void> => {
+    if (!initialSemester) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await onActivate(initialSemester.id);
+      onClose();
+    } catch (err) {
+      setError(formatErrorMessage(err, "Erro ao ativar período."));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleArchive = async (): Promise<void> => {
+    if (!initialSemester) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await onArchive(initialSemester.id);
+      onClose();
+    } catch (err) {
+      setError(formatErrorMessage(err, "Erro ao arquivar período."));
     } finally {
       setSubmitting(false);
     }
@@ -223,8 +254,9 @@ export function SemesterModal({
               {!initialSemester.isActive ? (
                 <button
                   type="button"
-                  onClick={() => void onActivate(initialSemester.id).then(onClose)}
-                  className="px-md py-sm bg-primary-container text-primary rounded-md font-label text-body-medium"
+                  disabled={submitting}
+                  onClick={() => void handleActivate()}
+                  className="px-md py-sm min-h-[40px] bg-primary-container text-primary rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
                 >
                   Tornar ativo
                 </button>
@@ -232,8 +264,14 @@ export function SemesterModal({
               {!initialSemester.isArchived ? (
                 <button
                   type="button"
-                  onClick={() => void onArchive(initialSemester.id).then(onClose)}
-                  className="px-md py-sm bg-surface-subtle text-on-surface-secondary border border-outline rounded-md font-label text-body-medium"
+                  disabled={submitting || !canArchive}
+                  title={
+                    !canArchive
+                      ? "Crie ou ative outro período antes de arquivar este."
+                      : undefined
+                  }
+                  onClick={() => void handleArchive()}
+                  className="px-md py-sm min-h-[40px] bg-surface-subtle text-on-surface-secondary border border-outline rounded-md font-label text-body-medium hover:bg-outline/30 disabled:opacity-45"
                 >
                   Arquivar período
                 </button>

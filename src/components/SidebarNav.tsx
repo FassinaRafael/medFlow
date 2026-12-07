@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import {
   Activity,
@@ -11,6 +11,7 @@ import {
   Settings,
   Stethoscope,
 } from "lucide-react";
+import { useDismissable } from "../hooks/useDismissable";
 import type { CloudSyncState } from "../lib/cloudSync";
 import type { AppOverlayView, AppTab, Semester, WeekParity } from "../types/domain";
 
@@ -57,6 +58,8 @@ export function SidebarNav({
   pendingReviewsCount,
 }: SidebarNavProps) {
   const [semesterMenuOpen, setSemesterMenuOpen] = useState(false);
+  const closeSemesterMenu = useCallback(() => setSemesterMenuOpen(false), []);
+  const semesterMenuRef = useDismissable<HTMLDivElement>(semesterMenuOpen, closeSemesterMenu);
   const isSettingsActive = overlay === "settings" || overlay === "import";
 
   return (
@@ -66,7 +69,7 @@ export function SidebarNav({
     >
       <div className="flex flex-col gap-xl">
         {/* Topo: Logo + Seletor de Período */}
-        <div className="flex flex-col gap-md relative">
+        <div ref={semesterMenuRef} className="flex flex-col gap-md relative">
           <div className="flex items-center gap-sm">
             <div className="w-7 h-7 rounded-md bg-primary text-on-primary flex items-center justify-center shrink-0">
               <Activity className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />

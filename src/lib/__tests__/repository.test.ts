@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MedFlowDatabase } from "../../db/medflowDb";
 import {
+  archiveSemester,
   clearAllData,
   createStudyTopicWithReviews,
   importSemesterBatch,
@@ -9,6 +10,7 @@ import {
   seedIfEmpty,
   toggleChecklistItem,
   toggleReviewCompleted,
+  updateSemester,
 } from "../../db/repository";
 import { parseScheduleFromTextOrJson } from "../scheduleImporter";
 
@@ -136,5 +138,17 @@ describe("repository & Dexie integration", () => {
     expect(await testDb.subjects.count()).toBe(9);
     expect(await testDb.classes.count()).toBe(13);
     expect(await testDb.fieldNotes.count()).toBe(4);
+  });
+
+  it("validates updateSemester with schema and blocks archiving the only active semester", async () => {
+    await seedIfEmpty(testDb, new Date("2026-08-10T09:00:00"));
+
+    await expect(
+      updateSemester("sem-p6-2026-2", { shortName: "A" }, testDb),
+    ).rejects.toThrow();
+
+    await expect(archiveSemester("sem-p6-2026-2", testDb)).rejects.toThrow(
+      "Não é possível arquivar o único período ativo",
+    );
   });
 });

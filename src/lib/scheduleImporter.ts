@@ -6,13 +6,22 @@ import type {
   DetectedClassDraft,
 } from "../types/domain";
 
+const timeWithOptionalLeadingZero = /^([01]?\d|2[0-3]):[0-5]\d$/;
+
+function padTime(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!timeWithOptionalLeadingZero.test(trimmed)) return null;
+  const [h, m] = trimmed.split(":");
+  return `${(h ?? "").padStart(2, "0")}:${m ?? "00"}`;
+}
+
 const geminiClassItemSchema = z.object({
   dayOfWeek: z.number().int().min(1).max(5),
-  startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-  endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-  subjectName: z.string().min(1),
+  startTime: z.string().regex(timeWithOptionalLeadingZero, "Horário inicial inválido."),
+  endTime: z.string().regex(timeWithOptionalLeadingZero, "Horário final inválido."),
+  subjectName: z.string().min(1, "Informe o nome da disciplina."),
   classType: z.enum(["theory", "practice"]),
-  groupLabel: z.string().min(1),
+  groupLabel: z.string().min(1, "Informe o grupo."),
   locationName: z.string().default("Sala de aula"),
   frequency: z.enum(["weekly", "week_a", "week_b"]).default("weekly"),
   professor: z.string().default(""),
@@ -35,10 +44,27 @@ function normalizeDayOfWeek(raw: string): DayOfWeek | null {
   return null;
 }
 
-function normalizeFrequency(raw: string): ClassFrequency {
-  const clean = raw.trim().toLowerCase();
-  if (clean.includes("semana b") || clean === "week_b") return "week_b";
-  if (clean.includes("quinzenal") || clean.includes("semana a") || clean === "week_a") {
+export function normalizeFrequency(raw: string): ClassFrequency {
+  const clean = raw
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  if (
+    clean === "week_b" ||
+    clean === "b" ||
+    /\bsem(?:ana|\.)?\s*b\b/.test(clean) ||
+    /\bquinzenal\s*(?:[-–•/]\s*)?b\b/.test(clean) ||
+    (clean.includes("quinzenal") && /\bb\b/.test(clean))
+  ) {
+    return "week_b";
+  }
+  if (
+    clean === "week_a" ||
+    clean === "a" ||
+    clean.includes("quinzenal") ||
+    /\bsem(?:ana|\.)?\s*a\b/.test(clean)
+  ) {
     return "week_a";
   }
   return "weekly";
@@ -74,15 +100,21 @@ export function parseScheduleFromTextOrJson(
   if (!trimmed) return [];
 
   if (trimmed.startsWith("[")) {
-    const parsedJson = geminiResponseSchema.parse(JSON.parse(trimmed));
+    let rawJson: unknown;
+    try {
+      rawJson = JSON.parse(trimmed);
+    } catch {
+      throw new Error("JSON inválido. Verifique aspas, vírgulas e colchetes.");
+    }
+    const parsedJson = geminiResponseSchema.parse(rawJson);
     return parsedJson
       .filter((item) => matchesSubgroupFilter(item.groupLabel, subgroupFilter))
       .map((item, idx) => ({
         tempId: `draft-json-${idx + 1}`,
         selected: true,
         dayOfWeek: item.dayOfWeek as DayOfWeek,
-        startTime: item.startTime,
-        endTime: item.endTime,
+        startTime: padTime(item.startTime) ?? item.startTime,
+        endTime: padTime(item.endTime) ?? item.endTime,
         subjectName: item.subjectName,
         classType: item.classType,
         groupLabel: item.groupLabel,
@@ -106,8 +138,12 @@ export function parseScheduleFromTextOrJson(
     if (parts.length < 3) return;
 
     const day = normalizeDayOfWeek(parts[0]);
-    const timeMatch = parts[1].match(/(\d{2}:\d{2})\s*[-–]\s*(\d{2}:\d{2})/);
+    const timeMatch = parts[1].match(/(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})/);
     if (!day || !timeMatch) return;
+
+    const startTime = padTime(timeMatch[1]);
+    const endTime = padTime(timeMatch[2]);
+    if (!startTime || !endTime) return;
 
     const subjectName = parts[2];
     const classType = normalizeClassType(parts[3] ?? "theory");
@@ -122,8 +158,8 @@ export function parseScheduleFromTextOrJson(
       tempId: `draft-line-${index + 1}`,
       selected: true,
       dayOfWeek: day,
-      startTime: timeMatch[1],
-      endTime: timeMatch[2],
+      startTime,
+      endTime,
       subjectName,
       classType,
       groupLabel,

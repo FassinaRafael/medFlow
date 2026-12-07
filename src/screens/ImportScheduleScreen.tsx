@@ -1,5 +1,6 @@
 import { useState, type ChangeEvent } from "react";
 import {
+  ArrowLeft,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -9,12 +10,20 @@ import {
   X,
 } from "lucide-react";
 import { getWeekdayShortLabel, toDateKey } from "../lib/dateUtils";
+import { formatErrorMessage } from "../lib/errorUtils";
 import {
   buildSampleExtractedClasses,
   extractScheduleWithGemini,
   parseScheduleFromTextOrJson,
 } from "../lib/scheduleImporter";
-import type { ClassFrequency, DayOfWeek, DetectedClassDraft } from "../types/domain";
+import {
+  detectedClassDraftSchema,
+  semesterInputSchema,
+  type ClassFrequency,
+  type ClassType,
+  type DayOfWeek,
+  type DetectedClassDraft,
+} from "../types/domain";
 
 interface ImportScheduleScreenProps {
   geminiApiKey: string;
@@ -75,6 +84,19 @@ export function ImportScheduleScreen({
     setError(null);
     setInfoNotice(null);
 
+    try {
+      semesterInputSchema.parse({
+        name: semesterName,
+        shortName,
+        code: code.trim().toUpperCase(),
+        subgroup: subgroupFilter,
+        weekAStartDate,
+      });
+    } catch (err) {
+      setError(formatErrorMessage(err, "Verifique os dados do período."));
+      return;
+    }
+
     if (!selectedFile && pastedText.trim().length === 0) {
       setError("Envie uma imagem/PDF da grade ou cole as linhas de horários abaixo.");
       return;
@@ -103,7 +125,7 @@ export function ImportScheduleScreen({
       setDrafts(extracted);
       setStep(2);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao processar a grade.");
+      setError(formatErrorMessage(err, "Erro ao processar a grade."));
     } finally {
       setLoading(false);
     }
@@ -143,6 +165,22 @@ export function ImportScheduleScreen({
       setError("Selecione pelo menos uma aula para confirmar.");
       return;
     }
+    try {
+      semesterInputSchema.parse({
+        name: semesterName,
+        shortName,
+        code: code.trim().toUpperCase(),
+        subgroup: subgroupFilter,
+        weekAStartDate,
+      });
+      for (const draft of drafts.filter((d) => d.selected)) {
+        detectedClassDraftSchema.parse(draft);
+      }
+    } catch (err) {
+      setError(formatErrorMessage(err, "Verifique os dados das aulas selecionadas."));
+      return;
+    }
+
     setSubmitting(true);
     try {
       await onConfirmImport({
@@ -155,7 +193,7 @@ export function ImportScheduleScreen({
         drafts,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Falha ao importar período.");
+      setError(formatErrorMessage(err, "Falha ao importar período."));
     } finally {
       setSubmitting(false);
     }
@@ -169,9 +207,13 @@ export function ImportScheduleScreen({
             type="button"
             onClick={step === 2 ? () => setStep(1) : onClose}
             aria-label={step === 2 ? "Voltar ao passo 1" : "Fechar assistente"}
-            className="inline-flex items-center justify-center w-9 h-9 bg-surface-card text-on-surface-secondary border border-outline rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="inline-flex items-center justify-center w-10 h-10 lg:w-9 lg:h-9 bg-surface-card text-on-surface-secondary border border-outline rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <X className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+            {step === 2 ? (
+              <ArrowLeft className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <X className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+            )}
           </button>
           <h1 className="font-headline text-headline-lg text-on-surface">Importar Grade</h1>
         </div>
@@ -182,7 +224,7 @@ export function ImportScheduleScreen({
       </header>
 
       {step === 1 ? (
-        <main className="flex-1 px-page-margin pb-28 lg:px-xl flex flex-col gap-lg">
+        <main className="flex-1 px-page-margin pb-[calc(7rem+env(safe-area-inset-bottom,0px))] lg:px-xl flex flex-col gap-lg">
           {error ? (
             <p role="alert" className="px-md py-sm rounded-md bg-error-container text-error font-body text-body-md">
               {error}
@@ -316,8 +358,8 @@ export function ImportScheduleScreen({
             </div>
           </section>
 
-          <footer className="fixed bottom-0 left-0 right-0 lg:left-[220px] z-40 bg-surface-card/90 backdrop-blur-md border-t border-outline p-page-margin pb-safe">
-            <div className="max-w-[560px] lg:max-w-3xl mx-auto">
+          <footer className="fixed bottom-0 left-0 right-0 lg:left-[220px] z-40 bg-surface-card/90 backdrop-blur-md border-t border-outline px-page-margin pt-page-margin pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
+            <div className="max-w-[560px] lg:max-w-3xl lg:px-sm mx-auto">
               <button
                 type="button"
                 disabled={loading}
@@ -331,7 +373,7 @@ export function ImportScheduleScreen({
         </main>
       ) : (
         <>
-          <main className="flex-1 px-page-margin pb-28 lg:px-xl flex flex-col gap-md">
+          <main className="flex-1 px-page-margin pb-[calc(7rem+env(safe-area-inset-bottom,0px))] lg:px-xl flex flex-col gap-md">
             {error ? (
               <p role="alert" className="px-md py-sm rounded-md bg-error-container text-error font-body text-body-md">
                 {error}
@@ -373,32 +415,37 @@ export function ImportScheduleScreen({
                 {drafts.map((draft) => {
                   const isPractice = draft.classType === "practice";
                   const isEditing = editingTempId === draft.tempId;
+                  const hasInvalidTime = draft.endTime <= draft.startTime;
 
                   return (
                     <article
                       key={draft.tempId}
                       className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-md flex flex-col gap-sm"
                     >
-                      <div className="flex items-start gap-md">
+                      <div className="flex items-start gap-sm">
                         <button
                           type="button"
                           role="checkbox"
                           aria-checked={draft.selected}
                           aria-label={`Confirmar ${draft.subjectName}`}
                           onClick={() => toggleDraftSelected(draft.tempId)}
-                          className={`mt-xs w-5 h-5 rounded-sm flex items-center justify-center shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                            draft.selected
-                              ? "bg-primary border border-primary"
-                              : "bg-surface-card border border-outline-dashed"
-                          }`}
+                          className="w-11 h-11 -m-2.5 flex items-center justify-center shrink-0 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                         >
-                          {draft.selected ? (
-                            <Check
-                              className="w-3.5 h-3.5 text-on-primary"
-                              strokeWidth={2.5}
-                              aria-hidden="true"
-                            />
-                          ) : null}
+                          <span
+                            className={`w-5 h-5 rounded-sm flex items-center justify-center transition-colors duration-120 ease-out ${
+                              draft.selected
+                                ? "bg-primary border border-primary"
+                                : "bg-surface-card border border-outline-dashed"
+                            }`}
+                          >
+                            {draft.selected ? (
+                              <Check
+                                className="w-3.5 h-3.5 text-on-primary"
+                                strokeWidth={2.5}
+                                aria-hidden="true"
+                              />
+                            ) : null}
+                          </span>
                         </button>
 
                         <div className="flex-1 flex flex-col gap-xs min-w-0">
@@ -413,8 +460,9 @@ export function ImportScheduleScreen({
                           <div className="pt-xs">
                             <button
                               type="button"
+                              aria-label={`Alternar frequência de ${draft.subjectName} (atual: ${FREQ_LABEL[draft.frequency]})`}
                               onClick={() => cycleDraftFrequency(draft.tempId)}
-                              className={`inline-flex items-center gap-xs px-sm py-xs rounded-full font-label text-label-sm transition-opacity duration-120 ease-out hover:opacity-85 ${
+                              className={`inline-flex items-center gap-xs px-sm py-2 min-h-[40px] rounded-full font-label text-label-sm transition-opacity duration-120 ease-out hover:opacity-85 ${
                                 isPractice
                                   ? "bg-practice-container text-on-practice-container"
                                   : "bg-theory-container text-theory"
@@ -423,7 +471,7 @@ export function ImportScheduleScreen({
                               <span>
                                 {draft.frequency === "weekly"
                                   ? `Semanal • ${draft.groupLabel}`
-                                  : FREQ_LABEL[draft.frequency]}
+                                  : `${FREQ_LABEL[draft.frequency]} • ${draft.groupLabel}`}
                               </span>
                               <ChevronDown
                                 className="w-3 h-3 shrink-0"
@@ -434,27 +482,33 @@ export function ImportScheduleScreen({
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-xs shrink-0">
+                        <div className="flex items-center gap-sm shrink-0">
                           <button
                             type="button"
                             onClick={() =>
                               setEditingTempId(isEditing ? null : draft.tempId)
                             }
                             aria-label={`Editar ${draft.subjectName}`}
-                            className="inline-flex items-center justify-center w-8 h-8 rounded-md text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
+                            className="inline-flex items-center justify-center w-10 h-10 rounded-md text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                           >
-                            <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                            <Pencil className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
                           </button>
                           <button
                             type="button"
                             onClick={() => removeDraft(draft.tempId)}
                             aria-label={`Remover ${draft.subjectName}`}
-                            className="inline-flex items-center justify-center w-8 h-8 rounded-md text-on-surface-secondary hover:bg-error-container hover:text-error"
+                            className="inline-flex items-center justify-center w-10 h-10 rounded-md text-on-surface-secondary hover:bg-error-container hover:text-error focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                           >
-                            <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                            <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
                           </button>
                         </div>
                       </div>
+
+                      {hasInvalidTime ? (
+                        <p role="alert" className="font-label text-label-sm text-error">
+                          O horário final deve ser maior que o inicial.
+                        </p>
+                      ) : null}
 
                       {isEditing ? (
                         <div className="pt-sm border-t border-outline grid grid-cols-2 gap-sm">
@@ -465,7 +519,8 @@ export function ImportScheduleScreen({
                             onChange={(e) =>
                               updateDraftField(draft.tempId, "subjectName", e.target.value)
                             }
-                            className="col-span-2 px-sm py-xs border border-outline rounded-sm font-body text-body-md"
+                            placeholder="Nome da disciplina"
+                            className="col-span-2 px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
                           />
                           <select
                             aria-label="Dia da semana"
@@ -477,7 +532,7 @@ export function ImportScheduleScreen({
                                 Number(e.target.value) as DayOfWeek,
                               )
                             }
-                            className="px-sm py-xs border border-outline rounded-sm font-body text-body-md"
+                            className="px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
                           >
                             <option value={1}>Segunda</option>
                             <option value={2}>Terça</option>
@@ -485,16 +540,21 @@ export function ImportScheduleScreen({
                             <option value={4}>Quinta</option>
                             <option value={5}>Sexta</option>
                           </select>
-                          <input
-                            type="text"
-                            aria-label="Local"
-                            value={draft.locationName}
+                          <select
+                            aria-label="Tipo de aula"
+                            value={draft.classType}
                             onChange={(e) =>
-                              updateDraftField(draft.tempId, "locationName", e.target.value)
+                              updateDraftField(
+                                draft.tempId,
+                                "classType",
+                                e.target.value as ClassType,
+                              )
                             }
-                            placeholder="Local"
-                            className="px-sm py-xs border border-outline rounded-sm font-body text-body-md"
-                          />
+                            className="px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+                          >
+                            <option value="theory">Teórica</option>
+                            <option value="practice">Prática</option>
+                          </select>
                           <input
                             type="time"
                             aria-label="Início"
@@ -502,7 +562,7 @@ export function ImportScheduleScreen({
                             onChange={(e) =>
                               updateDraftField(draft.tempId, "startTime", e.target.value)
                             }
-                            className="px-sm py-xs border border-outline rounded-sm font-body text-body-md tabular-nums"
+                            className="px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface tabular-nums focus:border-primary focus:outline-none"
                           />
                           <input
                             type="time"
@@ -511,7 +571,47 @@ export function ImportScheduleScreen({
                             onChange={(e) =>
                               updateDraftField(draft.tempId, "endTime", e.target.value)
                             }
-                            className="px-sm py-xs border border-outline rounded-sm font-body text-body-md tabular-nums"
+                            className="px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface tabular-nums focus:border-primary focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            aria-label="Grupo ou turma"
+                            value={draft.groupLabel}
+                            onChange={(e) =>
+                              updateDraftField(draft.tempId, "groupLabel", e.target.value)
+                            }
+                            placeholder="Grupo (ex.: TODOS)"
+                            className="px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            aria-label="Local"
+                            value={draft.locationName}
+                            onChange={(e) =>
+                              updateDraftField(draft.tempId, "locationName", e.target.value)
+                            }
+                            placeholder="Local"
+                            className="px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            aria-label="Professor(a)"
+                            value={draft.professor}
+                            onChange={(e) =>
+                              updateDraftField(draft.tempId, "professor", e.target.value)
+                            }
+                            placeholder="Professor(a)"
+                            className="px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            aria-label="Sala ou observação"
+                            value={draft.roomOrObs}
+                            onChange={(e) =>
+                              updateDraftField(draft.tempId, "roomOrObs", e.target.value)
+                            }
+                            placeholder="Sala / observação"
+                            className="px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
                           />
                         </div>
                       ) : null}
@@ -522,8 +622,8 @@ export function ImportScheduleScreen({
             </section>
           </main>
 
-          <footer className="fixed bottom-0 left-0 right-0 lg:left-[220px] z-40 bg-surface-card/90 backdrop-blur-md border-t border-outline p-page-margin pb-safe">
-            <div className="max-w-[560px] lg:max-w-3xl mx-auto">
+          <footer className="fixed bottom-0 left-0 right-0 lg:left-[220px] z-40 bg-surface-card/90 backdrop-blur-md border-t border-outline px-page-margin pt-page-margin pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
+            <div className="max-w-[560px] lg:max-w-3xl lg:px-sm mx-auto">
               <button
                 type="button"
                 disabled={submitting || selectedCount === 0}

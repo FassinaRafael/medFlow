@@ -66,7 +66,7 @@ export function ClassDetailSheet({
                 type="button"
                 onClick={() => onEdit(classSession)}
                 aria-label="Editar aula"
-                className="inline-flex items-center justify-center w-9 h-9 lg:w-8 lg:h-8 bg-surface-card text-on-surface-secondary border border-outline rounded-md transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="inline-flex items-center justify-center w-10 h-10 lg:w-8 lg:h-8 bg-surface-card text-on-surface-secondary border border-outline rounded-md transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <Pencil className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
               </button>
@@ -75,7 +75,7 @@ export function ClassDetailSheet({
               type="button"
               onClick={onClose}
               aria-label="Fechar detalhes da aula"
-              className="inline-flex items-center justify-center w-9 h-9 lg:w-8 lg:h-8 bg-surface-card text-on-surface-secondary border border-outline rounded-md transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="inline-flex items-center justify-center w-10 h-10 lg:w-8 lg:h-8 bg-surface-card text-on-surface-secondary border border-outline rounded-md transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <X className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
@@ -157,8 +157,15 @@ export function ClassDetailSheet({
                     type="button"
                     role="checkbox"
                     aria-checked={isChecked}
-                    onClick={() => onToggleChecklistItem(item)}
-                    className="w-full bg-surface-card border border-outline rounded-md px-md py-sm flex items-center gap-md text-left transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    disabled={isReadOnly}
+                    onClick={() => {
+                      if (!isReadOnly) onToggleChecklistItem(item);
+                    }}
+                    className={`w-full bg-surface-card border border-outline rounded-md px-md py-sm min-h-[44px] flex items-center gap-md text-left transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                      isReadOnly
+                        ? "opacity-75 cursor-not-allowed"
+                        : "hover:bg-surface-subtle"
+                    }`}
                   >
                     <span
                       className={`w-5 h-5 rounded-sm flex items-center justify-center shrink-0 transition-colors duration-120 ease-out ${

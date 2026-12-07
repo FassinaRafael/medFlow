@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { toDateKey } from "../lib/dateUtils";
+import { formatErrorMessage } from "../lib/errorUtils";
 import type { StudyTopic, Subject } from "../types/domain";
 import { ModalSheet } from "./ModalSheet";
 
@@ -56,7 +57,7 @@ export function StudyTopicModal({
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao registrar tema.");
+      setError(formatErrorMessage(err, "Erro ao registrar tema."));
     } finally {
       setSubmitting(false);
     }

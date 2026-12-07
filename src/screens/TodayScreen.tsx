@@ -20,6 +20,7 @@ import {
 import type { User as AuthUser } from "@supabase/supabase-js";
 import type { CloudSyncState } from "../lib/cloudSync";
 import {
+  addDays,
   formatCompactDuration,
   formatFullPtDate,
   getIsoWeekday,
@@ -45,6 +46,7 @@ import type {
 
 interface TodayScreenProps {
   semester: Semester | undefined;
+  isReadOnly?: boolean;
   weekParity: WeekParity;
   onToggleWeekParity: () => void;
   onSelectWeekParity: (parity: WeekParity) => void;
@@ -76,6 +78,7 @@ const SYNC_BANNER_DISMISSED_KEY = "medflow_sync_banner_dismissed_v1";
 
 export function TodayScreen({
   semester,
+  isReadOnly = false,
   weekParity,
   onToggleWeekParity,
   onSelectWeekParity,
@@ -164,11 +167,17 @@ export function TodayScreen({
       ? locationMap.get(nextPractice.classSession.locationId)
       : undefined;
 
+  const nextPracticeDateKey = nextPractice
+    ? addDays(todayKey, nextPractice.daysAhead)
+    : todayKey;
+  const timelineDateKey =
+    isWeekend && previewMondayOnWeekend ? addDays(todayKey, 8 - isoWeekday) : todayKey;
+
   const nextChecklistItems = nextPracticeLocation?.defaultChecklist ?? [];
   const nextChecklistTotal = nextChecklistItems.length;
   const nextChecklistState = nextPractice
     ? checklistStates.find(
-        (c) => c.classId === nextPractice.classSession.id && c.dateKey === todayKey,
+        (c) => c.classId === nextPractice.classSession.id && c.dateKey === nextPracticeDateKey,
       )
     : undefined;
   const nextCheckedSet = new Set(nextChecklistState?.checkedItems ?? []);
@@ -197,7 +206,7 @@ export function TodayScreen({
               type="button"
               onClick={onOpenAuth}
               aria-label="Conta e sincronização na nuvem"
-              className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-surface-card border border-outline shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-on-surface-secondary transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-card border border-outline shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-on-surface-secondary transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <Cloud
                 className={`w-3.5 h-3.5 ${
@@ -267,7 +276,7 @@ export function TodayScreen({
         </div>
       </header>
 
-      <main className="flex-1 px-page-margin pb-24 lg:px-xl lg:pb-xl flex flex-col gap-lg">
+      <main className="flex-1 px-page-margin pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:px-xl lg:pb-xl flex flex-col gap-lg">
         {!user && !syncBannerDismissed ? (
           <section
             aria-label="Aviso de modo local"
@@ -300,7 +309,7 @@ export function TodayScreen({
                 type="button"
                 onClick={handleDismissSyncBanner}
                 aria-label="Dispensar aviso de modo local"
-                className="inline-flex items-center justify-center w-8 h-8 rounded-md text-on-surface-secondary transition-colors duration-120 ease-out hover:bg-surface-card hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="inline-flex items-center justify-center w-10 h-10 rounded-md text-on-surface-secondary transition-colors duration-120 ease-out hover:bg-surface-card hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <X className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
               </button>
@@ -319,7 +328,7 @@ export function TodayScreen({
                   ? "Sua conta está pronta — comece montando sua grade"
                   : "Nenhum período cadastrado ainda"}
               </h2>
-              <p className="font-body text-body-md text-on-surface-secondary max-w-xl">
+              <p className="font-body text-body-md text-on-surface-secondary max-w-[560px]">
                 Importe sua grade por foto, PDF ou texto com IA, ou cadastre seu primeiro período
                 manualmente.
               </p>
@@ -425,8 +434,10 @@ export function TodayScreen({
                       ) : (
                         <button
                           type="button"
-                          onClick={() => onOpenClassDetail(nextPractice.classSession, todayKey)}
-                          className="inline-flex items-center justify-center gap-xs px-md py-sm bg-primary text-on-primary rounded-md font-label text-body-medium"
+                          onClick={() =>
+                            onOpenClassDetail(nextPractice.classSession, nextPracticeDateKey)
+                          }
+                          className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium"
                         >
                           <span>Ver detalhes</span>
                         </button>
@@ -434,8 +445,10 @@ export function TodayScreen({
 
                       <button
                         type="button"
-                        onClick={() => onOpenClassDetail(nextPractice.classSession, todayKey)}
-                        className="inline-flex items-center justify-center gap-xs px-md py-sm bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium tabular-nums transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        onClick={() =>
+                          onOpenClassDetail(nextPractice.classSession, nextPracticeDateKey)
+                        }
+                        className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium tabular-nums transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >
                         <ListChecks
                           className="w-3.5 h-3.5 text-primary shrink-0"
@@ -488,18 +501,18 @@ export function TodayScreen({
                     Aproveite para colocar as revisões espaçadas em dia ou visualizar a linha do
                     tempo da próxima segunda-feira.
                   </p>
-                  <div className="flex items-center gap-sm pt-xs">
+                  <div className="flex flex-wrap items-center gap-sm pt-xs">
                     <button
                       type="button"
                       onClick={onTogglePreviewMonday}
-                      className="px-md py-sm bg-surface-subtle text-on-surface border border-outline rounded-md font-label text-body-medium hover:bg-outline/40"
+                      className="px-md py-sm min-h-[40px] bg-surface-subtle text-on-surface border border-outline rounded-md font-label text-body-medium hover:bg-outline/40"
                     >
                       Ver prévia de Segunda
                     </button>
                     <button
                       type="button"
                       onClick={() => onOpenFocusTimer("Estudo de fim de semana")}
-                      className="px-md py-sm bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
+                      className="px-md py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
                     >
                       Iniciar foco
                     </button>
@@ -527,7 +540,7 @@ export function TodayScreen({
                         <button
                           type="button"
                           onClick={() => onOpenFocusTimer("Sessão livre de estudos")}
-                          className="self-start inline-flex items-center gap-xs font-label text-label-md text-primary"
+                          className="self-start inline-flex items-center gap-xs px-md py-2 min-h-[40px] bg-surface-card border border-outline rounded-md font-label text-label-md text-primary hover:bg-surface-subtle"
                         >
                           <Play className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
                           <span>Iniciar bloco de foco</span>
@@ -562,7 +575,7 @@ export function TodayScreen({
                                         `${block.startTime} – ${block.endTime} • ${block.label ?? ""}`,
                                       )
                                     }
-                                    className="inline-flex items-center gap-xs font-label text-label-md text-primary transition-opacity duration-120 ease-out hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                    className="inline-flex items-center gap-xs px-sm py-2 min-h-[40px] rounded-md bg-surface-card border border-outline font-label text-label-md text-primary transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                                   >
                                     <Play className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                                     <span>Iniciar foco</span>
@@ -595,7 +608,7 @@ export function TodayScreen({
 
                             <button
                               type="button"
-                              onClick={() => onOpenClassDetail(cls, todayKey)}
+                              onClick={() => onOpenClassDetail(cls, timelineDateKey)}
                               className="w-full text-left bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                             >
                               <div
@@ -719,7 +732,7 @@ export function TodayScreen({
 
                             <button
                               type="button"
-                              onClick={() => onOpenClassDetail(cls, todayKey)}
+                              onClick={() => onOpenClassDetail(cls, timelineDateKey)}
                               className={`w-full text-left bg-surface-card rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                                 isSelected ? "border-2 border-primary" : "border border-outline"
                               }`}
@@ -852,14 +865,19 @@ export function TodayScreen({
                                   type="button"
                                   role="checkbox"
                                   aria-checked={checked}
-                                  onClick={() =>
-                                    onToggleChecklistItem(
-                                      nextPractice.classSession.id,
-                                      todayKey,
-                                      item,
-                                    )
-                                  }
-                                  className="w-full flex items-center gap-sm py-xs text-left rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                  disabled={isReadOnly}
+                                  onClick={() => {
+                                    if (!isReadOnly) {
+                                      onToggleChecklistItem(
+                                        nextPractice.classSession.id,
+                                        nextPracticeDateKey,
+                                        item,
+                                      );
+                                    }
+                                  }}
+                                  className={`w-full flex items-center gap-sm py-sm min-h-[40px] text-left rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                                    isReadOnly ? "opacity-75 cursor-not-allowed" : ""
+                                  }`}
                                 >
                                   <span
                                     className={`w-4 h-4 rounded-sm flex items-center justify-center shrink-0 transition-colors duration-120 ease-out ${
@@ -941,9 +959,16 @@ export function TodayScreen({
                             type="button"
                             role="checkbox"
                             aria-checked={isDone}
+                            disabled={isReadOnly}
                             aria-label={`Marcar ${topic?.title ?? "revisão"} como revisado`}
-                            onClick={() => onToggleReview(review.id)}
-                            className="w-full bg-surface-card border border-outline rounded-md p-sm flex items-center gap-sm text-left transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            onClick={() => {
+                              if (!isReadOnly) onToggleReview(review.id);
+                            }}
+                            className={`w-full bg-surface-card border border-outline rounded-md p-sm min-h-[44px] flex items-center gap-sm text-left transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                              isReadOnly
+                                ? "opacity-75 cursor-not-allowed"
+                                : "hover:bg-surface-subtle"
+                            }`}
                           >
                             <span
                               className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors duration-120 ease-out ${

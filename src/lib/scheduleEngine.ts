@@ -141,6 +141,15 @@ export function computeDayTimeline(dayClasses: ClassSession[]): TimelineBlock[] 
   return blocks;
 }
 
+export function getNightConflictClass(dayClasses: ClassSession[]): ClassSession | undefined {
+  const nightBoundary = timeToMinutes("18:00");
+  return dayClasses.find(
+    (c) =>
+      timeToMinutes(c.startTime) < nightBoundary &&
+      timeToMinutes(c.endTime) > nightBoundary,
+  );
+}
+
 export function computeShiftBlocks(dayClasses: ClassSession[]): ShiftGroup[] {
   const sorted = dayClasses
     .slice()
@@ -152,6 +161,10 @@ export function computeShiftBlocks(dayClasses: ClassSession[]): ShiftGroup[] {
     return start >= timeToMinutes("12:00") && start < timeToMinutes("18:00");
   });
   const night = sorted.filter((c) => timeToMinutes(c.startTime) >= timeToMinutes("18:00"));
+
+  const morningOverlapsAfternoon = morning.some(
+    (c) => timeToMinutes(c.endTime) > timeToMinutes("13:00"),
+  );
 
   const groups: ShiftGroup[] = [
     {
@@ -171,7 +184,7 @@ export function computeShiftBlocks(dayClasses: ClassSession[]): ShiftGroup[] {
       shift: "TARDE",
       classes: afternoon,
       freeWindow:
-        afternoon.length === 0
+        afternoon.length === 0 && !morningOverlapsAfternoon
           ? {
               startTime: "13:00",
               endTime: "18:00",

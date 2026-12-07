@@ -191,23 +191,28 @@ export const fieldNoteInputSchema = z.object({
   researchLater: z.boolean().default(false),
 });
 
-export const detectedClassDraftSchema = z.object({
-  tempId: z.string().min(1),
-  selected: z.boolean(),
-  dayOfWeek: z.union([
-    z.literal(1),
-    z.literal(2),
-    z.literal(3),
-    z.literal(4),
-    z.literal(5),
-  ]),
-  startTime: z.string().regex(timePattern),
-  endTime: z.string().regex(timePattern),
-  subjectName: z.string().trim().min(1),
-  classType: z.enum(["theory", "practice"]),
-  groupLabel: z.string().trim().min(1),
-  locationName: z.string().trim().default(""),
-  frequency: z.enum(["weekly", "week_a", "week_b"]),
-  professor: z.string().trim().default(""),
-  roomOrObs: z.string().trim().default(""),
-});
+export const detectedClassDraftSchema = z
+  .object({
+    tempId: z.string().min(1),
+    selected: z.boolean(),
+    dayOfWeek: z.union([
+      z.literal(1),
+      z.literal(2),
+      z.literal(3),
+      z.literal(4),
+      z.literal(5),
+    ]),
+    startTime: z.string().regex(timePattern, "Horário inicial inválido."),
+    endTime: z.string().regex(timePattern, "Horário final inválido."),
+    subjectName: z.string().trim().min(1, "Informe o nome da disciplina."),
+    classType: z.enum(["theory", "practice"]),
+    groupLabel: z.string().trim().min(1, "Informe o grupo."),
+    locationName: z.string().trim().default(""),
+    frequency: z.enum(["weekly", "week_a", "week_b"]),
+    professor: z.string().trim().default(""),
+    roomOrObs: z.string().trim().default(""),
+  })
+  .refine((data) => data.endTime > data.startTime, {
+    message: "O horário final deve ser maior que o inicial.",
+    path: ["endTime"],
+  });

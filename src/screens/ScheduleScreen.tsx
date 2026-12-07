@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import {
   CalendarPlus,
   ChevronDown,
@@ -6,10 +6,13 @@ import {
   Lock,
   MapPin,
   Plus,
+  ScanLine,
   Settings,
   User,
 } from "lucide-react";
+import { useDismissable } from "../hooks/useDismissable";
 import {
+  addDays,
   getIsoWeekday,
   getWeekdayName,
   getWeekdayShortLabel,
@@ -18,8 +21,10 @@ import {
 } from "../lib/dateUtils";
 import {
   computeShiftBlocks,
+  computeWeekParity,
   computeWeeklySummary,
   getClassesForDay,
+  getNightConflictClass,
 } from "../lib/scheduleEngine";
 import type {
   ClassSession,
@@ -46,6 +51,8 @@ interface ScheduleScreenProps {
   onOpenClassDetail: (cls: ClassSession, dateKey: string) => void;
   onOpenSettings: () => void;
   onOpenFocusTimer: (label: string) => void;
+  onCreateSemester?: () => void;
+  onStartImport?: () => void;
 }
 
 const DAYS: DayOfWeek[] = [1, 2, 3, 4, 5];
@@ -83,13 +90,33 @@ export function ScheduleScreen({
   onOpenClassDetail,
   onOpenSettings,
   onOpenFocusTimer,
+  onCreateSemester,
+  onStartImport,
 }: ScheduleScreenProps) {
   const [semesterMenuOpen, setSemesterMenuOpen] = useState(false);
+  const closeSemesterMenu = useCallback(() => setSemesterMenuOpen(false), []);
+  const semesterMenuRef = useDismissable<HTMLDivElement>(semesterMenuOpen, closeSemesterMenu);
 
   const now = new Date();
   const todayKey = toDateKey(now);
   const currentIsoDay = getIsoWeekday(now);
+  const hasSemester = Boolean(selectedSemester);
   const isArchived = selectedSemester?.isArchived ?? false;
+  const baseParity = selectedSemester
+    ? computeWeekParity(todayKey, selectedSemester.weekAStartDate)
+    : weekParity;
+  // On weekends the relevant week is the upcoming one (whose parity is inverted)
+  const isWeekendToday = currentIsoDay > 5;
+  const getDateKeyForDay = (day: DayOfWeek): string => {
+    if (isWeekendToday) {
+      const nextMondayOffset = 8 - currentIsoDay;
+      const nextWeekParity = baseParity === "week_a" ? "week_b" : "week_a";
+      const extraWeek = weekParity === nextWeekParity ? 0 : 7;
+      return addDays(todayKey, nextMondayOffset + (day - 1) + extraWeek);
+    }
+    const extraWeek = weekParity !== baseParity ? 7 : 0;
+    return addDays(todayKey, day - currentIsoDay + extraWeek);
+  };
   const subjectMap = new Map(subjects.map((s) => [s.id, s]));
   const locationMap = new Map(locations.map((l) => [l.id, l]));
 
@@ -101,7 +128,7 @@ export function ScheduleScreen({
     <div className="flex flex-col min-h-screen">
       {/* Header Mobile (< lg) */}
       <header className="lg:hidden px-page-margin pt-xl pb-md flex items-center justify-between gap-md relative">
-        <div className="relative">
+        <div ref={semesterMenuRef} className="relative">
           <button
             type="button"
             onClick={() => setSemesterMenuOpen((o) => !o)}
@@ -148,12 +175,12 @@ export function ScheduleScreen({
         </div>
 
         <div className="flex items-center gap-sm">
-          {!isArchived ? (
+          {hasSemester && !isArchived ? (
             <button
               type="button"
               onClick={onOpenAddClass}
               aria-label="Adicionar aula"
-              className="inline-flex items-center justify-center w-9 h-9 bg-surface-card text-on-surface-secondary border border-outline rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="inline-flex items-center justify-center w-10 h-10 bg-surface-card text-on-surface-secondary border border-outline rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <Plus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
@@ -163,7 +190,7 @@ export function ScheduleScreen({
             type="button"
             onClick={onOpenSettings}
             aria-label="Ajustes"
-            className="inline-flex items-center justify-center w-9 h-9 bg-surface-card text-on-surface-secondary border border-outline rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="inline-flex items-center justify-center w-10 h-10 bg-surface-card text-on-surface-secondary border border-outline rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <Settings className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
           </button>
@@ -215,7 +242,7 @@ export function ScheduleScreen({
             </button>
           </div>
 
-          {!isArchived ? (
+          {hasSemester && !isArchived ? (
             <button
               type="button"
               onClick={onOpenAddClass}
@@ -228,7 +255,46 @@ export function ScheduleScreen({
         </div>
       </header>
 
-      <main className="flex-1 px-page-margin pb-24 lg:px-xl lg:pb-xl flex flex-col gap-lg">
+      <main className="flex-1 px-page-margin pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:px-xl lg:pb-xl flex flex-col gap-lg">
+        {!selectedSemester ? (
+          <section
+            aria-label="Nenhum período cadastrado"
+            className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-page-margin lg:p-xl flex flex-col gap-md"
+          >
+            <div className="flex flex-col gap-xs">
+              <h2 className="font-title text-title-md text-on-surface">
+                Nenhum período cadastrado para exibir a grade
+              </h2>
+              <p className="font-body text-body-md text-on-surface-secondary max-w-[560px]">
+                Crie um período acadêmico manualmente ou importe sua grade horária para começar a
+                organizar suas aulas e checklists.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-sm">
+              {onStartImport ? (
+                <button
+                  type="button"
+                  onClick={onStartImport}
+                  className="inline-flex items-center gap-xs px-md py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
+                >
+                  <ScanLine className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Importar grade</span>
+                </button>
+              ) : null}
+              {onCreateSemester ? (
+                <button
+                  type="button"
+                  onClick={onCreateSemester}
+                  className="inline-flex items-center gap-xs px-md py-sm min-h-[40px] bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium hover:bg-surface-subtle"
+                >
+                  <Plus className="w-4 h-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Criar período</span>
+                </button>
+              ) : null}
+            </div>
+          </section>
+        ) : (
+          <>
         {isArchived ? (
           <div
             role="status"
@@ -383,7 +449,7 @@ export function ScheduleScreen({
                     <button
                       key={cls.id}
                       type="button"
-                      onClick={() => onOpenClassDetail(cls, todayKey)}
+                      onClick={() => onOpenClassDetail(cls, getDateKeyForDay(cls.dayOfWeek))}
                       className="w-full text-left bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
                       <div
@@ -450,7 +516,7 @@ export function ScheduleScreen({
         {/* iPad / Desktop: Grade Semanal Completa de 5 Colunas (lg:) */}
         <section aria-label="Grade semanal completa" className="hidden lg:flex flex-col gap-md">
           {/* Cabeçalho dos Dias */}
-          <div className="grid grid-cols-[56px_repeat(5,1fr)] gap-sm items-center">
+          <div className="grid grid-cols-[56px_repeat(5,minmax(0,1fr))] gap-sm items-center">
             <div />
             {DAYS.map((day) => {
               const isToday = currentIsoDay === day;
@@ -473,18 +539,34 @@ export function ScheduleScreen({
           {SHIFTS.map((shiftDef) => (
             <div
               key={shiftDef.id}
-              className="grid grid-cols-[56px_repeat(5,1fr)] gap-sm items-stretch"
+              className="grid grid-cols-[56px_repeat(5,minmax(0,1fr))] gap-sm items-stretch"
             >
               <div className="pt-sm font-label text-label-sm text-on-surface-secondary uppercase tracking-wider">
                 {shiftDef.id}
               </div>
 
               {DAYS.map((day) => {
-                const dayList = getClassesForDay(classes, day, weekParity).filter(
+                const dayAllClasses = getClassesForDay(classes, day, weekParity);
+                const dayList = dayAllClasses.filter(
                   (c) => getShiftForClass(c) === shiftDef.id,
                 );
 
                 if (dayList.length === 0) {
+                  const nightConflict =
+                    shiftDef.id === "NOITE" ? getNightConflictClass(dayAllClasses) : undefined;
+                  if (nightConflict) {
+                    return (
+                      <div
+                        key={`${shiftDef.id}-${day}`}
+                        className={`bg-surface border border-outline rounded-lg p-sm flex flex-col justify-center ${shiftDef.minHeightClass}`}
+                      >
+                        <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+                          Em aula até {nightConflict.endTime}
+                        </span>
+                      </div>
+                    );
+                  }
+
                   return (
                     <button
                       key={`${shiftDef.id}-${day}`}
@@ -512,7 +594,7 @@ export function ScheduleScreen({
                 }
 
                 return (
-                  <div key={`${shiftDef.id}-${day}`} className="flex flex-col gap-xs">
+                  <div key={`${shiftDef.id}-${day}`} className="flex flex-col gap-xs min-w-0">
                     {dayList.map((cls) => {
                       const subject = subjectMap.get(cls.subjectId);
                       const location = cls.locationId
@@ -525,7 +607,7 @@ export function ScheduleScreen({
                         <button
                           key={cls.id}
                           type="button"
-                          onClick={() => onOpenClassDetail(cls, todayKey)}
+                          onClick={() => onOpenClassDetail(cls, getDateKeyForDay(cls.dayOfWeek))}
                           className={`flex-1 w-full text-left bg-surface-card rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                             isSelected ? "border-2 border-primary" : "border border-outline"
                           } ${dayList.length === 1 ? shiftDef.minHeightClass : "min-h-[84px]"}`}
@@ -543,7 +625,7 @@ export function ScheduleScreen({
                               >
                                 {cls.startTime} – {cls.endTime}
                               </span>
-                              <h3 className="font-title text-title-md text-on-surface mt-xs line-clamp-2">
+                              <h3 className="font-title text-title-md text-on-surface mt-xs line-clamp-2 break-words">
                                 {subject?.name ?? "Disciplina"}
                               </h3>
                             </div>
@@ -577,6 +659,8 @@ export function ScheduleScreen({
             </div>
           </div>
         </section>
+          </>
+        )}
       </main>
     </div>
   );

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Trash2 } from "lucide-react";
+import { formatErrorMessage } from "../lib/errorUtils";
 import type { FieldNote, PracticeLocation, Semester, Subject } from "../types/domain";
 import { ModalSheet } from "./ModalSheet";
 
@@ -37,6 +38,7 @@ export function FieldNoteModal({
   const [researchLater, setResearchLater] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -58,6 +60,7 @@ export function FieldNoteModal({
       setResearchLater(false);
     }
     setError(null);
+    setConfirmDelete(false);
   }, [open, initialNote, activeSemesterId, locations]);
 
   const handleSubmit = async (e: FormEvent): Promise<void> => {
@@ -68,14 +71,16 @@ export function FieldNoteModal({
       return;
     }
 
-    const parsedTags = tagsRaw
+    const rawTags = tagsRaw
       .split(",")
       .map((t) => t.trim().replace(/^#/, "").toLowerCase())
       .filter((t) => t.length > 0);
 
-    if (researchLater && !parsedTags.includes("pesquisar")) {
-      parsedTags.push("pesquisar");
-    }
+    const parsedTags = researchLater
+      ? rawTags.includes("pesquisar")
+        ? rawTags
+        : [...rawTags, "pesquisar"]
+      : rawTags.filter((t) => t !== "pesquisar");
 
     setSubmitting(true);
     try {
@@ -92,7 +97,21 @@ export function FieldNoteModal({
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao salvar anotação.");
+      setError(formatErrorMessage(err, "Erro ao salvar anotação."));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (): Promise<void> => {
+    if (!initialNote || !onDelete) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await onDelete(initialNote.id);
+      onClose();
+    } catch (err) {
+      setError(formatErrorMessage(err, "Erro ao excluir anotação."));
     } finally {
       setSubmitting(false);
     }
@@ -228,19 +247,32 @@ export function FieldNoteModal({
 
         <div className="flex items-center gap-sm pt-xs">
           {initialNote && onDelete ? (
-            <button
-              type="button"
-              onClick={() => void onDelete(initialNote.id).then(onClose)}
-              className="inline-flex items-center justify-center gap-xs px-md py-sm bg-error-container text-error rounded-md font-label text-body-medium"
-            >
-              <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-              <span>Excluir</span>
-            </button>
+            confirmDelete ? (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleDelete()}
+                className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-error text-on-error rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+              >
+                <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                <span>Confirmar exclusão</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setConfirmDelete(true)}
+                className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-error-container text-error rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+              >
+                <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                <span>Excluir</span>
+              </button>
+            )
           ) : null}
           <button
             type="submit"
             disabled={submitting}
-            className="flex-1 inline-flex items-center justify-center px-page-margin py-sm bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+            className="flex-1 inline-flex items-center justify-center px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
           >
             {submitting ? "Salvando..." : initialNote ? "Salvar alterações" : "Salvar anotação"}
           </button>

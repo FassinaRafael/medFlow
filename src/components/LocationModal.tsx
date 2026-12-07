@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Trash2, X } from "lucide-react";
+import { formatErrorMessage } from "../lib/errorUtils";
 import type { PracticeLocation } from "../types/domain";
 import { ModalSheet } from "./ModalSheet";
 
@@ -31,6 +32,7 @@ export function LocationModal({
   const [newItem, setNewItem] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -47,6 +49,7 @@ export function LocationModal({
     }
     setNewItem("");
     setError(null);
+    setConfirmDelete(false);
   }, [open, initialLocation]);
 
   const handleAddChecklistItem = (): void => {
@@ -77,7 +80,21 @@ export function LocationModal({
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao salvar local.");
+      setError(formatErrorMessage(err, "Erro ao salvar local."));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (): Promise<void> => {
+    if (!initialLocation || !onDelete) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await onDelete(initialLocation.id);
+      onClose();
+    } catch (err) {
+      setError(formatErrorMessage(err, "Erro ao excluir local."));
     } finally {
       setSubmitting(false);
     }
@@ -181,9 +198,9 @@ export function LocationModal({
                   type="button"
                   onClick={() => setChecklist((prev) => prev.filter((x) => x !== item))}
                   aria-label={`Remover ${item}`}
-                  className="w-7 h-7 inline-flex items-center justify-center rounded-sm text-on-surface-secondary hover:text-error"
+                  className="w-10 h-10 -mr-xs inline-flex items-center justify-center rounded-md text-on-surface-secondary hover:bg-error-container hover:text-error shrink-0"
                 >
-                  <X className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  <X className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
                 </button>
               </li>
             ))}
@@ -192,19 +209,32 @@ export function LocationModal({
 
         <div className="flex items-center gap-sm pt-xs">
           {initialLocation && onDelete ? (
-            <button
-              type="button"
-              onClick={() => void onDelete(initialLocation.id).then(onClose)}
-              className="inline-flex items-center justify-center gap-xs px-md py-sm bg-error-container text-error rounded-md font-label text-body-medium"
-            >
-              <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-              <span>Excluir</span>
-            </button>
+            confirmDelete ? (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleDelete()}
+                className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-error text-on-error rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+              >
+                <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                <span>Confirmar exclusão</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setConfirmDelete(true)}
+                className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-error-container text-error rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+              >
+                <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                <span>Excluir</span>
+              </button>
+            )
           ) : null}
           <button
             type="submit"
             disabled={submitting}
-            className="flex-1 inline-flex items-center justify-center px-page-margin py-sm bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+            className="flex-1 inline-flex items-center justify-center px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
           >
             {submitting ? "Salvando..." : "Salvar local"}
           </button>

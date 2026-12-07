@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Trash2 } from "lucide-react";
 import { toDateKey } from "../lib/dateUtils";
+import { formatErrorMessage } from "../lib/errorUtils";
 import type { Exam, Subject } from "../types/domain";
 import { ModalSheet } from "./ModalSheet";
 
@@ -30,6 +31,7 @@ export function ExamModal({
   const [room, setRoom] = useState("Sala a definir");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -47,6 +49,7 @@ export function ExamModal({
       setRoom("Sala 102");
     }
     setError(null);
+    setConfirmDelete(false);
   }, [open, initialExam, subjects]);
 
   const handleSubmit = async (e: FormEvent): Promise<void> => {
@@ -74,7 +77,21 @@ export function ExamModal({
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao salvar prova.");
+      setError(formatErrorMessage(err, "Erro ao salvar prova."));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (): Promise<void> => {
+    if (!initialExam || !onDelete) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await onDelete(initialExam.id);
+      onClose();
+    } catch (err) {
+      setError(formatErrorMessage(err, "Erro ao excluir prova."));
     } finally {
       setSubmitting(false);
     }
@@ -168,19 +185,32 @@ export function ExamModal({
 
         <div className="flex items-center gap-sm pt-xs">
           {initialExam && onDelete ? (
-            <button
-              type="button"
-              onClick={() => void onDelete(initialExam.id).then(onClose)}
-              className="inline-flex items-center justify-center gap-xs px-md py-sm bg-error-container text-error rounded-md font-label text-body-medium"
-            >
-              <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-              <span>Excluir</span>
-            </button>
+            confirmDelete ? (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleDelete()}
+                className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-error text-on-error rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+              >
+                <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                <span>Confirmar exclusão</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setConfirmDelete(true)}
+                className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-error-container text-error rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+              >
+                <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                <span>Excluir</span>
+              </button>
+            )
           ) : null}
           <button
             type="submit"
             disabled={submitting}
-            className="flex-1 inline-flex items-center justify-center px-page-margin py-sm bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+            className="flex-1 inline-flex items-center justify-center px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
           >
             {submitting ? "Salvando..." : initialExam ? "Salvar prova" : "Agendar prova"}
           </button>

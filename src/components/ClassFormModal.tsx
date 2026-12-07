@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Trash2 } from "lucide-react";
+import { formatErrorMessage } from "../lib/errorUtils";
 import type {
   ClassFrequency,
   ClassSession,
@@ -45,6 +46,7 @@ export function ClassFormModal({
   const [professorOverride, setProfessorOverride] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -72,6 +74,7 @@ export function ClassFormModal({
       setProfessorOverride("");
     }
     setError(null);
+    setConfirmDelete(false);
   }, [open, initialClass, defaultDayOfWeek, subjects]);
 
   const handleSubmit = async (e: FormEvent): Promise<void> => {
@@ -104,7 +107,21 @@ export function ClassFormModal({
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao salvar aula.");
+      setError(formatErrorMessage(err, "Erro ao salvar aula."));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (): Promise<void> => {
+    if (!initialClass || !onDelete) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await onDelete(initialClass.id);
+      onClose();
+    } catch (err) {
+      setError(formatErrorMessage(err, "Erro ao excluir aula."));
     } finally {
       setSubmitting(false);
     }
@@ -167,7 +184,13 @@ export function ClassFormModal({
             <select
               id="cls-type"
               value={classType}
-              onChange={(e) => setClassType(e.target.value as ClassType)}
+              onChange={(e) => {
+                const nextType = e.target.value as ClassType;
+                setClassType(nextType);
+                if (nextType === "theory") {
+                  setLocationId("");
+                }
+              }}
               className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
             >
               <option value="theory">Teórica</option>
@@ -294,21 +317,32 @@ export function ClassFormModal({
 
         <div className="flex items-center gap-sm pt-xs">
           {initialClass && onDelete ? (
-            <button
-              type="button"
-              onClick={() => {
-                void onDelete(initialClass.id).then(onClose);
-              }}
-              className="inline-flex items-center justify-center gap-xs px-md py-sm bg-error-container text-error rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90"
-            >
-              <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-              <span>Excluir</span>
-            </button>
+            confirmDelete ? (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleDelete()}
+                className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-error text-on-error rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 disabled:opacity-45"
+              >
+                <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                <span>Confirmar exclusão</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setConfirmDelete(true)}
+                className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-error-container text-error rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 disabled:opacity-45"
+              >
+                <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                <span>Excluir</span>
+              </button>
+            )
           ) : null}
           <button
             type="submit"
             disabled={submitting}
-            className="flex-1 inline-flex items-center justify-center px-page-margin py-sm bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 disabled:opacity-45"
+            className="flex-1 inline-flex items-center justify-center px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 disabled:opacity-45"
           >
             {submitting ? "Salvando..." : initialClass ? "Salvar alterações" : "Adicionar aula"}
           </button>

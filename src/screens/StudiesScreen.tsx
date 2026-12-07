@@ -1,4 +1,4 @@
-import { Check, Plus } from "lucide-react";
+import { Check, Plus, ScanLine } from "lucide-react";
 import { formatShortPtDate, toDateKey } from "../lib/dateUtils";
 import {
   getDaysUntilExam,
@@ -18,6 +18,8 @@ interface StudiesScreenProps {
   onOpenExamModal: (exam: Exam | null) => void;
   onOpenSubjectModal: (subject: Subject | null) => void;
   onToggleReview: (reviewId: string) => void;
+  onCreateSemester?: () => void;
+  onStartImport?: () => void;
 }
 
 export function StudiesScreen({
@@ -30,8 +32,11 @@ export function StudiesScreen({
   onOpenExamModal,
   onOpenSubjectModal,
   onToggleReview,
+  onCreateSemester,
+  onStartImport,
 }: StudiesScreenProps) {
   const todayKey = toDateKey(new Date());
+  const hasSemester = Boolean(semester);
   const isReadOnly = semester?.isArchived ?? false;
 
   const subjectMap = new Map(subjects.map((s) => [s.id, s]));
@@ -55,13 +60,13 @@ export function StudiesScreen({
           </h1>
         </div>
 
-        {!isReadOnly ? (
+        {hasSemester && !isReadOnly ? (
           <>
             <button
               type="button"
               onClick={() => onOpenAddTopic()}
               aria-label="Registrar novo tema estudado"
-              className="lg:hidden inline-flex items-center justify-center w-9 h-9 bg-primary text-on-primary rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="lg:hidden inline-flex items-center justify-center w-10 h-10 bg-primary text-on-primary rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <Plus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
@@ -78,7 +83,46 @@ export function StudiesScreen({
         ) : null}
       </header>
 
-      <main className="flex-1 px-page-margin pb-24 lg:px-xl lg:pb-xl flex flex-col gap-lg">
+      <main className="flex-1 px-page-margin pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:px-xl lg:pb-xl flex flex-col gap-lg">
+        {!semester ? (
+          <section
+            aria-label="Nenhum período cadastrado"
+            className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-page-margin lg:p-xl flex flex-col gap-md"
+          >
+            <div className="flex flex-col gap-xs">
+              <h2 className="font-title text-title-md text-on-surface">
+                Nenhum período cadastrado para acompanhar estudos
+              </h2>
+              <p className="font-body text-body-md text-on-surface-secondary max-w-[560px]">
+                Crie um período acadêmico ou importe sua grade para gerenciar disciplinas, provas
+                e revisões espaçadas.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-sm">
+              {onStartImport ? (
+                <button
+                  type="button"
+                  onClick={onStartImport}
+                  className="inline-flex items-center gap-xs px-md py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
+                >
+                  <ScanLine className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Importar grade</span>
+                </button>
+              ) : null}
+              {onCreateSemester ? (
+                <button
+                  type="button"
+                  onClick={onCreateSemester}
+                  className="inline-flex items-center gap-xs px-md py-sm min-h-[40px] bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium hover:bg-surface-subtle"
+                >
+                  <Plus className="w-4 h-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Criar período</span>
+                </button>
+              ) : null}
+            </div>
+          </section>
+        ) : (
+          <>
         {/* Faixa Superior: Próximas Provas */}
         <section aria-labelledby="section-exams" className="flex flex-col gap-sm">
           <div className="flex items-center justify-between">
@@ -93,9 +137,10 @@ export function StudiesScreen({
                 <button
                   type="button"
                   onClick={() => onOpenExamModal(null)}
-                  className="font-label text-label-sm text-primary hover:underline"
+                  className="inline-flex items-center gap-xs px-sm py-2 min-h-[40px] rounded-md font-label text-label-sm text-primary hover:bg-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  + Prova
+                  <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Prova</span>
                 </button>
               ) : null}
             </div>
@@ -191,7 +236,7 @@ export function StudiesScreen({
                   <button
                     type="button"
                     onClick={() => onOpenAddTopic()}
-                    className="font-label text-label-md text-primary shrink-0"
+                    className="inline-flex items-center px-sm py-2 min-h-[40px] rounded-md font-label text-label-md text-primary shrink-0 hover:bg-primary-container"
                   >
                     Registrar tema
                   </button>
@@ -205,20 +250,27 @@ export function StudiesScreen({
                   const isDone = review.completedAt !== null;
 
                   return (
-                    <div
+                    <button
                       key={review.id}
-                      className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-md flex items-center gap-md"
+                      type="button"
+                      role="checkbox"
+                      aria-checked={isDone}
+                      disabled={isReadOnly}
+                      aria-label={`Marcar ${topic?.title ?? "revisão"} como revisado`}
+                      onClick={() => {
+                        if (!isReadOnly) onToggleReview(review.id);
+                      }}
+                      className={`w-full text-left bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-md min-h-[52px] flex items-center gap-md transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                        isReadOnly
+                          ? "opacity-75 cursor-not-allowed"
+                          : "hover:bg-surface-subtle"
+                      }`}
                     >
-                      <button
-                        type="button"
-                        role="checkbox"
-                        aria-checked={isDone}
-                        aria-label={`Marcar ${topic?.title ?? "revisão"} como revisado`}
-                        onClick={() => onToggleReview(review.id)}
-                        className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                      <span
+                        className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors duration-120 ease-out ${
                           isDone
                             ? "border-2 border-primary bg-primary"
-                            : "border-2 border-outline-dashed bg-surface-card hover:border-primary"
+                            : "border-2 border-outline-dashed bg-surface-card"
                         }`}
                       >
                         {isDone ? (
@@ -228,7 +280,7 @@ export function StudiesScreen({
                             aria-hidden="true"
                           />
                         ) : null}
-                      </button>
+                      </span>
                       <div className="flex-1 flex flex-col gap-xs min-w-0">
                         <h3
                           className={`font-body text-body-medium truncate ${
@@ -246,7 +298,7 @@ export function StudiesScreen({
                           </span>
                         </div>
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -316,6 +368,8 @@ export function StudiesScreen({
             </div>
           </section>
         </div>
+          </>
+        )}
       </main>
     </div>
   );

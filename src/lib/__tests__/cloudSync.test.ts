@@ -4,12 +4,41 @@ import { buildInitialSeed } from "../../data/seedData";
 import { MedFlowDatabase } from "../../db/medflowDb";
 import { seedIfEmpty } from "../../db/repository";
 import {
+  clearSyncOutbox,
   EMPTY_SNAPSHOT,
+  enqueueSyncOutbox,
   isUuid,
+  pullCloudToLocal,
   readLocalSnapshot,
+  readSyncOutbox,
   remapLegacyIdsToUuids,
   replaceLocalSnapshot,
+  type SyncOutboxOperation,
 } from "../cloudSync";
+
+function createMemoryStorage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    get length() {
+      return map.size;
+    },
+    clear() {
+      map.clear();
+    },
+    getItem(key: string) {
+      return map.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(map.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      map.delete(key);
+    },
+    setItem(key: string, value: string) {
+      map.set(key, value);
+    },
+  };
+}
 
 describe("cloudSync", () => {
   it("remaps all legacy seed IDs to valid UUIDs while preserving foreign keys", () => {
@@ -81,6 +110,97 @@ describe("cloudSync", () => {
       expect(after.reviews).toHaveLength(0);
       expect(after.fieldNotes).toHaveLength(0);
     } finally {
+      await testDb.delete();
+    }
+  });
+
+  it("flushes pending outbox before pulling remote snapshot and clears outbox", async () => {
+    const testDb = new MedFlowDatabase(`medflow_outbox_ok_${Math.random().toString(36).slice(2)}`);
+    const storage = createMemoryStorage();
+    const events: string[] = [];
+
+    try {
+      await seedIfEmpty(testDb, new Date("2026-08-10T08:00:00"));
+      const userId = "user-123";
+      enqueueSyncOutbox(
+        userId,
+        {
+          type: "upsert_checklist",
+          checklist: {
+            id: "cls-1:2026-08-10",
+            classId: "cls-1",
+            dateKey: "2026-08-10",
+            checkedItems: ["Jaleco branco"],
+          },
+        },
+        storage,
+      );
+      expect(readSyncOutbox(storage)).toHaveLength(1);
+
+      const remoteSnapshot = await readLocalSnapshot(testDb);
+      await pullCloudToLocal(userId, testDb, {
+        storage,
+        outboxExecutor: async (_uid: string, op: SyncOutboxOperation) => {
+          events.push(`flush:${op.type}`);
+        },
+        fetchRemoteSnapshot: async () => {
+          events.push("fetchRemote");
+          return remoteSnapshot;
+        },
+      });
+
+      expect(events).toEqual(["flush:upsert_checklist", "fetchRemote"]);
+      expect(readSyncOutbox(storage)).toHaveLength(0);
+    } finally {
+      clearSyncOutbox(storage);
+      await testDb.delete();
+    }
+  });
+
+  it("aborts replaceLocalSnapshot when flushing pending outbox fails so offline edits are preserved", async () => {
+    const testDb = new MedFlowDatabase(`medflow_outbox_fail_${Math.random().toString(36).slice(2)}`);
+    const storage = createMemoryStorage();
+
+    try {
+      await seedIfEmpty(testDb, new Date("2026-08-10T08:00:00"));
+      const before = await readLocalSnapshot(testDb);
+      expect(before.semesters.length).toBeGreaterThan(0);
+
+      const userId = "user-456";
+      enqueueSyncOutbox(
+        userId,
+        {
+          type: "upsert_checklist",
+          checklist: {
+            id: "cls-1:2026-08-10",
+            classId: "cls-1",
+            dateKey: "2026-08-10",
+            checkedItems: ["Jaleco branco"],
+          },
+        },
+        storage,
+      );
+
+      let fetchedRemote = false;
+      await expect(
+        pullCloudToLocal(userId, testDb, {
+          storage,
+          outboxExecutor: async () => {
+            throw new Error("Network offline");
+          },
+          fetchRemoteSnapshot: async () => {
+            fetchedRemote = true;
+            return EMPTY_SNAPSHOT;
+          },
+        }),
+      ).rejects.toThrow("Network offline");
+
+      expect(fetchedRemote).toBe(false);
+      expect(readSyncOutbox(storage)).toHaveLength(1);
+      const after = await readLocalSnapshot(testDb);
+      expect(after.semesters).toHaveLength(before.semesters.length);
+    } finally {
+      clearSyncOutbox(storage);
       await testDb.delete();
     }
   });

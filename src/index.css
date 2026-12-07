@@ -11,7 +11,7 @@
   --color-surface-subtle: #f1f5f9;
   --color-on-surface: #0f172a;
   --color-on-surface-secondary: #475569;
-  --color-on-surface-muted: #94a3b8;
+  --color-on-surface-muted: #64748b;
 
   --color-outline: #e2e8f0;
   --color-outline-dashed: #cbd5e1;
@@ -119,11 +119,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.pb-safe {
+@utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-.pt-safe {
+@utility pt-safe {
   padding-top: env(safe-area-inset-top, 0px);
 }
 

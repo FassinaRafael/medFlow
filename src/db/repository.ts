@@ -1,14 +1,10 @@
 import { buildInitialSeed } from "../data/seedData";
 import {
-  clearCloudUserData,
-  cloudMutations,
   EMPTY_SNAPSHOT,
   generateUuid,
-  pushSnapshotToCloud,
+  queueCloudOperation,
   readLocalSnapshot,
-  replaceCloudWithLocalReset,
   replaceLocalSnapshot,
-  runCloudMutation,
 } from "../lib/cloudSync";
 import { buildGoogleMapsSearchUrl } from "../lib/dateUtils";
 import { generateSpacedReviews } from "../lib/studyEngine";
@@ -139,7 +135,7 @@ export async function resetToSeed(
   await resetLocalToSeedOnly(database, referenceDate);
 
   if (shouldSyncCloud(database)) {
-    void runCloudMutation((userId) => replaceCloudWithLocalReset(userId, database));
+    await queueCloudOperation({ type: "reset_to_seed" }, database);
   }
 }
 
@@ -147,7 +143,7 @@ export async function clearAllData(database: MedFlowDatabase = db): Promise<void
   await replaceLocalSnapshot(EMPTY_SNAPSHOT, database);
 
   if (shouldSyncCloud(database)) {
-    void runCloudMutation((userId) => clearCloudUserData(userId));
+    await queueCloudOperation({ type: "clear_all" }, database);
   }
 }
 
@@ -194,7 +190,7 @@ export async function createSemester(
 
   if (shouldSyncCloud(database)) {
     const all = await database.semesters.toArray();
-    void runCloudMutation((userId) => cloudMutations.upsertSemesters(all, userId));
+    await queueCloudOperation({ type: "upsert_semesters", semesters: all }, database);
   }
 
   return semester;
@@ -207,11 +203,32 @@ export async function updateSemester(
   >,
   database: MedFlowDatabase = db,
 ): Promise<void> {
-  await database.semesters.update(semesterId, updates);
+  const existing = await database.semesters.get(semesterId);
+  if (!existing) {
+    throw new Error("Período não encontrado.");
+  }
+
+  const parsed = semesterInputSchema.parse({
+    name: updates.name ?? existing.name,
+    shortName: updates.shortName ?? existing.shortName,
+    code: updates.code ?? existing.code,
+    subgroup: updates.subgroup ?? existing.subgroup,
+    weekAStartDate: updates.weekAStartDate ?? existing.weekAStartDate,
+  });
+
+  await database.semesters.update(semesterId, {
+    name: parsed.name,
+    shortName: parsed.shortName,
+    code: parsed.code.toUpperCase(),
+    subgroup: parsed.subgroup,
+    weekAStartDate: parsed.weekAStartDate,
+    ...(updates.isArchived !== undefined ? { isArchived: updates.isArchived } : {}),
+  });
+
   if (shouldSyncCloud(database)) {
     const updated = await database.semesters.get(semesterId);
     if (updated) {
-      void runCloudMutation((userId) => cloudMutations.upsertSemesters([updated], userId));
+      await queueCloudOperation({ type: "upsert_semesters", semesters: [updated] }, database);
     }
   }
 }
@@ -233,7 +250,7 @@ export async function activateSemester(
 
   if (shouldSyncCloud(database)) {
     const all = await database.semesters.toArray();
-    void runCloudMutation((userId) => cloudMutations.upsertSemesters(all, userId));
+    await queueCloudOperation({ type: "upsert_semesters", semesters: all }, database);
   }
 }
 
@@ -241,12 +258,24 @@ export async function archiveSemester(
   semesterId: string,
   database: MedFlowDatabase = db,
 ): Promise<void> {
-  await database.semesters.update(semesterId, { isArchived: true, isActive: false });
-  if (shouldSyncCloud(database)) {
-    const updated = await database.semesters.get(semesterId);
-    if (updated) {
-      void runCloudMutation((userId) => cloudMutations.upsertSemesters([updated], userId));
+  const allBefore = await database.semesters.toArray();
+  const otherUnarchived = allBefore.filter((s) => s.id !== semesterId && !s.isArchived);
+  if (otherUnarchived.length === 0) {
+    throw new Error(
+      "Não é possível arquivar o único período ativo. Crie ou ative outro período antes.",
+    );
+  }
+
+  await database.transaction("rw", database.semesters, async () => {
+    await database.semesters.update(semesterId, { isArchived: true, isActive: false });
+    if (!otherUnarchived.some((s) => s.isActive)) {
+      await database.semesters.update(otherUnarchived[0].id, { isActive: true });
     }
+  });
+
+  if (shouldSyncCloud(database)) {
+    const all = await database.semesters.toArray();
+    await queueCloudOperation({ type: "upsert_semesters", semesters: all }, database);
   }
 }
 
@@ -275,7 +304,7 @@ export async function savePracticeLocation(
   await database.practiceLocations.put(location);
 
   if (shouldSyncCloud(database)) {
-    void runCloudMutation((userId) => cloudMutations.upsertLocation(location, userId));
+    await queueCloudOperation({ type: "upsert_location", location }, database);
   }
 
   return location;
@@ -299,8 +328,9 @@ export async function deletePracticeLocation(
   );
 
   if (shouldSyncCloud(database)) {
-    void runCloudMutation((userId) =>
-      cloudMutations.deleteById("practice_locations", locationId, userId),
+    await queueCloudOperation(
+      { type: "delete_by_id", table: "practice_locations", id: locationId },
+      database,
     );
   }
 }
@@ -329,7 +359,7 @@ export async function saveSubject(
   await database.subjects.put(subject);
 
   if (shouldSyncCloud(database)) {
-    void runCloudMutation((userId) => cloudMutations.upsertSubject(subject, userId));
+    await queueCloudOperation({ type: "upsert_subject", subject }, database);
   }
 
   return subject;
@@ -364,7 +394,7 @@ export async function deleteSubject(
   );
 
   if (shouldSyncCloud(database)) {
-    void runCloudMutation((userId) => cloudMutations.deleteById("subjects", subjectId, userId));
+    await queueCloudOperation({ type: "delete_by_id", table: "subjects", id: subjectId }, database);
   }
 }
 
@@ -394,7 +424,7 @@ export async function saveClassSession(
   await database.classes.put(cls);
 
   if (shouldSyncCloud(database)) {
-    void runCloudMutation((userId) => cloudMutations.upsertClass(cls, userId));
+    await queueCloudOperation({ type: "upsert_class", classSession: cls }, database);
   }
 
   return cls;
@@ -410,7 +440,7 @@ export async function deleteClassSession(
   });
 
   if (shouldSyncCloud(database)) {
-    void runCloudMutation((userId) => cloudMutations.deleteById("classes", classId, userId));
+    await queueCloudOperation({ type: "delete_by_id", table: "classes", id: classId }, database);
   }
 }
 
@@ -439,7 +469,7 @@ export async function toggleChecklistItem(
   await database.checklistStates.put(state);
 
   if (shouldSyncCloud(database)) {
-    void runCloudMutation((userId) => cloudMutations.upsertChecklist(state, userId));
+    await queueCloudOperation({ type: "upsert_checklist", checklist: state }, database);
   }
 
   return nextItems;
@@ -463,7 +493,7 @@ export async function saveExam(
   await database.exams.put(exam);
 
   if (shouldSyncCloud(database)) {
-    void runCloudMutation((userId) => cloudMutations.upsertExam(exam, userId));
+    await queueCloudOperation({ type: "upsert_exam", exam }, database);
   }
 
   return exam;
@@ -473,7 +503,7 @@ export async function deleteExam(examId: string, database: MedFlowDatabase = db)
   await database.exams.delete(examId);
 
   if (shouldSyncCloud(database)) {
-    void runCloudMutation((userId) => cloudMutations.deleteById("exams", examId, userId));
+    await queueCloudOperation({ type: "delete_by_id", table: "exams", id: examId }, database);
   }
 }
 
@@ -505,8 +535,9 @@ export async function createStudyTopicWithReviews(
   });
 
   if (shouldSyncCloud(database)) {
-    void runCloudMutation((userId) =>
-      cloudMutations.upsertTopicAndReviews(topic, generated, userId),
+    await queueCloudOperation(
+      { type: "upsert_topic_and_reviews", topic, reviews: generated },
+      database,
     );
   }
 
@@ -523,7 +554,10 @@ export async function deleteStudyTopic(
   });
 
   if (shouldSyncCloud(database)) {
-    void runCloudMutation((userId) => cloudMutations.deleteById("study_topics", topicId, userId));
+    await queueCloudOperation(
+      { type: "delete_by_id", table: "study_topics", id: topicId },
+      database,
+    );
   }
 }
 
@@ -539,7 +573,7 @@ export async function toggleReviewCompleted(
 
   if (shouldSyncCloud(database)) {
     const updated = { ...review, completedAt };
-    void runCloudMutation((userId) => cloudMutations.upsertReview(updated, userId));
+    await queueCloudOperation({ type: "upsert_review", review: updated }, database);
   }
 }
 
@@ -563,7 +597,7 @@ export async function saveFieldNote(
   await database.fieldNotes.put(note);
 
   if (shouldSyncCloud(database)) {
-    void runCloudMutation((userId) => cloudMutations.upsertFieldNote(note, userId));
+    await queueCloudOperation({ type: "upsert_field_note", note }, database);
   }
 
   return note;
@@ -576,7 +610,7 @@ export async function deleteFieldNote(
   await database.fieldNotes.delete(noteId);
 
   if (shouldSyncCloud(database)) {
-    void runCloudMutation((userId) => cloudMutations.deleteById("field_notes", noteId, userId));
+    await queueCloudOperation({ type: "delete_by_id", table: "field_notes", id: noteId }, database);
   }
 }
 
@@ -709,10 +743,8 @@ export async function importSemesterBatch(
   );
 
   if (shouldSyncCloud(database)) {
-    void runCloudMutation(async (userId) => {
-      const snap = await readLocalSnapshot(database);
-      await pushSnapshotToCloud(userId, snap);
-    });
+    const snap = await readLocalSnapshot(database);
+    await queueCloudOperation({ type: "push_snapshot", snapshot: snap }, database);
   }
 
   return { semester, classesCreated, subjectsCreated };

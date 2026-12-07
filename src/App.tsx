@@ -73,6 +73,34 @@ import type {
 
 const GEMINI_KEY_STORAGE = "medflow_gemini_api_key";
 const ONBOARDING_STORAGE_KEY = "medflow_onboarding_completed_v1";
+const SELECTED_SEMESTER_STORAGE_KEY = "medflow_selected_semester_v1";
+const WEEK_PARITY_OVERRIDES_STORAGE_KEY = "medflow_week_parity_overrides_v1";
+
+function readStoredSelectedSemesterId(): string | null {
+  try {
+    return window.localStorage.getItem(SELECTED_SEMESTER_STORAGE_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+function readStoredWeekParityOverrides(): Record<string, WeekParity> {
+  try {
+    const raw = window.localStorage.getItem(WEEK_PARITY_OVERRIDES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const result: Record<string, WeekParity> = {};
+    for (const [key, val] of Object.entries(parsed)) {
+      if (val === "week_a" || val === "week_b") {
+        result[key] = val;
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
 
 export function App() {
   const [seeded, setSeeded] = useState(false);
@@ -96,8 +124,56 @@ export function App() {
   const initialDay: DayOfWeek = isoDay >= 1 && isoDay <= 5 ? (isoDay as DayOfWeek) : 1;
 
   const [selectedScheduleDay, setSelectedScheduleDay] = useState<DayOfWeek>(initialDay);
-  const [selectedSemesterId, setSelectedSemesterId] = useState<string | null>(null);
-  const [weekParityOverride, setWeekParityOverride] = useState<WeekParity | null>(null);
+  const [selectedSemesterId, setSelectedSemesterIdState] = useState<string | null>(
+    readStoredSelectedSemesterId,
+  );
+  const [weekParityOverrides, setWeekParityOverrides] = useState<Record<string, WeekParity>>(
+    readStoredWeekParityOverrides,
+  );
+
+  const setSelectedSemesterId = (id: string | null): void => {
+    setSelectedSemesterIdState(id);
+    try {
+      if (id) {
+        window.localStorage.setItem(SELECTED_SEMESTER_STORAGE_KEY, id);
+      } else {
+        window.localStorage.removeItem(SELECTED_SEMESTER_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  };
+
+  const setWeekParityForSemester = (semesterId: string, parity: WeekParity | null): void => {
+    if (!semesterId) return;
+    setWeekParityOverrides((prev) => {
+      const next = { ...prev };
+      if (parity) {
+        next[semesterId] = parity;
+      } else {
+        delete next[semesterId];
+      }
+      try {
+        if (Object.keys(next).length === 0) {
+          window.localStorage.removeItem(WEEK_PARITY_OVERRIDES_STORAGE_KEY);
+        } else {
+          window.localStorage.setItem(WEEK_PARITY_OVERRIDES_STORAGE_KEY, JSON.stringify(next));
+        }
+      } catch {
+        // Ignore storage errors in restricted contexts
+      }
+      return next;
+    });
+  };
+
+  const clearWeekParityOverrides = (): void => {
+    setWeekParityOverrides({});
+    try {
+      window.localStorage.removeItem(WEEK_PARITY_OVERRIDES_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  };
 
   const [geminiApiKey, setGeminiApiKey] = useState<string>(() => {
     try {
@@ -197,14 +273,9 @@ export function App() {
         syncedUserIdRef.current !== nextUser.id
       ) {
         syncedUserIdRef.current = nextUser.id;
-        void syncOnSignIn(nextUser.id)
-          .then(() => {
-            setSelectedSemesterId(null);
-            setWeekParityOverride(null);
-          })
-          .catch(() => {
-            // Handled in sync state
-          });
+        void syncOnSignIn(nextUser.id).catch(() => {
+          // Handled in sync state
+        });
       }
     });
 
@@ -248,6 +319,9 @@ export function App() {
   const computedParity: WeekParity = currentSemester
     ? computeWeekParity(todayKey, currentSemester.weekAStartDate)
     : "week_a";
+  const weekParityOverride = currentSemester
+    ? (weekParityOverrides[currentSemester.id] ?? null)
+    : null;
   const effectiveWeekParity = weekParityOverride ?? computedParity;
 
   const currentSemesterId = currentSemester?.id ?? "";
@@ -292,7 +366,7 @@ export function App() {
     resetCloudSyncState();
     await resetLocalToSeedOnly();
     setSelectedSemesterId(null);
-    setWeekParityOverride(null);
+    clearWeekParityOverrides();
   };
 
   const handleCompleteOnboarding = (): void => {
@@ -339,7 +413,6 @@ export function App() {
         selectedSemester={currentSemester}
         onSelectSemester={(id) => {
           setSelectedSemesterId(id);
-          setWeekParityOverride(null);
         }}
         activeTab={activeTab}
         overlay={overlay}
@@ -352,9 +425,11 @@ export function App() {
         user={authUser}
         syncState={syncState}
         weekParity={effectiveWeekParity}
-        onToggleWeekParity={() =>
-          setWeekParityOverride(invertWeekParity(effectiveWeekParity))
-        }
+        onToggleWeekParity={() => {
+          if (currentSemester) {
+            setWeekParityForSemester(currentSemester.id, invertWeekParity(effectiveWeekParity));
+          }
+        }}
         pendingReviewsCount={pendingReviewsCount}
       />
 
@@ -366,7 +441,7 @@ export function App() {
             onConfirmImport={async (payload) => {
               const res = await importSemesterBatch(payload);
               setSelectedSemesterId(res.semester.id);
-              setWeekParityOverride(null);
+              setWeekParityForSemester(res.semester.id, null);
               setOverlay("none");
               setActiveTab("grade");
             }}
@@ -394,12 +469,12 @@ export function App() {
             onResetSeed={async () => {
               await resetToSeed();
               setSelectedSemesterId(null);
-              setWeekParityOverride(null);
+              clearWeekParityOverrides();
             }}
             onClearAllData={async () => {
               await clearAllData();
               setSelectedSemesterId(null);
-              setWeekParityOverride(null);
+              clearWeekParityOverrides();
             }}
           />
         ) : (
@@ -407,11 +482,21 @@ export function App() {
             {activeTab === "hoje" ? (
               <TodayScreen
                 semester={currentSemester}
+                isReadOnly={currentSemester?.isArchived ?? false}
                 weekParity={effectiveWeekParity}
-                onToggleWeekParity={() =>
-                  setWeekParityOverride(invertWeekParity(effectiveWeekParity))
-                }
-                onSelectWeekParity={(p) => setWeekParityOverride(p)}
+                onToggleWeekParity={() => {
+                  if (currentSemester) {
+                    setWeekParityForSemester(
+                      currentSemester.id,
+                      invertWeekParity(effectiveWeekParity),
+                    );
+                  }
+                }}
+                onSelectWeekParity={(p) => {
+                  if (currentSemester) {
+                    setWeekParityForSemester(currentSemester.id, p);
+                  }
+                }}
                 classes={currentClasses}
                 subjects={currentSubjects}
                 locations={locations}
@@ -424,9 +509,11 @@ export function App() {
                 onTogglePreviewMonday={() => setPreviewMondayOnWeekend((v) => !v)}
                 onOpenClassDetail={(cls, dateKey) => setDetailTarget({ cls, dateKey })}
                 onToggleChecklistItem={(classId, dateKey, item) => {
+                  if (currentSemester?.isArchived) return;
                   void toggleChecklistItem(classId, dateKey, item);
                 }}
                 onToggleReview={(reviewId) => {
+                  if (currentSemester?.isArchived) return;
                   void toggleReviewCompleted(reviewId);
                 }}
                 onOpenFocusTimer={(label) => setFocusLabel(label)}
@@ -437,7 +524,7 @@ export function App() {
                 onLoadP6ATemplate={async () => {
                   await resetToSeed();
                   setSelectedSemesterId(null);
-                  setWeekParityOverride(null);
+                  clearWeekParityOverrides();
                 }}
                 user={authUser}
                 syncState={syncState}
@@ -451,10 +538,13 @@ export function App() {
                 selectedSemester={currentSemester}
                 onSelectSemester={(id) => {
                   setSelectedSemesterId(id);
-                  setWeekParityOverride(null);
                 }}
                 weekParity={effectiveWeekParity}
-                onSelectWeekParity={(p) => setWeekParityOverride(p)}
+                onSelectWeekParity={(p) => {
+                  if (currentSemester) {
+                    setWeekParityForSemester(currentSemester.id, p);
+                  }
+                }}
                 selectedDay={selectedScheduleDay}
                 onSelectDay={setSelectedScheduleDay}
                 selectedClassId={detailClassLive?.id ?? null}
@@ -468,6 +558,8 @@ export function App() {
                 onOpenClassDetail={(cls, dateKey) => setDetailTarget({ cls, dateKey })}
                 onOpenSettings={() => setOverlay("settings")}
                 onOpenFocusTimer={(label) => setFocusLabel(label)}
+                onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
+                onStartImport={() => setOverlay("import")}
               />
             ) : null}
 
@@ -486,8 +578,11 @@ export function App() {
                   setSubjectModalState({ open: true, subject })
                 }
                 onToggleReview={(reviewId) => {
+                  if (currentSemester?.isArchived) return;
                   void toggleReviewCompleted(reviewId);
                 }}
+                onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
+                onStartImport={() => setOverlay("import")}
               />
             ) : null}
 
@@ -500,6 +595,8 @@ export function App() {
                 onOpenNoteModal={(note) => setNoteModalState({ open: true, note })}
                 onSaveNote={(payload) => saveFieldNote(payload)}
                 onDeleteNote={(id) => deleteFieldNote(id)}
+                onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
+                onStartImport={() => setOverlay("import")}
               />
             ) : null}
 
@@ -526,7 +623,7 @@ export function App() {
           setClassModalOpen(true);
         }}
         onToggleChecklistItem={(item) => {
-          if (!detailClassLive) return;
+          if (!detailClassLive || detailSemester?.isArchived) return;
           void toggleChecklistItem(
             detailClassLive.id,
             detailTarget?.dateKey ?? todayKey,
@@ -643,11 +740,18 @@ export function App() {
       <SemesterModal
         open={semesterModalState.open}
         initialSemester={semesterModalState.semester}
+        canArchive={
+          semesterModalState.semester
+            ? semesters.some(
+                (s) => s.id !== semesterModalState.semester?.id && !s.isArchived,
+              )
+            : false
+        }
         onClose={() => setSemesterModalState({ open: false, semester: null })}
         onCreate={async (payload) => {
           const sem = await createSemester(payload);
           setSelectedSemesterId(sem.id);
-          setWeekParityOverride(null);
+          setWeekParityForSemester(sem.id, null);
         }}
         onUpdate={async (id, updates) => {
           await updateSemester(id, updates);
@@ -655,7 +759,6 @@ export function App() {
         onActivate={async (id) => {
           await activateSemester(id);
           setSelectedSemesterId(id);
-          setWeekParityOverride(null);
         }}
         onArchive={async (id) => {
           await archiveSemester(id);

@@ -167,6 +167,126 @@ export function remapLegacyIdsToUuids(snapshot: LocalSnapshot): LocalSnapshot {
   };
 }
 
+export type SyncOutboxOperation =
+  | { type: "upsert_semesters"; semesters: Semester[] }
+  | { type: "upsert_location"; location: PracticeLocation }
+  | { type: "upsert_subject"; subject: Subject }
+  | { type: "upsert_class"; classSession: ClassSession }
+  | { type: "upsert_checklist"; checklist: ChecklistState }
+  | { type: "upsert_exam"; exam: Exam }
+  | { type: "upsert_topic_and_reviews"; topic: StudyTopic; reviews: SpacedReview[] }
+  | { type: "upsert_review"; review: SpacedReview }
+  | { type: "upsert_field_note"; note: FieldNote }
+  | {
+      type: "delete_by_id";
+      table:
+        | "practice_locations"
+        | "subjects"
+        | "classes"
+        | "exams"
+        | "study_topics"
+        | "field_notes";
+      id: string;
+    }
+  | { type: "push_snapshot"; snapshot: LocalSnapshot }
+  | { type: "clear_all" }
+  | { type: "reset_to_seed" };
+
+export interface SyncOutboxEntry {
+  id: string;
+  userId: string;
+  createdAt: string;
+  operation: SyncOutboxOperation;
+}
+
+const SYNC_OUTBOX_STORAGE_KEY = "medflow_sync_outbox_v1";
+
+function getSafeLocalStorage(): Storage | null {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      return window.localStorage;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function readSyncOutbox(storage: Storage | null = getSafeLocalStorage()): SyncOutboxEntry[] {
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(SYNC_OUTBOX_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as SyncOutboxEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSyncOutbox(
+  entries: SyncOutboxEntry[],
+  storage: Storage | null = getSafeLocalStorage(),
+): void {
+  if (!storage) return;
+  try {
+    if (entries.length === 0) {
+      storage.removeItem(SYNC_OUTBOX_STORAGE_KEY);
+    } else {
+      storage.setItem(SYNC_OUTBOX_STORAGE_KEY, JSON.stringify(entries));
+    }
+  } catch {
+    // Ignore storage quota / private mode failures
+  }
+}
+
+export function clearSyncOutbox(storage: Storage | null = getSafeLocalStorage()): void {
+  writeSyncOutbox([], storage);
+}
+
+export function enqueueSyncOutbox(
+  userId: string,
+  operation: SyncOutboxOperation,
+  storage: Storage | null = getSafeLocalStorage(),
+): SyncOutboxEntry[] {
+  const entry: SyncOutboxEntry = {
+    id: generateUuid(),
+    userId,
+    createdAt: new Date().toISOString(),
+    operation,
+  };
+
+  const current = readSyncOutbox(storage);
+  // A full clear or reset supersedes earlier mutations for the same user
+  const next =
+    operation.type === "clear_all" || operation.type === "reset_to_seed"
+      ? [...current.filter((item) => item.userId !== userId), entry]
+      : [...current, entry];
+
+  writeSyncOutbox(next, storage);
+  return next;
+}
+
+function removeSyncOutboxEntry(
+  entryId: string,
+  storage: Storage | null = getSafeLocalStorage(),
+): void {
+  const current = readSyncOutbox(storage);
+  writeSyncOutbox(
+    current.filter((item) => item.id !== entryId),
+    storage,
+  );
+}
+
+// Serialized promise queue to prevent race conditions between mutations and pulls
+let syncQueueTail: Promise<unknown> = Promise.resolve();
+
+export function enqueueSerializedSync<T>(task: () => Promise<T>): Promise<T> {
+  const run = syncQueueTail.then(task, task);
+  syncQueueTail = run.catch(() => undefined);
+  return run;
+}
+
 // --- Sync Status Subscription ---
 type SyncListener = (state: CloudSyncState) => void;
 const listeners = new Set<SyncListener>();
@@ -192,6 +312,7 @@ export function subscribeCloudSyncState(listener: SyncListener): () => void {
 }
 
 export function resetCloudSyncState(): void {
+  clearSyncOutbox();
   updateSyncState({ status: "idle", errorMessage: null, lastSyncedAt: null });
 }
 
@@ -476,143 +597,264 @@ export async function pushSnapshotToCloud(
   }
 }
 
+export async function executeOutboxOperation(
+  userId: string,
+  operation: SyncOutboxOperation,
+  database: MedFlowDatabase = db,
+): Promise<void> {
+  switch (operation.type) {
+    case "upsert_semesters":
+      await cloudMutations.upsertSemesters(operation.semesters, userId);
+      return;
+    case "upsert_location":
+      await cloudMutations.upsertLocation(operation.location, userId);
+      return;
+    case "upsert_subject":
+      await cloudMutations.upsertSubject(operation.subject, userId);
+      return;
+    case "upsert_class":
+      await cloudMutations.upsertClass(operation.classSession, userId);
+      return;
+    case "upsert_checklist":
+      await cloudMutations.upsertChecklist(operation.checklist, userId);
+      return;
+    case "upsert_exam":
+      await cloudMutations.upsertExam(operation.exam, userId);
+      return;
+    case "upsert_topic_and_reviews":
+      await cloudMutations.upsertTopicAndReviews(operation.topic, operation.reviews, userId);
+      return;
+    case "upsert_review":
+      await cloudMutations.upsertReview(operation.review, userId);
+      return;
+    case "upsert_field_note":
+      await cloudMutations.upsertFieldNote(operation.note, userId);
+      return;
+    case "delete_by_id":
+      await cloudMutations.deleteById(operation.table, operation.id, userId);
+      return;
+    case "push_snapshot":
+      await pushSnapshotToCloud(userId, operation.snapshot);
+      return;
+    case "clear_all":
+      await deleteAllCloudRowsForUser(userId);
+      return;
+    case "reset_to_seed": {
+      await deleteAllCloudRowsForUser(userId);
+      const local = await readLocalSnapshot(database);
+      const remapped = remapLegacyIdsToUuids(local);
+      await replaceLocalSnapshot(remapped, database);
+      await pushSnapshotToCloud(userId, remapped);
+      return;
+    }
+  }
+}
+
+export async function flushPendingOutbox(
+  userId: string,
+  options: {
+    database?: MedFlowDatabase;
+    storage?: Storage | null;
+    executor?: (userId: string, operation: SyncOutboxOperation) => Promise<void>;
+  } = {},
+): Promise<number> {
+  const database = options.database ?? db;
+  const storage = options.storage !== undefined ? options.storage : getSafeLocalStorage();
+  const executor =
+    options.executor ??
+    ((uid: string, op: SyncOutboxOperation) => executeOutboxOperation(uid, op, database));
+
+  const pending = readSyncOutbox(storage).filter((entry) => entry.userId === userId);
+  if (pending.length === 0) return 0;
+
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    throw new Error("Sem conexão para enviar alterações pendentes.");
+  }
+
+  let flushedCount = 0;
+  for (const entry of pending) {
+    await executor(userId, entry.operation);
+    removeSyncOutboxEntry(entry.id, storage);
+    flushedCount += 1;
+  }
+  return flushedCount;
+}
+
 export async function pullCloudToLocal(
   userId: string,
   database: MedFlowDatabase = db,
+  options: {
+    storage?: Storage | null;
+    outboxExecutor?: (userId: string, operation: SyncOutboxOperation) => Promise<void>;
+    fetchRemoteSnapshot?: (userId: string) => Promise<LocalSnapshot>;
+  } = {},
 ): Promise<LocalSnapshot> {
-  if (!supabase) {
+  const isCustomRunner = Boolean(options.fetchRemoteSnapshot);
+  if (!supabase && !isCustomRunner) {
     return readLocalSnapshot(database);
   }
 
-  updateSyncState({ status: "syncing", errorMessage: null });
-  try {
-    const [semRes, locRes, subRes, clsRes, chkRes, exmRes, topRes, revRes, noteRes] =
-      await Promise.all([
-        supabase.from("semesters").select("*").eq("user_id", userId),
-        supabase.from("practice_locations").select("*").eq("user_id", userId),
-        supabase.from("subjects").select("*").eq("user_id", userId),
-        supabase.from("classes").select("*").eq("user_id", userId),
-        supabase.from("class_checklist_states").select("*").eq("user_id", userId),
-        supabase.from("exams").select("*").eq("user_id", userId),
-        supabase.from("study_topics").select("*").eq("user_id", userId),
-        supabase.from("reviews").select("*").eq("user_id", userId),
-        supabase.from("field_notes").select("*").eq("user_id", userId),
-      ]);
+  return enqueueSerializedSync(async () => {
+    const storage = options.storage !== undefined ? options.storage : getSafeLocalStorage();
+    updateSyncState({ status: "syncing", errorMessage: null });
 
-    assertNoError(semRes.error);
-    assertNoError(locRes.error);
-    assertNoError(subRes.error);
-    assertNoError(clsRes.error);
-    assertNoError(chkRes.error);
-    assertNoError(exmRes.error);
-    assertNoError(topRes.error);
-    assertNoError(revRes.error);
-    assertNoError(noteRes.error);
+    try {
+      // Flush offline/in-flight local mutations BEFORE pulling so remote never overwrites them
+      await flushPendingOutbox(userId, {
+        database,
+        storage,
+        executor: options.outboxExecutor,
+      });
 
-    const snapshot: LocalSnapshot = {
-      semesters: (semRes.data ?? []).map((r) => ({
-        id: String(r.id),
-        name: String(r.name),
-        shortName: String(r.short_name),
-        code: String(r.code),
-        subgroup: String(r.subgroup ?? "Subgrupo 3"),
-        weekAStartDate: String(r.week_a_start_date).slice(0, 10),
-        isActive: Boolean(r.is_active),
-        isArchived: Boolean(r.is_archived),
-        createdAt: String(r.created_at),
-      })),
-      practiceLocations: (locRes.data ?? []).map((r) => ({
-        id: String(r.id),
-        name: String(r.name),
-        address: String(r.address ?? ""),
-        mapsUrl: String(r.maps_url ?? ""),
-        defaultChecklist: Array.isArray(r.default_checklist)
-          ? r.default_checklist.map(String)
-          : [],
-      })),
-      subjects: (subRes.data ?? []).map((r) => ({
-        id: String(r.id),
-        semesterId: String(r.semester_id),
-        name: String(r.name),
-        professor: String(r.professor ?? ""),
-        colorToken: r.color_token === "practice" ? "practice" : "theory",
-        targetTopicsCount: Number(r.target_topics_count ?? 10),
-      })),
-      classes: (clsRes.data ?? []).map((r) => ({
-        id: String(r.id),
-        semesterId: String(r.semester_id),
-        subjectId: String(r.subject_id),
-        locationId: r.location_id ? String(r.location_id) : null,
-        dayOfWeek: Number(r.day_of_week) as ClassSession["dayOfWeek"],
-        startTime: String(r.start_time).slice(0, 5),
-        endTime: String(r.end_time).slice(0, 5),
-        classType: r.class_type === "practice" ? "practice" : "theory",
-        groupLabel: String(r.group_label ?? "TODOS"),
-        frequency: (r.frequency as ClassSession["frequency"]) ?? "weekly",
-        roomOrObs: String(r.room_or_obs ?? ""),
-        professorOverride: r.professor_override ? String(r.professor_override) : undefined,
-      })),
-      checklistStates: (chkRes.data ?? []).map((r) => {
-        const classId = String(r.class_id);
-        const dateKey = String(r.date_key).slice(0, 10);
-        return {
-          id: `${classId}:${dateKey}`,
-          classId,
-          dateKey,
-          checkedItems: Array.isArray(r.checked_items) ? r.checked_items.map(String) : [],
-        };
-      }),
-      exams: (exmRes.data ?? []).map((r) => ({
-        id: String(r.id),
-        semesterId: String(r.semester_id),
-        subjectId: String(r.subject_id),
-        title: String(r.title),
-        examDate: String(r.exam_date).slice(0, 10),
-        examTime: String(r.exam_time ?? "08:00").slice(0, 5),
-        room: String(r.room ?? "Sala a definir"),
-      })),
-      studyTopics: (topRes.data ?? []).map((r) => ({
-        id: String(r.id),
-        semesterId: String(r.semester_id),
-        subjectId: String(r.subject_id),
-        title: String(r.title),
-        studiedAt: String(r.studied_at).slice(0, 10),
-      })),
-      reviews: (revRes.data ?? []).map((r) => ({
-        id: String(r.id),
-        semesterId: String(r.semester_id),
-        topicId: String(r.topic_id),
-        intervalDays: Number(r.interval_days) as 1 | 7 | 15,
-        dueDate: String(r.due_date).slice(0, 10),
-        completedAt: r.completed_at ? String(r.completed_at) : null,
-      })),
-      fieldNotes: (noteRes.data ?? []).map((r) => ({
-        id: String(r.id),
-        semesterId: String(r.semester_id ?? ""),
-        subjectId: r.subject_id ? String(r.subject_id) : null,
-        locationId: r.location_id ? String(r.location_id) : null,
-        title: String(r.title),
-        content: String(r.content ?? ""),
-        tags: Array.isArray(r.tags) ? r.tags.map(String) : [],
-        researchLater: Boolean(r.research_later),
-        createdAt: String(r.created_at),
-      })),
-    };
+      const snapshot = options.fetchRemoteSnapshot
+        ? await options.fetchRemoteSnapshot(userId)
+        : await fetchRemoteSnapshotFromSupabase(userId);
 
-    await replaceLocalSnapshot(snapshot, database);
-    updateSyncState({
-      status: "synced",
-      errorMessage: null,
-      lastSyncedAt: new Date().toISOString(),
-    });
-    return snapshot;
-  } catch (err) {
-    updateSyncState({
-      status: "error",
-      errorMessage: err instanceof Error ? err.message : "Erro ao sincronizar com a nuvem.",
-    });
-    throw err;
-  }
+      // Abort replaceLocalSnapshot if new mutations arrived in the outbox while pulling
+      const remainingPending = readSyncOutbox(storage).filter((e) => e.userId === userId);
+      if (remainingPending.length > 0) {
+        await flushPendingOutbox(userId, {
+          database,
+          storage,
+          executor: options.outboxExecutor,
+        });
+        throw new Error(
+          "Novas alterações locais foram detectadas durante a sincronização. Tente novamente.",
+        );
+      }
+
+      await replaceLocalSnapshot(snapshot, database);
+      updateSyncState({
+        status: "synced",
+        errorMessage: null,
+        lastSyncedAt: new Date().toISOString(),
+      });
+      return snapshot;
+    } catch (err) {
+      updateSyncState({
+        status: "error",
+        errorMessage: err instanceof Error ? err.message : "Erro ao sincronizar com a nuvem.",
+      });
+      throw err;
+    }
+  });
+}
+
+async function fetchRemoteSnapshotFromSupabase(userId: string): Promise<LocalSnapshot> {
+  if (!supabase) return EMPTY_SNAPSHOT;
+
+  const [semRes, locRes, subRes, clsRes, chkRes, exmRes, topRes, revRes, noteRes] =
+    await Promise.all([
+      supabase.from("semesters").select("*").eq("user_id", userId),
+      supabase.from("practice_locations").select("*").eq("user_id", userId),
+      supabase.from("subjects").select("*").eq("user_id", userId),
+      supabase.from("classes").select("*").eq("user_id", userId),
+      supabase.from("class_checklist_states").select("*").eq("user_id", userId),
+      supabase.from("exams").select("*").eq("user_id", userId),
+      supabase.from("study_topics").select("*").eq("user_id", userId),
+      supabase.from("reviews").select("*").eq("user_id", userId),
+      supabase.from("field_notes").select("*").eq("user_id", userId),
+    ]);
+
+  assertNoError(semRes.error);
+  assertNoError(locRes.error);
+  assertNoError(subRes.error);
+  assertNoError(clsRes.error);
+  assertNoError(chkRes.error);
+  assertNoError(exmRes.error);
+  assertNoError(topRes.error);
+  assertNoError(revRes.error);
+  assertNoError(noteRes.error);
+
+  return {
+    semesters: (semRes.data ?? []).map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      shortName: String(r.short_name),
+      code: String(r.code),
+      subgroup: String(r.subgroup ?? "Subgrupo 3"),
+      weekAStartDate: String(r.week_a_start_date).slice(0, 10),
+      isActive: Boolean(r.is_active),
+      isArchived: Boolean(r.is_archived),
+      createdAt: String(r.created_at),
+    })),
+    practiceLocations: (locRes.data ?? []).map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      address: String(r.address ?? ""),
+      mapsUrl: String(r.maps_url ?? ""),
+      defaultChecklist: Array.isArray(r.default_checklist)
+        ? r.default_checklist.map(String)
+        : [],
+    })),
+    subjects: (subRes.data ?? []).map((r) => ({
+      id: String(r.id),
+      semesterId: String(r.semester_id),
+      name: String(r.name),
+      professor: String(r.professor ?? ""),
+      colorToken: r.color_token === "practice" ? "practice" : "theory",
+      targetTopicsCount: Number(r.target_topics_count ?? 10),
+    })),
+    classes: (clsRes.data ?? []).map((r) => ({
+      id: String(r.id),
+      semesterId: String(r.semester_id),
+      subjectId: String(r.subject_id),
+      locationId: r.location_id ? String(r.location_id) : null,
+      dayOfWeek: Number(r.day_of_week) as ClassSession["dayOfWeek"],
+      startTime: String(r.start_time).slice(0, 5),
+      endTime: String(r.end_time).slice(0, 5),
+      classType: r.class_type === "practice" ? "practice" : "theory",
+      groupLabel: String(r.group_label ?? "TODOS"),
+      frequency: (r.frequency as ClassSession["frequency"]) ?? "weekly",
+      roomOrObs: String(r.room_or_obs ?? ""),
+      professorOverride: r.professor_override ? String(r.professor_override) : undefined,
+    })),
+    checklistStates: (chkRes.data ?? []).map((r) => {
+      const classId = String(r.class_id);
+      const dateKey = String(r.date_key).slice(0, 10);
+      return {
+        id: `${classId}:${dateKey}`,
+        classId,
+        dateKey,
+        checkedItems: Array.isArray(r.checked_items) ? r.checked_items.map(String) : [],
+      };
+    }),
+    exams: (exmRes.data ?? []).map((r) => ({
+      id: String(r.id),
+      semesterId: String(r.semester_id),
+      subjectId: String(r.subject_id),
+      title: String(r.title),
+      examDate: String(r.exam_date).slice(0, 10),
+      examTime: String(r.exam_time ?? "08:00").slice(0, 5),
+      room: String(r.room ?? "Sala a definir"),
+    })),
+    studyTopics: (topRes.data ?? []).map((r) => ({
+      id: String(r.id),
+      semesterId: String(r.semester_id),
+      subjectId: String(r.subject_id),
+      title: String(r.title),
+      studiedAt: String(r.studied_at).slice(0, 10),
+    })),
+    reviews: (revRes.data ?? []).map((r) => ({
+      id: String(r.id),
+      semesterId: String(r.semester_id),
+      topicId: String(r.topic_id),
+      intervalDays: Number(r.interval_days) as 1 | 7 | 15,
+      dueDate: String(r.due_date).slice(0, 10),
+      completedAt: r.completed_at ? String(r.completed_at) : null,
+    })),
+    fieldNotes: (noteRes.data ?? []).map((r) => ({
+      id: String(r.id),
+      semesterId: String(r.semester_id ?? ""),
+      subjectId: r.subject_id ? String(r.subject_id) : null,
+      locationId: r.location_id ? String(r.location_id) : null,
+      title: String(r.title),
+      content: String(r.content ?? ""),
+      tags: Array.isArray(r.tags) ? r.tags.map(String) : [],
+      researchLater: Boolean(r.research_later),
+      createdAt: String(r.created_at),
+    })),
+  };
 }
 
 async function deleteAllCloudRowsForUser(userId: string): Promise<void> {
@@ -710,20 +952,51 @@ export async function runCloudMutation(
   const userId = await getAuthenticatedUserId();
   if (!userId) return;
 
-  updateSyncState({ status: "syncing", errorMessage: null });
-  try {
-    await task(userId);
-    updateSyncState({
-      status: "synced",
-      errorMessage: null,
-      lastSyncedAt: new Date().toISOString(),
-    });
-  } catch (err) {
-    updateSyncState({
-      status: "error",
-      errorMessage: err instanceof Error ? err.message : "Erro ao salvar alteração na nuvem.",
-    });
-  }
+  await enqueueSerializedSync(async () => {
+    updateSyncState({ status: "syncing", errorMessage: null });
+    try {
+      await task(userId);
+      updateSyncState({
+        status: "synced",
+        errorMessage: null,
+        lastSyncedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      updateSyncState({
+        status: "error",
+        errorMessage: err instanceof Error ? err.message : "Erro ao salvar alteração na nuvem.",
+      });
+    }
+  });
+}
+
+export async function queueCloudOperation(
+  operation: SyncOutboxOperation,
+  database: MedFlowDatabase = db,
+): Promise<void> {
+  if (!supabase) return;
+  const userId = await getAuthenticatedUserId();
+  if (!userId) return;
+
+  // Persist to outbox immediately before returning so offline/in-flight edits are never lost
+  enqueueSyncOutbox(userId, operation);
+
+  void enqueueSerializedSync(async () => {
+    updateSyncState({ status: "syncing", errorMessage: null });
+    try {
+      await flushPendingOutbox(userId, { database });
+      updateSyncState({
+        status: "synced",
+        errorMessage: null,
+        lastSyncedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      updateSyncState({
+        status: "error",
+        errorMessage: err instanceof Error ? err.message : "Erro ao salvar alteração na nuvem.",
+      });
+    }
+  });
 }
 
 export const cloudMutations = {

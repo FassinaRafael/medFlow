@@ -8,6 +8,7 @@ import {
   computeWeeklySummary,
   findNextPractice,
   getClassesForDay,
+  getNightConflictClass,
 } from "../scheduleEngine";
 
 describe("scheduleEngine", () => {
@@ -80,5 +81,13 @@ describe("scheduleEngine", () => {
     expect(formatCompactDuration(150)).toBe("2h30");
     expect(formatCompactDuration(60)).toBe("1h00");
     expect(formatCompactDuration(45)).toBe("0h45");
+  });
+
+  it("detects afternoon class extending past 18:00 so night free window is suppressed", () => {
+    const wedWeekA = getClassesForDay(p6Classes, 3, "week_a");
+    const conflict = getNightConflictClass(wedWeekA);
+    expect(conflict).toBeDefined();
+    expect(conflict?.startTime).toBe("17:30");
+    expect(conflict?.endTime).toBe("19:30");
   });
 });

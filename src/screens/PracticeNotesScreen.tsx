@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Plus, Search, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronDown, Plus, ScanLine, Search, Trash2 } from "lucide-react";
+import { useDismissable } from "../hooks/useDismissable";
 import { formatShortPtDate } from "../lib/dateUtils";
+import { formatErrorMessage } from "../lib/errorUtils";
 import type { FieldNote, PracticeLocation, Semester } from "../types/domain";
 
 interface PracticeNotesScreenProps {
@@ -13,6 +15,8 @@ interface PracticeNotesScreenProps {
     payload: Omit<FieldNote, "id" | "createdAt"> & { id?: string; createdAt?: string },
   ) => Promise<FieldNote>;
   onDeleteNote: (noteId: string) => Promise<void>;
+  onCreateSemester?: () => void;
+  onStartImport?: () => void;
 }
 
 export function PracticeNotesScreen({
@@ -23,9 +27,13 @@ export function PracticeNotesScreen({
   onOpenNoteModal,
   onSaveNote,
   onDeleteNote,
+  onCreateSemester,
+  onStartImport,
 }: PracticeNotesScreenProps) {
   const [selectedSemesterId, setSelectedSemesterId] = useState<string>("all");
   const [semesterMenuOpen, setSemesterMenuOpen] = useState(false);
+  const closeSemesterMenu = useCallback(() => setSemesterMenuOpen(false), []);
+  const semesterMenuRef = useDismissable<HTMLDivElement>(semesterMenuOpen, closeSemesterMenu);
   const [searchQuery, setSearchQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState<string>("Todos");
 
@@ -38,10 +46,21 @@ export function PracticeNotesScreen({
   const [draftSemesterId, setDraftSemesterId] = useState<string>(activeSemesterId);
   const [draftResearchLater, setDraftResearchLater] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [actionError, setActionError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const saveTimerRef = useRef<number | null>(null);
   const pendingNoteRef = useRef<FieldNote | null>(null);
+  const pendingDraftRef = useRef<{
+    title: string;
+    content: string;
+    tagsRaw: string;
+    locationId: string;
+    semesterId: string;
+    researchLater: boolean;
+  } | null>(null);
+
+  const hasSemesters = semesters.length > 0;
 
   const semesterMap = new Map(semesters.map((s) => [s.id, s]));
   const locationMap = new Map(locations.map((l) => [l.id, l]));
@@ -103,6 +122,10 @@ export function PracticeNotesScreen({
     return () => {
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+        if (pendingNoteRef.current && pendingDraftRef.current) {
+          void commitInlineSave(pendingNoteRef.current, pendingDraftRef.current);
+        }
       }
     };
   }, []);
@@ -163,32 +186,48 @@ export function PracticeNotesScreen({
   }): void => {
     const note = pendingNoteRef.current;
     if (!note) return;
+    pendingDraftRef.current = next;
     if (saveTimerRef.current !== null) {
       window.clearTimeout(saveTimerRef.current);
     }
     saveTimerRef.current = window.setTimeout(() => {
       saveTimerRef.current = null;
+      pendingDraftRef.current = null;
       void commitInlineSave(note, next);
     }, 400);
   };
 
   const handleCreateInlineNote = async (): Promise<void> => {
+    setActionError(null);
+    const targetSem =
+      selectedSemesterId !== "all"
+        ? selectedSemesterId
+        : activeSemesterId || semesters[0]?.id || "";
+    if (!targetSem) {
+      setActionError("Crie um período acadêmico antes de adicionar anotações.");
+      return;
+    }
+
     const defaultLoc =
       locationFilter !== "Todos" && locationFilter !== "#pesquisar"
         ? locations.find((l) => l.name === locationFilter)?.id ?? null
         : locations[0]?.id ?? null;
-    const targetSem = selectedSemesterId !== "all" ? selectedSemesterId : activeSemesterId;
-    const created = await onSaveNote({
-      semesterId: targetSem,
-      subjectId: null,
-      locationId: defaultLoc,
-      title: "Nova anotação clínica",
-      content: "",
-      tags: ["conduta"],
-      researchLater: false,
-    });
-    setSelectedNoteId(created.id);
-    setSaveStatus("saved");
+
+    try {
+      const created = await onSaveNote({
+        semesterId: targetSem,
+        subjectId: null,
+        locationId: defaultLoc,
+        title: "Nova anotação clínica",
+        content: "",
+        tags: ["conduta"],
+        researchLater: false,
+      });
+      setSelectedNoteId(created.id);
+      setSaveStatus("saved");
+    } catch (err) {
+      setActionError(formatErrorMessage(err, "Erro ao criar anotação clínica."));
+    }
   };
 
   const pillFilters = ["Todos", ...locations.map((l) => l.name), "#pesquisar"];
@@ -199,13 +238,13 @@ export function PracticeNotesScreen({
   const activeSemester = activeNote ? semesterMap.get(activeNote.semesterId) : undefined;
 
   return (
-    <div className="flex flex-col min-h-screen relative lg:grid lg:grid-cols-[38fr_62fr]">
+    <div className="flex flex-col min-h-screen relative lg:grid lg:grid-cols-[38fr_62fr] lg:h-screen lg:overflow-hidden">
       {/* Coluna Esquerda (Mobile: tela cheia | lg: 38% Lista e Filtros) */}
-      <div className="flex flex-col min-h-screen lg:bg-surface lg:border-r lg:border-outline">
+      <div className="flex flex-col min-h-screen lg:min-h-0 lg:h-full lg:overflow-y-auto lg:bg-surface lg:border-r lg:border-outline">
         <header className="px-page-margin pt-xl pb-md lg:px-lg lg:pt-lg lg:pb-md flex items-center justify-between gap-sm relative">
           <h1 className="font-headline text-headline-lg text-on-surface">Caderno de Prática</h1>
 
-          <div className="relative">
+          <div ref={semesterMenuRef} className="relative">
             <button
               type="button"
               onClick={() => setSemesterMenuOpen((o) => !o)}
@@ -258,7 +297,52 @@ export function PracticeNotesScreen({
           </div>
         </header>
 
-        <main className="flex-1 px-page-margin pb-32 lg:px-lg lg:pb-lg flex flex-col gap-md">
+        <main className="flex-1 px-page-margin pb-[calc(9.5rem+env(safe-area-inset-bottom,0px))] lg:px-lg lg:pb-lg flex flex-col gap-md">
+          {actionError ? (
+            <p role="alert" className="px-md py-sm rounded-md bg-error-container text-error font-body text-body-md">
+              {actionError}
+            </p>
+          ) : null}
+
+          {!hasSemesters ? (
+            <section
+              aria-label="Nenhum período cadastrado"
+              className="bg-surface-card border border-outline rounded-lg p-page-margin flex flex-col gap-md"
+            >
+              <div className="flex flex-col gap-xs">
+                <h2 className="font-title text-title-md text-on-surface">
+                  Nenhum período cadastrado ainda
+                </h2>
+                <p className="font-body text-body-md text-on-surface-secondary">
+                  Crie um período acadêmico ou importe sua grade para registrar suas anotações e
+                  condutas clínicas.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-sm">
+                {onStartImport ? (
+                  <button
+                    type="button"
+                    onClick={onStartImport}
+                    className="inline-flex items-center gap-xs px-md py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
+                  >
+                    <ScanLine className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Importar grade</span>
+                  </button>
+                ) : null}
+                {onCreateSemester ? (
+                  <button
+                    type="button"
+                    onClick={onCreateSemester}
+                    className="inline-flex items-center gap-xs px-md py-sm min-h-[40px] bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium hover:bg-surface-subtle"
+                  >
+                    <Plus className="w-4 h-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Criar período</span>
+                  </button>
+                ) : null}
+              </div>
+            </section>
+          ) : (
+            <>
           {/* Barra de Busca */}
           <div className="relative">
             <label htmlFor="search-notes" className="sr-only">
@@ -392,13 +476,15 @@ export function PracticeNotesScreen({
               })
             )}
           </section>
+            </>
+          )}
         </main>
       </div>
 
       {/* Coluna Direita (62% no lg:): Editor / Leitura Inline */}
       <section
         aria-label="Editor da anotação clínica"
-        className="hidden lg:flex flex-col justify-between bg-surface-card p-xl min-h-screen"
+        className="hidden lg:flex lg:flex-col lg:justify-between lg:h-full lg:overflow-y-auto bg-surface-card p-xl"
       >
         {activeNote ? (
           <>
@@ -617,31 +703,37 @@ export function PracticeNotesScreen({
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center gap-md text-center">
             <p className="font-body text-body-md text-on-surface-secondary">
-              Selecione uma anotação à esquerda ou crie um novo registro clínico.
+              {hasSemesters
+                ? "Selecione uma anotação à esquerda ou crie um novo registro clínico."
+                : "Cadastre um período acadêmico para começar seu caderno clínico."}
             </p>
-            <button
-              type="button"
-              onClick={() => void handleCreateInlineNote()}
-              className="inline-flex items-center gap-xs px-md py-sm bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
-            >
-              <Plus className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <span>Nova anotação</span>
-            </button>
+            {hasSemesters ? (
+              <button
+                type="button"
+                onClick={() => void handleCreateInlineNote()}
+                className="inline-flex items-center gap-xs px-md py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
+              >
+                <Plus className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>Nova anotação</span>
+              </button>
+            ) : null}
           </div>
         )}
       </section>
 
       {/* FAB Mobile (< lg) */}
-      <div className="lg:hidden fixed bottom-20 left-1/2 -translate-x-1/2 w-full max-w-[560px] px-page-margin flex justify-end pointer-events-none z-40 pb-safe">
-        <button
-          type="button"
-          onClick={() => onOpenNoteModal(null)}
-          aria-label="Nova anotação rápida"
-          className="pointer-events-auto w-12 h-12 rounded-full bg-primary text-on-primary shadow-[0_4px_12px_rgba(15,23,42,0.16)] flex items-center justify-center transition-opacity duration-120 ease-out hover:opacity-90 active:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <Plus className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
-        </button>
-      </div>
+      {hasSemesters ? (
+        <div className="lg:hidden fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 w-full max-w-[560px] px-page-margin flex justify-end pointer-events-none z-40">
+          <button
+            type="button"
+            onClick={() => onOpenNoteModal(null)}
+            aria-label="Nova anotação rápida"
+            className="pointer-events-auto w-12 h-12 rounded-full bg-primary text-on-primary shadow-[0_4px_12px_rgba(15,23,42,0.16)] flex items-center justify-center transition-opacity duration-120 ease-out hover:opacity-90 active:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <Plus className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

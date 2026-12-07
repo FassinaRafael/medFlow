@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { formatShortPtDate } from "../lib/dateUtils";
+import { formatErrorMessage } from "../lib/errorUtils";
 import type { ColorToken, StudyTopic, Subject } from "../types/domain";
 import { ModalSheet } from "./ModalSheet";
 
@@ -35,6 +36,8 @@ export function SubjectModal({
   const [targetTopicsCount, setTargetTopicsCount] = useState(10);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmDeleteSubject, setConfirmDeleteSubject] = useState(false);
+  const [confirmDeleteTopicId, setConfirmDeleteTopicId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -50,6 +53,8 @@ export function SubjectModal({
       setTargetTopicsCount(10);
     }
     setError(null);
+    setConfirmDeleteSubject(false);
+    setConfirmDeleteTopicId(null);
   }, [open, initialSubject]);
 
   const handleSubmit = async (e: FormEvent): Promise<void> => {
@@ -71,7 +76,35 @@ export function SubjectModal({
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao salvar disciplina.");
+      setError(formatErrorMessage(err, "Erro ao salvar disciplina."));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteSubject = async (): Promise<void> => {
+    if (!initialSubject || !onDelete) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await onDelete(initialSubject.id);
+      onClose();
+    } catch (err) {
+      setError(formatErrorMessage(err, "Erro ao excluir disciplina."));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteTopic = async (topicId: string): Promise<void> => {
+    if (!onDeleteTopic) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await onDeleteTopic(topicId);
+      setConfirmDeleteTopicId(null);
+    } catch (err) {
+      setError(formatErrorMessage(err, "Erro ao remover tema."));
     } finally {
       setSubmitting(false);
     }
@@ -128,14 +161,26 @@ export function SubjectModal({
                       </p>
                     </div>
                     {!isReadOnly && onDeleteTopic ? (
-                      <button
-                        type="button"
-                        onClick={() => void onDeleteTopic(topic.id)}
-                        aria-label={`Remover tema ${topic.title}`}
-                        className="w-8 h-8 inline-flex items-center justify-center rounded-md text-on-surface-secondary hover:bg-error-container hover:text-error shrink-0"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
-                      </button>
+                      confirmDeleteTopicId === topic.id ? (
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => void handleDeleteTopic(topic.id)}
+                          className="px-sm py-xs min-h-[40px] inline-flex items-center justify-center rounded-md bg-error text-on-error font-label text-label-sm shrink-0 hover:opacity-90 disabled:opacity-45"
+                        >
+                          Confirmar
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => setConfirmDeleteTopicId(topic.id)}
+                          aria-label={`Remover tema ${topic.title}`}
+                          className="w-10 h-10 inline-flex items-center justify-center rounded-md text-on-surface-secondary hover:bg-error-container hover:text-error shrink-0 disabled:opacity-45"
+                        >
+                          <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                        </button>
+                      )
                     ) : null}
                   </li>
                 ))}
@@ -215,19 +260,32 @@ export function SubjectModal({
 
             <div className="flex items-center gap-sm pt-xs">
               {initialSubject && onDelete ? (
-                <button
-                  type="button"
-                  onClick={() => void onDelete(initialSubject.id).then(onClose)}
-                  className="inline-flex items-center justify-center gap-xs px-md py-sm bg-error-container text-error rounded-md font-label text-body-medium"
-                >
-                  <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                  <span>Excluir</span>
-                </button>
+                confirmDeleteSubject ? (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleDeleteSubject()}
+                    className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-error text-on-error rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+                  >
+                    <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Confirmar exclusão</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => setConfirmDeleteSubject(true)}
+                    className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-error-container text-error rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+                  >
+                    <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Excluir</span>
+                  </button>
+                )
               ) : null}
               <button
                 type="submit"
                 disabled={submitting}
-                className="flex-1 inline-flex items-center justify-center px-page-margin py-sm bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+                className="flex-1 inline-flex items-center justify-center px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
               >
                 {submitting ? "Salvando..." : initialSubject ? "Atualizar disciplina" : "Criar disciplina"}
               </button>

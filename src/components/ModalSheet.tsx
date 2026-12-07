@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { AdaptivePanel } from "./AdaptivePanel";
 
@@ -11,22 +11,26 @@ interface ModalSheetProps {
 }
 
 export function ModalSheet({ open, onClose, title, subtitle, children }: ModalSheetProps) {
+  const titleId = useId();
+
   return (
-    <AdaptivePanel open={open} onClose={onClose} labelledBy="modal-sheet-title" contentClassName="gap-md">
+    <AdaptivePanel open={open} onClose={onClose} labelledBy={titleId} contentClassName="gap-md">
       <header className="flex items-start justify-between gap-sm">
         <div className="flex flex-col gap-xs min-w-0">
-          <h2 id="modal-sheet-title" className="font-headline text-headline-lg text-on-surface text-balance">
+          <h2 id={titleId} className="font-headline text-headline-lg text-on-surface text-balance">
             {title}
           </h2>
           {subtitle ? (
-            <p className="font-body text-body-md text-on-surface-secondary">{subtitle}</p>
+            <p className="font-body text-body-md text-on-surface-secondary tabular-nums">
+              {subtitle}
+            </p>
           ) : null}
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Fechar janela"
-          className="inline-flex items-center justify-center w-9 h-9 bg-surface-card text-on-surface-secondary border border-outline rounded-md shrink-0 transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="inline-flex items-center justify-center w-10 h-10 lg:w-9 lg:h-9 bg-surface-card text-on-surface-secondary border border-outline rounded-md shrink-0 transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <X className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
         </button>
