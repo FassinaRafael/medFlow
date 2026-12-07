@@ -13,6 +13,7 @@ import { useDismissable } from "../hooks/useDismissable";
 import {
   getClassBadgeClasses,
   getClassCardClasses,
+  getDesktopClassMinHeight,
   isFortnightlyClass,
 } from "../lib/classCardStyles";
 import {
@@ -606,6 +607,11 @@ export function ScheduleScreen({
                       const isPractice = cls.classType === "practice";
                       const isFortnightly = isFortnightlyClass(cls.frequency);
                       const isSelected = selectedClassId === cls.id;
+                      const durationMinutes = Math.max(
+                        0,
+                        timeToMinutes(cls.endTime) - timeToMinutes(cls.startTime),
+                      );
+                      const cardMinHeight = getDesktopClassMinHeight(durationMinutes);
                       const badgeHint =
                         cls.frequency === "week_a"
                           ? "Sem A"
@@ -620,9 +626,10 @@ export function ScheduleScreen({
                           key={cls.id}
                           type="button"
                           onClick={() => onOpenClassDetail(cls, getDateKeyForDay(cls.dayOfWeek))}
-                          className={`w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
+                          style={{ minHeight: `${cardMinHeight}px` }}
+                          className={`w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shrink-0 ${getClassCardClasses(
                             { isPractice, isFortnightly, isSelected },
-                          )} ${dayList.length === 1 ? `flex-1 ${shiftDef.minHeightClass}` : "shrink-0 min-h-[88px]"}`}
+                          )}`}
                         >
                           {!isFortnightly ? (
                             <div

@@ -67,3 +67,8 @@ export function getClassBadgeClasses(isPractice: boolean, isFortnightly: boolean
     ? "bg-practice-container text-on-practice-container"
     : "bg-theory-container text-theory";
 }
+
+export function getDesktopClassMinHeight(durationMinutes: number): number {
+  const safeMinutes = Math.max(30, durationMinutes);
+  return Math.round(Math.min(184, Math.max(84, 56 + (safeMinutes / 60) * 30)));
+}
