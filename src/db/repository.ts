@@ -614,17 +614,27 @@ export async function deleteFieldNote(
   }
 }
 
+export type ImportSemesterBatchInput =
+  | {
+      mode?: "new";
+      semesterName: string;
+      shortName: string;
+      code: string;
+      subgroup: string;
+      weekAStartDate: string;
+      archivePrevious: boolean;
+      drafts: DetectedClassDraft[];
+    }
+  | {
+      mode: "existing";
+      existingSemesterId: string;
+      replaceExistingClasses?: boolean;
+      drafts: DetectedClassDraft[];
+    };
+
 // --- Batch Import (Screen 7) ---
 export async function importSemesterBatch(
-  input: {
-    semesterName: string;
-    shortName: string;
-    code: string;
-    subgroup: string;
-    weekAStartDate: string;
-    archivePrevious: boolean;
-    drafts: DetectedClassDraft[];
-  },
+  input: ImportSemesterBatchInput,
   database: MedFlowDatabase = db,
 ): Promise<{ semester: Semester; classesCreated: number; subjectsCreated: number }> {
   const selectedDrafts = input.drafts
@@ -635,119 +645,242 @@ export async function importSemesterBatch(
     throw new Error("Selecione ao menos uma aula para importar.");
   }
 
-  const parsedSem = semesterInputSchema.parse({
-    name: input.semesterName,
-    shortName: input.shortName,
-    code: input.code,
-    subgroup: input.subgroup,
-    weekAStartDate: input.weekAStartDate,
-  });
-
-  const semester: Semester = {
-    id: newId(),
-    name: parsedSem.name,
-    shortName: parsedSem.shortName,
-    code: parsedSem.code.toUpperCase(),
-    subgroup: parsedSem.subgroup,
-    weekAStartDate: parsedSem.weekAStartDate,
-    isActive: true,
-    isArchived: false,
-    createdAt: new Date().toISOString(),
-  };
-
+  let targetSemester: Semester;
   let subjectsCreated = 0;
   let classesCreated = 0;
+  let replacedClassIds: string[] = [];
 
-  await database.transaction(
-    "rw",
-    [database.semesters, database.practiceLocations, database.subjects, database.classes],
-    async () => {
-      const existingSemesters = await database.semesters.toArray();
-      for (const s of existingSemesters) {
-        if (s.isActive) {
-          await database.semesters.update(s.id, {
-            isActive: false,
-            isArchived: input.archivePrevious ? true : s.isArchived,
-          });
-        }
-      }
-      await database.semesters.add(semester);
+  if (input.mode === "existing") {
+    const existingSem = await database.semesters.get(input.existingSemesterId);
+    if (!existingSem) {
+      throw new Error("Período selecionado não encontrado.");
+    }
+    targetSemester = {
+      ...existingSem,
+      isActive: true,
+      isArchived: false,
+    };
 
-      const existingLocations = await database.practiceLocations.toArray();
-      const locationByName = new Map<string, PracticeLocation>(
-        existingLocations.map((loc) => [loc.name.trim().toLowerCase(), loc]),
-      );
-
-      const subjectByName = new Map<string, Subject>();
-
-      for (const draft of selectedDrafts) {
-        const subjKey = draft.subjectName.trim().toLowerCase();
-        let subject = subjectByName.get(subjKey);
-        if (!subject) {
-          subject = {
-            id: newId(),
-            semesterId: semester.id,
-            name: draft.subjectName.trim(),
-            professor: draft.professor.trim() || "A definir",
-            colorToken: draft.classType,
-            targetTopicsCount: 10,
-          };
-          await database.subjects.add(subject);
-          subjectByName.set(subjKey, subject);
-          subjectsCreated += 1;
-        }
-
-        let locationId: string | null = null;
-        const locName = draft.locationName.trim();
-        if (
-          draft.classType === "practice" &&
-          locName.length > 0 &&
-          locName.toLowerCase() !== "sala de aula" &&
-          locName.toLowerCase() !== "não informado"
-        ) {
-          const existingLoc = locationByName.get(locName.toLowerCase());
-          if (existingLoc) {
-            locationId = existingLoc.id;
-          } else {
-            const newLoc: PracticeLocation = {
-              id: newId(),
-              name: locName,
-              address: "",
-              mapsUrl: buildGoogleMapsSearchUrl(locName),
-              defaultChecklist: ["Jaleco branco", "Estetoscópio", "Crachá da faculdade"],
-            };
-            await database.practiceLocations.add(newLoc);
-            locationByName.set(locName.toLowerCase(), newLoc);
-            locationId = newLoc.id;
+    await database.transaction(
+      "rw",
+      [
+        database.semesters,
+        database.practiceLocations,
+        database.subjects,
+        database.classes,
+        database.checklistStates,
+      ],
+      async () => {
+        const allSemesters = await database.semesters.toArray();
+        for (const s of allSemesters) {
+          if (s.id === targetSemester.id) {
+            await database.semesters.update(s.id, { isActive: true, isArchived: false });
+          } else if (s.isActive) {
+            await database.semesters.update(s.id, { isActive: false });
           }
         }
 
-        const cls: ClassSession = {
-          id: newId(),
-          semesterId: semester.id,
-          subjectId: subject.id,
-          locationId,
-          dayOfWeek: draft.dayOfWeek,
-          startTime: draft.startTime,
-          endTime: draft.endTime,
-          classType: draft.classType,
-          groupLabel: draft.groupLabel,
-          frequency: draft.frequency,
-          roomOrObs: draft.roomOrObs || locName || "Sala de aula",
-          professorOverride: draft.professor.trim() || undefined,
-        };
-        await database.classes.add(cls);
-        classesCreated += 1;
-      }
-    },
-  );
+        if (input.replaceExistingClasses) {
+          const oldClasses = await database.classes
+            .where("semesterId")
+            .equals(targetSemester.id)
+            .toArray();
+          replacedClassIds = oldClasses.map((c) => c.id);
+          if (replacedClassIds.length > 0) {
+            await database.checklistStates.where("classId").anyOf(replacedClassIds).delete();
+            await database.classes.where("semesterId").equals(targetSemester.id).delete();
+          }
+        }
+
+        const existingSubjects = await database.subjects
+          .where("semesterId")
+          .equals(targetSemester.id)
+          .toArray();
+        const subjectByName = new Map<string, Subject>(
+          existingSubjects.map((sub) => [sub.name.trim().toLowerCase(), sub]),
+        );
+
+        const existingLocations = await database.practiceLocations.toArray();
+        const locationByName = new Map<string, PracticeLocation>(
+          existingLocations.map((loc) => [loc.name.trim().toLowerCase(), loc]),
+        );
+
+        for (const draft of selectedDrafts) {
+          const subjKey = draft.subjectName.trim().toLowerCase();
+          let subject = subjectByName.get(subjKey);
+          if (!subject) {
+            subject = {
+              id: newId(),
+              semesterId: targetSemester.id,
+              name: draft.subjectName.trim(),
+              professor: draft.professor.trim() || "A definir",
+              colorToken: draft.classType,
+              targetTopicsCount: 10,
+            };
+            await database.subjects.add(subject);
+            subjectByName.set(subjKey, subject);
+            subjectsCreated += 1;
+          }
+
+          let locationId: string | null = null;
+          const locName = draft.locationName.trim();
+          if (
+            draft.classType === "practice" &&
+            locName.length > 0 &&
+            locName.toLowerCase() !== "sala de aula" &&
+            locName.toLowerCase() !== "não informado"
+          ) {
+            const existingLoc = locationByName.get(locName.toLowerCase());
+            if (existingLoc) {
+              locationId = existingLoc.id;
+            } else {
+              const newLoc: PracticeLocation = {
+                id: newId(),
+                name: locName,
+                address: "",
+                mapsUrl: buildGoogleMapsSearchUrl(locName),
+                defaultChecklist: ["Jaleco branco", "Estetoscópio", "Crachá da faculdade"],
+              };
+              await database.practiceLocations.add(newLoc);
+              locationByName.set(locName.toLowerCase(), newLoc);
+              locationId = newLoc.id;
+            }
+          }
+
+          const cls: ClassSession = {
+            id: newId(),
+            semesterId: targetSemester.id,
+            subjectId: subject.id,
+            locationId,
+            dayOfWeek: draft.dayOfWeek,
+            startTime: draft.startTime,
+            endTime: draft.endTime,
+            classType: draft.classType,
+            groupLabel: draft.groupLabel,
+            frequency: draft.frequency,
+            roomOrObs: draft.roomOrObs || locName || "Sala de aula",
+            professorOverride: draft.professor.trim() || undefined,
+          };
+          await database.classes.add(cls);
+          classesCreated += 1;
+        }
+      },
+    );
+  } else {
+    const parsedSem = semesterInputSchema.parse({
+      name: input.semesterName,
+      shortName: input.shortName,
+      code: input.code,
+      subgroup: input.subgroup,
+      weekAStartDate: input.weekAStartDate,
+    });
+
+    targetSemester = {
+      id: newId(),
+      name: parsedSem.name,
+      shortName: parsedSem.shortName,
+      code: parsedSem.code.toUpperCase(),
+      subgroup: parsedSem.subgroup,
+      weekAStartDate: parsedSem.weekAStartDate,
+      isActive: true,
+      isArchived: false,
+      createdAt: new Date().toISOString(),
+    };
+
+    await database.transaction(
+      "rw",
+      [database.semesters, database.practiceLocations, database.subjects, database.classes],
+      async () => {
+        const existingSemesters = await database.semesters.toArray();
+        for (const s of existingSemesters) {
+          if (s.isActive) {
+            await database.semesters.update(s.id, {
+              isActive: false,
+              isArchived: input.archivePrevious ? true : s.isArchived,
+            });
+          }
+        }
+        await database.semesters.add(targetSemester);
+
+        const existingLocations = await database.practiceLocations.toArray();
+        const locationByName = new Map<string, PracticeLocation>(
+          existingLocations.map((loc) => [loc.name.trim().toLowerCase(), loc]),
+        );
+
+        const subjectByName = new Map<string, Subject>();
+
+        for (const draft of selectedDrafts) {
+          const subjKey = draft.subjectName.trim().toLowerCase();
+          let subject = subjectByName.get(subjKey);
+          if (!subject) {
+            subject = {
+              id: newId(),
+              semesterId: targetSemester.id,
+              name: draft.subjectName.trim(),
+              professor: draft.professor.trim() || "A definir",
+              colorToken: draft.classType,
+              targetTopicsCount: 10,
+            };
+            await database.subjects.add(subject);
+            subjectByName.set(subjKey, subject);
+            subjectsCreated += 1;
+          }
+
+          let locationId: string | null = null;
+          const locName = draft.locationName.trim();
+          if (
+            draft.classType === "practice" &&
+            locName.length > 0 &&
+            locName.toLowerCase() !== "sala de aula" &&
+            locName.toLowerCase() !== "não informado"
+          ) {
+            const existingLoc = locationByName.get(locName.toLowerCase());
+            if (existingLoc) {
+              locationId = existingLoc.id;
+            } else {
+              const newLoc: PracticeLocation = {
+                id: newId(),
+                name: locName,
+                address: "",
+                mapsUrl: buildGoogleMapsSearchUrl(locName),
+                defaultChecklist: ["Jaleco branco", "Estetoscópio", "Crachá da faculdade"],
+              };
+              await database.practiceLocations.add(newLoc);
+              locationByName.set(locName.toLowerCase(), newLoc);
+              locationId = newLoc.id;
+            }
+          }
+
+          const cls: ClassSession = {
+            id: newId(),
+            semesterId: targetSemester.id,
+            subjectId: subject.id,
+            locationId,
+            dayOfWeek: draft.dayOfWeek,
+            startTime: draft.startTime,
+            endTime: draft.endTime,
+            classType: draft.classType,
+            groupLabel: draft.groupLabel,
+            frequency: draft.frequency,
+            roomOrObs: draft.roomOrObs || locName || "Sala de aula",
+            professorOverride: draft.professor.trim() || undefined,
+          };
+          await database.classes.add(cls);
+          classesCreated += 1;
+        }
+      },
+    );
+  }
 
   if (shouldSyncCloud(database)) {
+    for (const classId of replacedClassIds) {
+      await queueCloudOperation({ type: "delete_by_id", table: "classes", id: classId }, database);
+    }
     const snap = await readLocalSnapshot(database);
     await queueCloudOperation({ type: "push_snapshot", snapshot: snap }, database);
   }
 
-  return { semester, classesCreated, subjectsCreated };
+  return { semester: targetSemester, classesCreated, subjectsCreated };
 }
 
 export async function exportBackupJson(database: MedFlowDatabase = db): Promise<string> {

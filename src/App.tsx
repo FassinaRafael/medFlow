@@ -27,7 +27,6 @@ import {
   deletePracticeLocation,
   deleteStudyTopic,
   deleteSubject,
-  exportBackupJson,
   importSemesterBatch,
   resetLocalToSeedOnly,
   resetToSeed,
@@ -72,7 +71,6 @@ import type {
   WeekParity,
 } from "./types/domain";
 
-const GEMINI_KEY_STORAGE = "medflow_gemini_api_key";
 const ONBOARDING_STORAGE_KEY = "medflow_onboarding_completed_v1";
 const SELECTED_SEMESTER_STORAGE_KEY = "medflow_selected_semester_v1";
 const WEEK_PARITY_OVERRIDES_STORAGE_KEY = "medflow_week_parity_overrides_v1";
@@ -176,14 +174,6 @@ export function App() {
       // Ignore storage errors in restricted contexts
     }
   };
-
-  const [geminiApiKey, setGeminiApiKey] = useState<string>(() => {
-    try {
-      return window.localStorage.getItem(GEMINI_KEY_STORAGE) ?? "";
-    } catch {
-      return "";
-    }
-  });
 
   // Modals & bottom sheet / side drawer states
   const [detailTarget, setDetailTarget] = useState<{
@@ -338,26 +328,6 @@ export function App() {
   const pendingReviewsCount = getPendingReviewsCount(currentReviews, todayKey);
   const dueReviewsToday = getDueReviewsForDate(currentReviews, todayKey);
 
-  const handleSaveGeminiKey = (key: string): void => {
-    setGeminiApiKey(key);
-    try {
-      window.localStorage.setItem(GEMINI_KEY_STORAGE, key);
-    } catch {
-      // Ignore storage failures in restricted contexts
-    }
-  };
-
-  const handleExportBackup = async (): Promise<void> => {
-    const json = await exportBackupJson();
-    const blob = new Blob([json], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `medflow-backup-${todayKey}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
   const handleSyncNow = async (): Promise<void> => {
     if (!authUser) return;
     await pullCloudToLocal(authUser.id);
@@ -443,12 +413,15 @@ export function App() {
       <div className="flex-1 min-w-0 w-full max-w-[560px] mx-auto lg:max-w-none lg:mx-0">
         {overlay === "import" ? (
           <ImportScheduleScreen
-            geminiApiKey={geminiApiKey}
+            semesters={semesters}
+            activeSemesterId={currentSemesterId || activeSemesterId}
             onClose={() => setOverlay(importReturnOverlay)}
             onConfirmImport={async (payload) => {
               const res = await importSemesterBatch(payload);
               setSelectedSemesterId(res.semester.id);
-              setWeekParityForSemester(res.semester.id, null);
+              if (payload.mode !== "existing") {
+                setWeekParityForSemester(res.semester.id, null);
+              }
               setOverlay("none");
               setActiveTab("grade");
             }}
@@ -457,13 +430,11 @@ export function App() {
           <SettingsScreen
             semesters={semesters}
             locations={locations}
-            geminiApiKey={geminiApiKey}
             user={authUser}
             syncState={syncState}
             onOpenAuth={() => setAuthModalOpen(true)}
             onOpenOnboarding={() => setOnboardingOpen(true)}
             onSyncNow={handleSyncNow}
-            onSaveGeminiApiKey={handleSaveGeminiKey}
             onBack={() => setOverlay("none")}
             onStartImport={() => openImportFrom("settings")}
             onOpenSemesterModal={(semester) =>
@@ -472,12 +443,6 @@ export function App() {
             onOpenLocationModal={(location) =>
               setLocationModalState({ open: true, location })
             }
-            onExportBackup={handleExportBackup}
-            onResetSeed={async () => {
-              await resetToSeed();
-              setSelectedSemesterId(null);
-              clearWeekParityOverrides();
-            }}
             onClearAllData={async () => {
               await clearAllData();
               setSelectedSemesterId(null);

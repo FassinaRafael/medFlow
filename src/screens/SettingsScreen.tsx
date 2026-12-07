@@ -5,11 +5,8 @@ import {
   ChevronRight,
   Cloud,
   Compass,
-  Download,
-  KeyRound,
   Plus,
   RefreshCw,
-  RotateCcw,
   ScanLine,
   Trash2,
   X,
@@ -22,61 +19,41 @@ import type { PracticeLocation, Semester } from "../types/domain";
 interface SettingsScreenProps {
   semesters: Semester[];
   locations: PracticeLocation[];
-  geminiApiKey: string;
   user: User | null;
   syncState: CloudSyncState;
   onOpenAuth: () => void;
   onOpenOnboarding: () => void;
   onSyncNow: () => Promise<void>;
-  onSaveGeminiApiKey: (key: string) => void;
   onBack: () => void;
   onStartImport: () => void;
   onOpenSemesterModal: (semester: Semester | null) => void;
   onOpenLocationModal: (location: PracticeLocation | null) => void;
-  onExportBackup: () => Promise<void>;
-  onResetSeed: () => Promise<void>;
   onClearAllData: () => Promise<void>;
 }
 
 export function SettingsScreen({
   semesters,
   locations,
-  geminiApiKey,
   user,
   syncState,
   onOpenAuth,
   onOpenOnboarding,
   onSyncNow,
-  onSaveGeminiApiKey,
   onBack,
   onStartImport,
   onOpenSemesterModal,
   onOpenLocationModal,
-  onExportBackup,
-  onResetSeed,
   onClearAllData,
 }: SettingsScreenProps) {
-  const [apiKeyDraft, setApiKeyDraft] = useState(geminiApiKey);
   const [feedback, setFeedback] = useState<{
     kind: "success" | "error";
     message: string;
   } | null>(null);
-  const [busyAction, setBusyAction] = useState<
-    "sync" | "export" | "reset" | "clear" | null
-  >(null);
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [busyAction, setBusyAction] = useState<"sync" | "clear" | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
 
-  const handleSaveKey = (): void => {
-    onSaveGeminiApiKey(apiKeyDraft.trim());
-    setFeedback({
-      kind: "success",
-      message: "Chave Gemini salva localmente neste dispositivo.",
-    });
-  };
-
   const runAction = async (
-    kind: "sync" | "export" | "reset" | "clear",
+    kind: "sync" | "clear",
     task: () => Promise<void>,
     successMessage: string,
   ): Promise<void> => {
@@ -178,18 +155,18 @@ export function SettingsScreen({
               </div>
               <div className="flex flex-col gap-xs">
                 <h3 className="font-title text-title-md text-on-surface text-balance">
-                  Importar grade por foto ou PDF
+                  Importar grade com IA
                 </h3>
-                <p className="font-body text-body-md text-on-surface-secondary italic text-pretty">
-                  Gere automaticamente as aulas e subgrupos do novo período
+                <p className="font-body text-body-md text-on-surface-secondary text-pretty">
+                  Copie o prompt pronto, envie a foto ou PDF da sua grade no ChatGPT ou Gemini e cole o resultado aqui
                 </p>
                 <div className="pt-xs">
                   <button
                     type="button"
                     onClick={onStartImport}
-                    className="inline-flex items-center justify-center px-page-margin py-xs bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 active:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    className="inline-flex items-center justify-center px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 active:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   >
-                    Iniciar
+                    Abrir importador
                   </button>
                 </div>
               </div>
@@ -299,126 +276,6 @@ export function SettingsScreen({
           </div>
         </section>
 
-        {/* Seção: IA & Backup */}
-        <section aria-labelledby="section-backup" className="flex flex-col gap-sm">
-          <h2 id="section-backup" className="font-title text-title-md text-on-surface">
-            Extração IA e Dados Locais
-          </h2>
-
-          <div className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-page-margin flex flex-col gap-md">
-            <div className="flex flex-col gap-xs">
-              <label htmlFor="gemini-api-key" className="font-label text-label-md text-on-surface flex items-center gap-xs">
-                <KeyRound className="w-3.5 h-3.5 text-primary" strokeWidth={1.75} aria-hidden="true" />
-                <span>Chave Gemini API (opcional, para foto/PDF)</span>
-              </label>
-              <div className="flex gap-xs">
-                <input
-                  id="gemini-api-key"
-                  type="password"
-                  value={apiKeyDraft}
-                  onChange={(e) => setApiKeyDraft(e.target.value)}
-                  placeholder="AIza..."
-                  className="flex-1 px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveKey}
-                  className="px-md py-sm bg-surface-subtle border border-outline rounded-md font-label text-body-medium text-on-surface hover:bg-outline/40"
-                >
-                  Salvar
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-sm pt-xs border-t border-outline">
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() =>
-                  void runAction("export", onExportBackup, "Backup JSON exportado.")
-                }
-                className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-label text-body-medium text-on-surface hover:bg-surface-subtle disabled:opacity-45"
-              >
-                <Download className="w-4 h-4 text-primary" strokeWidth={1.75} aria-hidden="true" />
-                <span>{busyAction === "export" ? "Exportando..." : "Exportar JSON"}</span>
-              </button>
-
-              {!confirmReset ? (
-                <button
-                  type="button"
-                  disabled={busyAction !== null}
-                  onClick={() => setConfirmReset(true)}
-                  className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-label text-body-medium text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface disabled:opacity-45"
-                >
-                  <RotateCcw className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                  <span>Carregar modelo P6A</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={busyAction !== null}
-                  onClick={() =>
-                    void runAction(
-                      "reset",
-                      async () => {
-                        await onResetSeed();
-                        setConfirmReset(false);
-                      },
-                      "Modelo de exemplo P6A carregado.",
-                    )
-                  }
-                  className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium disabled:opacity-45"
-                >
-                  <span>{busyAction === "reset" ? "Carregando..." : "Confirmar modelo"}</span>
-                </button>
-              )}
-            </div>
-
-            <div className="pt-xs border-t border-outline flex flex-col gap-xs">
-              {!confirmClearAll ? (
-                <button
-                  type="button"
-                  disabled={busyAction !== null}
-                  onClick={() => setConfirmClearAll(true)}
-                  className="w-full inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-label text-body-medium text-error hover:bg-error-container disabled:opacity-45"
-                >
-                  <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                  <span>Limpar todos os dados</span>
-                </button>
-              ) : (
-                <div className="grid grid-cols-2 gap-sm">
-                  <button
-                    type="button"
-                    disabled={busyAction !== null}
-                    onClick={() => setConfirmClearAll(false)}
-                    className="inline-flex items-center justify-center px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-label text-body-medium text-on-surface hover:bg-surface-subtle disabled:opacity-45"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyAction !== null}
-                    onClick={() =>
-                      void runAction(
-                        "clear",
-                        async () => {
-                          await onClearAllData();
-                          setConfirmClearAll(false);
-                        },
-                        "Todos os dados foram limpos.",
-                      )
-                    }
-                    className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-error text-on-error rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
-                  >
-                    <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                    <span>{busyAction === "clear" ? "Limpando..." : "Confirmar limpeza total"}</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-
         {/* Tutorial de Boas-Vindas */}
         <section aria-labelledby="section-onboarding" className="flex flex-col gap-sm">
           <h2 id="section-onboarding" className="font-title text-title-md text-on-surface">
@@ -449,6 +306,67 @@ export function SettingsScreen({
               aria-hidden="true"
             />
           </button>
+        </section>
+
+        {/* Seção: Resetar Conta */}
+        <section aria-labelledby="section-reset-account" className="flex flex-col gap-sm">
+          <h2 id="section-reset-account" className="font-title text-title-md text-on-surface">
+            Resetar conta
+          </h2>
+
+          <div className="bg-surface-card border border-error/25 rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-page-margin flex flex-col gap-md">
+            <div className="flex flex-col gap-xs">
+              <h3 className="font-title text-title-md text-on-surface">
+                Apagar todos os dados e recomeçar do zero
+              </h3>
+              <p className="font-body text-body-md text-on-surface-secondary">
+                Use esta opção apenas se quiser resetar sua conta. Todos os períodos, aulas,
+                provas, revisões e anotações salvos neste aparelho e na nuvem serão removidos
+                permanentemente.
+              </p>
+            </div>
+
+            {!confirmClearAll ? (
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => setConfirmClearAll(true)}
+                className="w-full inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-error-container text-error border border-error/25 rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+              >
+                <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                <span>Resetar dados da conta</span>
+              </button>
+            ) : (
+              <div className="grid grid-cols-2 gap-sm">
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => setConfirmClearAll(false)}
+                  className="inline-flex items-center justify-center px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-label text-body-medium text-on-surface hover:bg-surface-subtle disabled:opacity-45"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() =>
+                    void runAction(
+                      "clear",
+                      async () => {
+                        await onClearAllData();
+                        setConfirmClearAll(false);
+                      },
+                      "Conta resetada. Todos os dados foram apagados.",
+                    )
+                  }
+                  className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-error text-on-error rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+                >
+                  <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{busyAction === "clear" ? "Resetando..." : "Confirmar reset da conta"}</span>
+                </button>
+              </div>
+            )}
+          </div>
         </section>
       </main>
 

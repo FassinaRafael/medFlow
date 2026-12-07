@@ -1,19 +1,20 @@
-import { useState, type ChangeEvent } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   Check,
   CheckCircle2,
   ChevronDown,
-  FileUp,
+  Copy,
   Pencil,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
+import type { ImportSemesterBatchInput } from "../db/repository";
 import { getWeekdayShortLabel, toDateKey } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
 import {
-  buildSampleExtractedClasses,
-  extractScheduleWithGemini,
+  buildScheduleAiPrompt,
   parseScheduleFromTextOrJson,
 } from "../lib/scheduleImporter";
 import {
@@ -23,20 +24,14 @@ import {
   type ClassType,
   type DayOfWeek,
   type DetectedClassDraft,
+  type Semester,
 } from "../types/domain";
 
 interface ImportScheduleScreenProps {
-  geminiApiKey: string;
+  semesters: Semester[];
+  activeSemesterId?: string;
   onClose: () => void;
-  onConfirmImport: (payload: {
-    semesterName: string;
-    shortName: string;
-    code: string;
-    subgroup: string;
-    weekAStartDate: string;
-    archivePrevious: boolean;
-    drafts: DetectedClassDraft[];
-  }) => Promise<void>;
+  onConfirmImport: (payload: ImportSemesterBatchInput) => Promise<void>;
 }
 
 const FREQ_LABEL: Record<ClassFrequency, string> = {
@@ -51,38 +46,114 @@ function nextFrequency(freq: ClassFrequency): ClassFrequency {
   return "weekly";
 }
 
+function copyTextFallback(text: string): boolean {
+  try {
+    const el = document.createElement("textarea");
+    el.value = text;
+    el.setAttribute("readonly", "");
+    el.style.position = "fixed";
+    el.style.opacity = "0";
+    document.body.appendChild(el);
+    el.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(el);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 export function ImportScheduleScreen({
-  geminiApiKey,
+  semesters,
+  activeSemesterId,
   onClose,
   onConfirmImport,
 }: ImportScheduleScreenProps) {
+  const availableSemesters = semesters.filter((s) => !s.isArchived);
+  const initialExistingId =
+    (activeSemesterId && availableSemesters.some((s) => s.id === activeSemesterId)
+      ? activeSemesterId
+      : availableSemesters[0]?.id) ?? "";
+  const initialExistingSemester = availableSemesters.find((s) => s.id === initialExistingId);
+
   const [step, setStep] = useState<1 | 2>(1);
+  const [importMode, setImportMode] = useState<"existing" | "new">(
+    availableSemesters.length > 0 ? "existing" : "new",
+  );
+  const [existingSemesterId, setExistingSemesterId] = useState<string>(initialExistingId);
+  const [replaceExistingClasses, setReplaceExistingClasses] = useState(false);
+
   const [semesterName, setSemesterName] = useState("7º Período (2027/1)");
   const [shortName, setShortName] = useState("7º Período");
   const [code, setCode] = useState("P7");
-  const [subgroupFilter, setSubgroupFilter] = useState("Subgrupo 3");
+  const [subgroupFilter, setSubgroupFilter] = useState(
+    initialExistingSemester?.subgroup || "Subgrupo 3",
+  );
   const [weekAStartDate, setWeekAStartDate] = useState(toDateKey(new Date()));
   const [archivePrevious, setArchivePrevious] = useState(true);
 
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [pastedText, setPastedText] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [infoNotice, setInfoNotice] = useState<string | null>(null);
 
   const [drafts, setDrafts] = useState<DetectedClassDraft[]>([]);
   const [editingTempId, setEditingTempId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const handleFileChange = (e: ChangeEvent<HTMLInputElement>): void => {
-    const file = e.target.files?.[0] ?? null;
-    setSelectedFile(file);
-    setError(null);
+  useEffect(() => {
+    if (importMode === "existing" && availableSemesters.length === 0) {
+      setImportMode("new");
+    }
+  }, [importMode, availableSemesters.length]);
+
+  useEffect(() => {
+    if (!copiedPrompt) return;
+    const timer = window.setTimeout(() => setCopiedPrompt(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [copiedPrompt]);
+
+  const selectedExistingSemester = availableSemesters.find(
+    (s) => s.id === existingSemesterId,
+  );
+  const aiPrompt = buildScheduleAiPrompt(subgroupFilter);
+
+  const handleSelectExistingSemester = (nextId: string): void => {
+    setExistingSemesterId(nextId);
+    const found = availableSemesters.find((s) => s.id === nextId);
+    if (found) {
+      setSubgroupFilter(found.subgroup);
+    }
   };
 
-  const handleExtract = async (): Promise<void> => {
+  const handleCopyPrompt = async (): Promise<void> => {
     setError(null);
-    setInfoNotice(null);
+    let copied = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(aiPrompt);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied) {
+      copied = copyTextFallback(aiPrompt);
+    }
+    if (copied) {
+      setCopiedPrompt(true);
+    } else {
+      setError("Não foi possível copiar automaticamente. Selecione e copie o prompt acima.");
+    }
+  };
+
+  const validateDestination = (): boolean => {
+    if (importMode === "existing") {
+      if (!selectedExistingSemester) {
+        setError("Selecione um período já criado para importar as matérias.");
+        return false;
+      }
+      return true;
+    }
 
     try {
       semesterInputSchema.parse({
@@ -92,42 +163,37 @@ export function ImportScheduleScreen({
         subgroup: subgroupFilter,
         weekAStartDate,
       });
+      return true;
     } catch (err) {
-      setError(formatErrorMessage(err, "Verifique os dados do período."));
+      setError(formatErrorMessage(err, "Verifique os dados do novo período."));
+      return false;
+    }
+  };
+
+  const handleReviewSchedule = (): void => {
+    setError(null);
+    if (!validateDestination()) return;
+
+    if (pastedText.trim().length === 0) {
+      setError(
+        "Cole no campo abaixo a resposta estruturada gerada pela IA (ou uma linha por aula).",
+      );
       return;
     }
 
-    if (!selectedFile && pastedText.trim().length === 0) {
-      setError("Envie uma imagem/PDF da grade ou cole as linhas de horários abaixo.");
-      return;
-    }
-
-    setLoading(true);
     try {
-      let extracted: DetectedClassDraft[] = [];
-
-      if (pastedText.trim().length > 0) {
-        extracted = parseScheduleFromTextOrJson(pastedText, subgroupFilter);
-        if (extracted.length === 0) {
-          throw new Error(
-            "Não foi possível identificar horários no texto. Verifique o formato (ex.: SEG | 08:00-12:00 | Disciplina | Prática | SUBGRUPO 3 | Local | Semanal).",
-          );
-        }
-      } else if (selectedFile && geminiApiKey.trim().length > 0) {
-        extracted = await extractScheduleWithGemini(selectedFile, subgroupFilter, geminiApiKey);
-      } else if (selectedFile) {
-        extracted = buildSampleExtractedClasses(subgroupFilter);
-        setInfoNotice(
-          "Modo demonstração local: adicione uma chave Gemini em Ajustes para leitura automática da imagem/PDF.",
+      const extracted = parseScheduleFromTextOrJson(pastedText, subgroupFilter);
+      if (extracted.length === 0) {
+        setError(
+          "Não foi possível identificar horários no texto colado. Confira se seguiu o formato do prompt (ex.: SEG | 07:00-11:00 | Cirurgia Geral | Prática | SUBGRUPO 3 | CME | Semanal).",
         );
+        return;
       }
-
       setDrafts(extracted);
+      setEditingTempId(null);
       setStep(2);
     } catch (err) {
-      setError(formatErrorMessage(err, "Erro ao processar a grade."));
-    } finally {
-      setLoading(false);
+      setError(formatErrorMessage(err, "Erro ao processar os horários colados."));
     }
   };
 
@@ -165,14 +231,9 @@ export function ImportScheduleScreen({
       setError("Selecione pelo menos uma aula para confirmar.");
       return;
     }
+    if (!validateDestination()) return;
+
     try {
-      semesterInputSchema.parse({
-        name: semesterName,
-        shortName,
-        code: code.trim().toUpperCase(),
-        subgroup: subgroupFilter,
-        weekAStartDate,
-      });
       for (const draft of drafts.filter((d) => d.selected)) {
         detectedClassDraftSchema.parse(draft);
       }
@@ -183,17 +244,27 @@ export function ImportScheduleScreen({
 
     setSubmitting(true);
     try {
-      await onConfirmImport({
-        semesterName,
-        shortName,
-        code,
-        subgroup: subgroupFilter,
-        weekAStartDate,
-        archivePrevious,
-        drafts,
-      });
+      if (importMode === "existing" && selectedExistingSemester) {
+        await onConfirmImport({
+          mode: "existing",
+          existingSemesterId: selectedExistingSemester.id,
+          replaceExistingClasses,
+          drafts,
+        });
+      } else {
+        await onConfirmImport({
+          mode: "new",
+          semesterName,
+          shortName,
+          code,
+          subgroup: subgroupFilter,
+          weekAStartDate,
+          archivePrevious,
+          drafts,
+        });
+      }
     } catch (err) {
-      setError(formatErrorMessage(err, "Falha ao importar período."));
+      setError(formatErrorMessage(err, "Falha ao importar grade."));
     } finally {
       setSubmitting(false);
     }
@@ -232,127 +303,254 @@ export function ImportScheduleScreen({
           ) : null}
 
           <section className="bg-surface-card border border-outline rounded-lg p-page-margin flex flex-col gap-md">
-            <h2 className="font-title text-title-md text-on-surface">Dados do novo período</h2>
+            <h2 className="font-title text-title-md text-on-surface">Destino da importação</h2>
 
-            <div className="flex flex-col gap-xs">
-              <label htmlFor="imp-sem-name" className="font-label text-label-md text-on-surface">
-                Nome do período
-              </label>
-              <input
-                id="imp-sem-name"
-                type="text"
-                value={semesterName}
-                onChange={(e) => setSemesterName(e.target.value)}
-                className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
-              />
+            <div
+              role="tablist"
+              aria-label="Modo de importação do período"
+              className="grid grid-cols-2 p-xs bg-surface-subtle border border-outline rounded-md gap-xs"
+            >
+              <button
+                type="button"
+                role="tab"
+                disabled={availableSemesters.length === 0}
+                aria-selected={importMode === "existing"}
+                onClick={() => {
+                  setImportMode("existing");
+                  setError(null);
+                  if (selectedExistingSemester) {
+                    setSubgroupFilter(selectedExistingSemester.subgroup);
+                  }
+                }}
+                className={`py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out disabled:opacity-45 ${
+                  importMode === "existing"
+                    ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                    : "text-on-surface-secondary hover:text-on-surface"
+                }`}
+              >
+                Período já criado
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={importMode === "new"}
+                onClick={() => {
+                  setImportMode("new");
+                  setError(null);
+                }}
+                className={`py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+                  importMode === "new"
+                    ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                    : "text-on-surface-secondary hover:text-on-surface"
+                }`}
+              >
+                Criar novo período
+              </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-sm">
-              <div className="flex flex-col gap-xs">
-                <label htmlFor="imp-short" className="font-label text-label-md text-on-surface">
-                  Título curto
-                </label>
-                <input
-                  id="imp-short"
-                  type="text"
-                  value={shortName}
-                  onChange={(e) => setShortName(e.target.value)}
-                  className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
-                />
-              </div>
+            {importMode === "existing" ? (
+              <div className="flex flex-col gap-md">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-sm">
+                  <div className="flex flex-col gap-xs">
+                    <label htmlFor="imp-existing-sem" className="font-label text-label-md text-on-surface">
+                      Selecione o período
+                    </label>
+                    <select
+                      id="imp-existing-sem"
+                      value={existingSemesterId}
+                      onChange={(e) => handleSelectExistingSemester(e.target.value)}
+                      className="w-full px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+                    >
+                      {availableSemesters.map((sem) => (
+                        <option key={sem.id} value={sem.id}>
+                          {sem.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-              <div className="flex flex-col gap-xs">
-                <label htmlFor="imp-code" className="font-label text-label-md text-on-surface">
-                  Sigla
-                </label>
-                <input
-                  id="imp-code"
-                  type="text"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  maxLength={8}
-                  className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
-                />
-              </div>
-            </div>
+                  <div className="flex flex-col gap-xs">
+                    <label htmlFor="imp-subgroup-existing" className="font-label text-label-md text-on-surface">
+                      Filtro do seu subgrupo
+                    </label>
+                    <input
+                      id="imp-subgroup-existing"
+                      type="text"
+                      value={subgroupFilter}
+                      onChange={(e) => setSubgroupFilter(e.target.value)}
+                      placeholder="Ex.: Subgrupo 3"
+                      className="w-full px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+                    />
+                  </div>
+                </div>
 
-            <div className="grid grid-cols-2 gap-sm">
-              <div className="flex flex-col gap-xs">
-                <label htmlFor="imp-subgroup" className="font-label text-label-md text-on-surface">
-                  Filtro de subgrupo
+                <label className="inline-flex items-center gap-sm cursor-pointer min-h-[40px]">
+                  <input
+                    type="checkbox"
+                    checked={replaceExistingClasses}
+                    onChange={(e) => setReplaceExistingClasses(e.target.checked)}
+                    className="w-4 h-4 rounded-sm border-outline-dashed text-primary focus:ring-primary"
+                  />
+                  <span className="font-body text-body-md text-on-surface">
+                    Substituir aulas já cadastradas neste período (reutiliza suas disciplinas)
+                  </span>
                 </label>
-                <input
-                  id="imp-subgroup"
-                  type="text"
-                  value={subgroupFilter}
-                  onChange={(e) => setSubgroupFilter(e.target.value)}
-                  placeholder="Ex.: Subgrupo 3"
-                  className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
-                />
               </div>
+            ) : (
+              <div className="flex flex-col gap-md">
+                <div className="flex flex-col gap-xs">
+                  <label htmlFor="imp-sem-name" className="font-label text-label-md text-on-surface">
+                    Nome do período
+                  </label>
+                  <input
+                    id="imp-sem-name"
+                    type="text"
+                    value={semesterName}
+                    onChange={(e) => setSemesterName(e.target.value)}
+                    className="w-full px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+                  />
+                </div>
 
-              <div className="flex flex-col gap-xs">
-                <label htmlFor="imp-weeka" className="font-label text-label-md text-on-surface">
-                  Data-base Semana A
+                <div className="grid grid-cols-2 gap-sm">
+                  <div className="flex flex-col gap-xs">
+                    <label htmlFor="imp-short" className="font-label text-label-md text-on-surface">
+                      Título curto
+                    </label>
+                    <input
+                      id="imp-short"
+                      type="text"
+                      value={shortName}
+                      onChange={(e) => setShortName(e.target.value)}
+                      className="w-full px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-xs">
+                    <label htmlFor="imp-code" className="font-label text-label-md text-on-surface">
+                      Sigla
+                    </label>
+                    <input
+                      id="imp-code"
+                      type="text"
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                      maxLength={8}
+                      className="w-full px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-sm">
+                  <div className="flex flex-col gap-xs">
+                    <label htmlFor="imp-subgroup" className="font-label text-label-md text-on-surface">
+                      Filtro do seu subgrupo
+                    </label>
+                    <input
+                      id="imp-subgroup"
+                      type="text"
+                      value={subgroupFilter}
+                      onChange={(e) => setSubgroupFilter(e.target.value)}
+                      placeholder="Ex.: Subgrupo 3"
+                      className="w-full px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-xs">
+                    <label htmlFor="imp-weeka" className="font-label text-label-md text-on-surface">
+                      Data-base Semana A
+                    </label>
+                    <input
+                      id="imp-weeka"
+                      type="date"
+                      value={weekAStartDate}
+                      onChange={(e) => setWeekAStartDate(e.target.value)}
+                      className="w-full px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface tabular-nums focus:border-primary focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <label className="inline-flex items-center gap-sm cursor-pointer min-h-[40px]">
+                  <input
+                    type="checkbox"
+                    checked={archivePrevious}
+                    onChange={(e) => setArchivePrevious(e.target.checked)}
+                    className="w-4 h-4 rounded-sm border-outline-dashed text-primary focus:ring-primary"
+                  />
+                  <span className="font-body text-body-md text-on-surface">
+                    Arquivar período anterior ao concluir
+                  </span>
                 </label>
-                <input
-                  id="imp-weeka"
-                  type="date"
-                  value={weekAStartDate}
-                  onChange={(e) => setWeekAStartDate(e.target.value)}
-                  className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface tabular-nums focus:border-primary focus:outline-none"
-                />
               </div>
-            </div>
-
-            <label className="inline-flex items-center gap-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={archivePrevious}
-                onChange={(e) => setArchivePrevious(e.target.checked)}
-                className="w-4 h-4 rounded-sm border-outline-dashed text-primary focus:ring-primary"
-              />
-              <span className="font-body text-body-md text-on-surface">
-                Arquivar período anterior ao concluir
-              </span>
-            </label>
+            )}
           </section>
 
           <section className="bg-surface-card border border-outline rounded-lg p-page-margin flex flex-col gap-md">
-            <h2 className="font-title text-title-md text-on-surface">Arquivo da grade</h2>
+            <div className="flex items-start gap-sm">
+              <div className="w-9 h-9 rounded-md bg-primary-container text-primary flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              </div>
+              <div className="flex flex-col gap-xs">
+                <h2 className="font-title text-title-md text-on-surface">
+                  Como extrair sua grade com IA (foto, print ou PDF)
+                </h2>
+                <p className="font-body text-body-md text-on-surface-secondary">
+                  Use qualquer IA (ChatGPT, Gemini ou Claude) para transformar a imagem da faculdade
+                  no formato aceito pelo MedFlow em 3 passos rápidos:
+                </p>
+              </div>
+            </div>
 
-            <label
-              htmlFor="imp-file"
-              className="border border-dashed border-outline-dashed bg-surface rounded-lg p-lg flex flex-col items-center justify-center gap-sm cursor-pointer hover:bg-surface-subtle transition-colors duration-120 ease-out"
-            >
-              <FileUp className="w-6 h-6 text-primary" strokeWidth={1.75} aria-hidden="true" />
-              <span className="font-body text-body-medium text-on-surface text-center">
-                {selectedFile
-                  ? selectedFile.name
-                  : "Selecionar foto, print ou PDF da grade"}
-              </span>
-              <span className="font-label text-label-sm text-on-surface-secondary">
-                PNG, JPG, WEBP ou PDF
-              </span>
-              <input
-                id="imp-file"
-                type="file"
-                accept="image/*,application/pdf"
-                onChange={handleFileChange}
-                className="sr-only"
-              />
-            </label>
+            <ol className="flex flex-col gap-xs font-body text-body-md text-on-surface bg-surface border border-outline rounded-md p-md tabular-nums">
+              <li>
+                <strong>1.</strong> Confira o seu subgrupo acima e toque em <strong>Copiar prompt</strong>.
+              </li>
+              <li>
+                <strong>2.</strong> Envie a foto, print ou PDF da grade da turma junto com esse prompt no ChatGPT ou Gemini.
+              </li>
+              <li>
+                <strong>3.</strong> Copie as linhas que a IA responder e cole no campo abaixo para revisar.
+              </li>
+            </ol>
+
+            <div className="flex flex-col gap-xs">
+              <div className="flex items-center justify-between gap-sm">
+                <span className="font-label text-label-md text-on-surface">
+                  Prompt pronto para copiar
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyPrompt()}
+                  className="inline-flex items-center gap-xs px-md py-xs min-h-[40px] rounded-md bg-primary-container text-on-primary-container font-label text-label-md hover:opacity-85"
+                >
+                  {copiedPrompt ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                      <span>Prompt copiado</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                      <span>Copiar prompt</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <pre className="w-full max-h-44 overflow-y-auto whitespace-pre-wrap break-words bg-surface border border-outline rounded-md p-md font-body text-label-md text-on-surface-secondary leading-relaxed">
+                {aiPrompt}
+              </pre>
+            </div>
 
             <div className="flex flex-col gap-xs">
               <label htmlFor="imp-text" className="font-label text-label-md text-on-surface">
-                Ou cole texto estruturado (opcional)
+                Cole aqui a resposta da IA (texto estruturado)
               </label>
               <textarea
                 id="imp-text"
-                rows={4}
+                rows={6}
                 value={pastedText}
                 onChange={(e) => setPastedText(e.target.value)}
-                placeholder="SEG | 07:00-11:00 | Cirurgia Geral | Prática | SUBGRUPO 3/4 | CME Aprígio | Quinzenal"
+                placeholder="SEG | 07:00-11:00 | Cirurgia Geral | Prática | SUBGRUPO 3 | CME Aprígio | Quinzenal A | Dr. Silva"
                 className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
               />
             </div>
@@ -362,11 +560,10 @@ export function ImportScheduleScreen({
             <div className="max-w-[560px] lg:max-w-3xl lg:px-sm mx-auto">
               <button
                 type="button"
-                disabled={loading}
-                onClick={() => void handleExtract()}
-                className="w-full inline-flex items-center justify-center px-page-margin py-md bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 disabled:opacity-45"
+                onClick={handleReviewSchedule}
+                className="w-full inline-flex items-center justify-center px-page-margin py-md min-h-[44px] bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90"
               >
-                {loading ? "Analisando horários..." : "Extrair horários da grade"}
+                Revisar horários
               </button>
             </div>
           </footer>
@@ -380,12 +577,6 @@ export function ImportScheduleScreen({
               </p>
             ) : null}
 
-            {infoNotice ? (
-              <p className="px-md py-sm rounded-md bg-warning-container text-warning font-body text-body-md">
-                {infoNotice}
-              </p>
-            ) : null}
-
             {/* Resumo da Extração */}
             <div
               role="status"
@@ -396,8 +587,8 @@ export function ImportScheduleScreen({
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
-              <p className="font-body text-body-medium text-on-practice-container italic tabular-nums text-pretty">
-                {drafts.length} horários encontrados para TODOS e {subgroupFilter || "Subgrupo 3"}
+              <p className="font-body text-body-medium text-on-practice-container tabular-nums text-pretty">
+                {drafts.length} horários identificados para TODOS e {subgroupFilter || "Subgrupo 3"}
               </p>
             </div>
 
@@ -628,9 +819,13 @@ export function ImportScheduleScreen({
                 type="button"
                 disabled={submitting || selectedCount === 0}
                 onClick={() => void handleConfirmBatch()}
-                className="w-full inline-flex items-center justify-center px-page-margin py-md bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 disabled:opacity-45"
+                className="w-full inline-flex items-center justify-center px-page-margin py-md min-h-[44px] bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 disabled:opacity-45"
               >
-                {submitting ? "Criando período..." : `Confirmar e criar ${shortName}`}
+                {submitting
+                  ? "Importando aulas..."
+                  : importMode === "existing"
+                    ? `Confirmar e importar para ${selectedExistingSemester?.shortName ?? "período"}`
+                    : `Confirmar e criar ${shortName}`}
               </button>
             </div>
           </footer>

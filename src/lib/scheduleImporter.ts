@@ -92,17 +92,44 @@ export function matchesSubgroupFilter(groupLabel: string, subgroupFilter: string
   return label.includes(filter);
 }
 
+export function buildScheduleAiPrompt(subgroupFilter: string): string {
+  const cleanGroup = subgroupFilter.trim() || "Subgrupo 3";
+  return [
+    "Analise a imagem/PDF da minha grade horária de Medicina em anexo.",
+    `Extraia APENAS as aulas destinadas a "TODOS" (turma inteira) e ao meu grupo ("${cleanGroup}"). Ignore aulas exclusivas de outros subgrupos.`,
+    "Responda SOMENTE com uma aula por linha, neste formato exato separado por | (sem cabeçalho, sem numeração e sem texto extra):",
+    "DIA | HH:MM-HH:MM | DISCIPLINA | TIPO | GRUPO | LOCAL | FREQUENCIA | PROFESSOR",
+    "",
+    "Regras para cada campo:",
+    "- DIA: SEG, TER, QUA, QUI ou SEX",
+    "- HORARIO: formato 24h com início e fim (ex.: 07:00-11:00)",
+    "- TIPO: Teórica ou Prática",
+    `- GRUPO: TODOS ou ${cleanGroup}`,
+    "- LOCAL: nome do hospital, UBS, CME ou Sala de aula",
+    "- FREQUENCIA: Semanal, Quinzenal A ou Quinzenal B (se for quinzenal sem indicar A/B, use Quinzenal A)",
+    "- PROFESSOR: nome do professor(a) ou A definir",
+    "",
+    "Exemplo de saída esperada:",
+    `SEG | 07:00-11:00 | Cirurgia Geral | Prática | ${cleanGroup} | CME Aprígio | Quinzenal A | Dr. Silva`,
+    "QUA | 14:00-16:00 | Pediatria | Teórica | TODOS | Sala 204 | Semanal | Dra. Ana",
+  ].join("\n");
+}
+
 export function parseScheduleFromTextOrJson(
   input: string,
   subgroupFilter: string,
 ): DetectedClassDraft[] {
-  const trimmed = input.trim();
-  if (!trimmed) return [];
+  const withoutFences = input
+    .trim()
+    .replace(/^```(?:json|text|txt|csv|markdown)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  if (!withoutFences) return [];
 
-  if (trimmed.startsWith("[")) {
+  if (withoutFences.startsWith("[")) {
     let rawJson: unknown;
     try {
-      rawJson = JSON.parse(trimmed);
+      rawJson = JSON.parse(withoutFences);
     } catch {
       throw new Error("JSON inválido. Verifique aspas, vírgulas e colchetes.");
     }
@@ -126,10 +153,17 @@ export function parseScheduleFromTextOrJson(
   }
 
   // Line-based parser: "SEG | 07:00-11:00 | Cirurgia Geral | Prática | SUBGRUPO 3/4 | CME Aprígio | Quinzenal | Prof. X"
-  const lines = trimmed
+  const lines = withoutFences
     .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0 && !line.startsWith("#"));
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^(?:[-*•]+|\d+[.)])\s+/, "")
+        .replace(/^\|+/, "")
+        .replace(/\|+$/, "")
+        .trim(),
+    )
+    .filter((line) => line.length > 0 && !line.startsWith("#") && !/^[\s|:-]+$/.test(line));
 
   const drafts: DetectedClassDraft[] = [];
 
@@ -147,8 +181,8 @@ export function parseScheduleFromTextOrJson(
 
     const subjectName = parts[2];
     const classType = normalizeClassType(parts[3] ?? "theory");
-    const groupLabel = parts[4] ?? "TODOS";
-    const locationName = parts[5] ?? (classType === "practice" ? "Local a definir" : "Sala de aula");
+    const groupLabel = parts[4] || "TODOS";
+    const locationName = parts[5] || (classType === "practice" ? "Local a definir" : "Sala de aula");
     const frequency = normalizeFrequency(parts[6] ?? "weekly");
     const professor = parts[7] ?? "";
 
@@ -171,186 +205,4 @@ export function parseScheduleFromTextOrJson(
   });
 
   return drafts;
-}
-
-export function buildSampleExtractedClasses(subgroupFilter: string): DetectedClassDraft[] {
-  const subgroupLabel = subgroupFilter.trim() || "Subgrupo 3";
-  const shortSub = subgroupLabel.toUpperCase().replace("SUBGRUPO", "SUBGRUPO");
-
-  const samples: DetectedClassDraft[] = [
-    {
-      tempId: "sample-1",
-      selected: true,
-      dayOfWeek: 1,
-      startTime: "07:00",
-      endTime: "11:00",
-      subjectName: "Clínica Médica II",
-      classType: "practice",
-      groupLabel: `${shortSub}/4`,
-      locationName: "HUCAM",
-      frequency: "week_a",
-      professor: "Dr. Rafael Nogueira",
-      roomOrObs: "Enfermaria Clínica",
-    },
-    {
-      tempId: "sample-2",
-      selected: true,
-      dayOfWeek: 1,
-      startTime: "14:00",
-      endTime: "16:00",
-      subjectName: "Pediatria II",
-      classType: "theory",
-      groupLabel: "TODOS",
-      locationName: "Sala de aula",
-      frequency: "weekly",
-      professor: "Dra. Camila Monteiro",
-      roomOrObs: "Sala 204",
-    },
-    {
-      tempId: "sample-3",
-      selected: true,
-      dayOfWeek: 2,
-      startTime: "08:00",
-      endTime: "12:00",
-      subjectName: "Ginecologia e Obstetrícia",
-      classType: "practice",
-      groupLabel: shortSub,
-      locationName: "Maternidade Santa Casa",
-      frequency: "week_a",
-      professor: "Dra. Beatriz Alencar",
-      roomOrObs: "Pré-natal de alto risco",
-    },
-    {
-      tempId: "sample-4",
-      selected: true,
-      dayOfWeek: 3,
-      startTime: "13:30",
-      endTime: "15:30",
-      subjectName: "Saúde Mental",
-      classType: "theory",
-      groupLabel: "TODOS",
-      locationName: "Sala de aula",
-      frequency: "weekly",
-      professor: "Dr. Henrique Vasconcelos",
-      roomOrObs: "Sala 108",
-    },
-    {
-      tempId: "sample-5",
-      selected: true,
-      dayOfWeek: 4,
-      startTime: "08:00",
-      endTime: "12:00",
-      subjectName: "Urgência e Emergência II",
-      classType: "practice",
-      groupLabel: shortSub,
-      locationName: "UPA Castelândia",
-      frequency: "week_b",
-      professor: "Dra. Deborah Dellabianca",
-      roomOrObs: "Sala vermelha",
-    },
-    {
-      tempId: "sample-6",
-      selected: true,
-      dayOfWeek: 5,
-      startTime: "09:00",
-      endTime: "11:00",
-      subjectName: "Medicina Legal e Ética",
-      classType: "theory",
-      groupLabel: "TODOS",
-      locationName: "Sala de aula",
-      frequency: "weekly",
-      professor: "Dr. Marcelo Couto",
-      roomOrObs: "Auditório",
-    },
-  ];
-
-  return samples.filter((s) => matchesSubgroupFilter(s.groupLabel, subgroupFilter));
-}
-
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === "string" ? reader.result : "";
-      const base64 = result.includes(",") ? result.split(",")[1] ?? "" : result;
-      resolve(base64);
-    };
-    reader.onerror = () => reject(new Error("Falha ao ler o arquivo selecionado."));
-    reader.readAsDataURL(file);
-  });
-}
-
-export async function extractScheduleWithGemini(
-  file: File,
-  subgroupFilter: string,
-  apiKey: string,
-): Promise<DetectedClassDraft[]> {
-  const base64Data = await fileToBase64(file);
-  const mimeType = file.type || "image/png";
-
-  const prompt = [
-    "Extraia todas as aulas da grade horária universitária anexada.",
-    `Filtre apenas aulas destinadas a TODOS/turma geral ou ao grupo "${subgroupFilter || "Subgrupo 3"}".`,
-    "Retorne EXCLUSIVAMENTE um JSON array válido (sem markdown), onde cada item segue:",
-    `{
-      "dayOfWeek": 1..5 (1=Segunda, 5=Sexta),
-      "startTime": "HH:mm",
-      "endTime": "HH:mm",
-      "subjectName": "string",
-      "classType": "theory" | "practice",
-      "groupLabel": "string",
-      "locationName": "string",
-      "frequency": "weekly" | "week_a" | "week_b",
-      "professor": "string",
-      "roomOrObs": "string"
-    }`,
-  ].join("\n");
-
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-    apiKey.trim(),
-  )}`;
-
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: prompt },
-            { inline_data: { mime_type: mimeType, data: base64Data } },
-          ],
-        },
-      ],
-      generationConfig: {
-        responseMimeType: "application/json",
-      },
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Erro na API Gemini (${response.status}). Verifique sua chave.`);
-  }
-
-  const payload = (await response.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  const rawText = payload.candidates?.[0]?.content?.parts?.[0]?.text ?? "[]";
-  const cleaned = rawText.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
-  const validated = geminiResponseSchema.parse(JSON.parse(cleaned));
-
-  return validated.map((item, idx) => ({
-    tempId: `gemini-${idx + 1}`,
-    selected: true,
-    dayOfWeek: item.dayOfWeek as DayOfWeek,
-    startTime: item.startTime,
-    endTime: item.endTime,
-    subjectName: item.subjectName,
-    classType: item.classType,
-    groupLabel: item.groupLabel,
-    locationName: item.locationName,
-    frequency: item.frequency,
-    professor: item.professor,
-    roomOrObs: item.roomOrObs,
-  }));
 }

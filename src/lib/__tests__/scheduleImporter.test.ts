@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { ZodError } from "zod";
 import { classInputSchema, detectedClassDraftSchema } from "../../types/domain";
 import { formatErrorMessage } from "../errorUtils";
-import { normalizeFrequency, parseScheduleFromTextOrJson } from "../scheduleImporter";
+import {
+  buildScheduleAiPrompt,
+  normalizeFrequency,
+  parseScheduleFromTextOrJson,
+} from "../scheduleImporter";
 
 describe("scheduleImporter & domain validation", () => {
   it("pads single-digit hours like 8:00-12:00 to HH:mm", () => {
@@ -102,5 +106,27 @@ describe("scheduleImporter & domain validation", () => {
     }
 
     expect(formatErrorMessage(new SyntaxError("Unexpected token"))).toContain("JSON inválido");
+  });
+
+  it("builds guided AI prompt with subgroup filter and strips markdown fences/bullets", () => {
+    const prompt = buildScheduleAiPrompt("Subgrupo 4");
+    expect(prompt).toContain("Subgrupo 4");
+    expect(prompt).toContain("DIA | HH:MM-HH:MM | DISCIPLINA");
+
+    const aiResponse = [
+      "```text",
+      "DIA | HH:MM-HH:MM | DISCIPLINA | TIPO | GRUPO | LOCAL | FREQUENCIA | PROFESSOR",
+      "---|---",
+      "- | SEG | 07:00-11:00 | Cirurgia Geral | Prática | SUBGRUPO 4 | CME Aprígio | Quinzenal A | Dr. Silva |",
+      "2. QUA | 14:00-16:00 | Pediatria | Teórica | TODOS | Sala 204 | Semanal | Dra. Ana",
+      "```",
+    ].join("\n");
+
+    const drafts = parseScheduleFromTextOrJson(aiResponse, "Subgrupo 4");
+    expect(drafts).toHaveLength(2);
+    expect(drafts[0].subjectName).toBe("Cirurgia Geral");
+    expect(drafts[0].frequency).toBe("week_a");
+    expect(drafts[1].dayOfWeek).toBe(3);
+    expect(drafts[1].subjectName).toBe("Pediatria");
   });
 });

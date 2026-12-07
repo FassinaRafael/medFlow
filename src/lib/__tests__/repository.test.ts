@@ -177,4 +177,49 @@ describe("repository & Dexie integration", () => {
     );
     expect(saved.mapsUrl).toMatch(/^https:\/\//);
   });
+
+  it("imports drafts into an existing semester (merging subjects and optionally replacing classes)", async () => {
+    const refDate = new Date("2026-08-10T09:00:00");
+    await seedIfEmpty(testDb, refDate);
+
+    const p6Id = "sem-p6-2026-2";
+    const beforeClasses = await testDb.classes.where("semesterId").equals(p6Id).count();
+    expect(beforeClasses).toBeGreaterThan(0);
+
+    const drafts = parseScheduleFromTextOrJson(
+      [
+        "SEG | 08:00-10:00 | Cirurgia Geral | Teórica | TODOS | Sala 301 | Semanal | Dr. Lima",
+        "TER | 10:00-12:00 | Dermatologia Clínica | Teórica | TODOS | Sala 302 | Semanal | Dra. Costa",
+      ].join("\n"),
+      "Subgrupo 3",
+    );
+
+    const mergedRes = await importSemesterBatch(
+      {
+        mode: "existing",
+        existingSemesterId: p6Id,
+        replaceExistingClasses: false,
+        drafts,
+      },
+      testDb,
+    );
+
+    expect(mergedRes.semester.id).toBe(p6Id);
+    expect(mergedRes.classesCreated).toBe(2);
+    // Reuses Cirurgia Geral, creates Dermatologia Clínica
+    expect(mergedRes.subjectsCreated).toBe(1);
+    expect(await testDb.classes.where("semesterId").equals(p6Id).count()).toBe(beforeClasses + 2);
+
+    const replacedRes = await importSemesterBatch(
+      {
+        mode: "existing",
+        existingSemesterId: p6Id,
+        replaceExistingClasses: true,
+        drafts,
+      },
+      testDb,
+    );
+    expect(replacedRes.classesCreated).toBe(2);
+    expect(await testDb.classes.where("semesterId").equals(p6Id).count()).toBe(2);
+  });
 });
