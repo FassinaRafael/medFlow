@@ -7,10 +7,14 @@ import {
   MapPin,
   Plus,
   ScanLine,
-  Settings,
   User,
 } from "lucide-react";
 import { useDismissable } from "../hooks/useDismissable";
+import {
+  getClassBadgeClasses,
+  getClassCardClasses,
+  isFortnightlyClass,
+} from "../lib/classCardStyles";
 import {
   addDays,
   getIsoWeekday,
@@ -49,7 +53,6 @@ interface ScheduleScreenProps {
   locations: PracticeLocation[];
   onOpenAddClass: () => void;
   onOpenClassDetail: (cls: ClassSession, dateKey: string) => void;
-  onOpenSettings: () => void;
   onOpenFocusTimer: (label: string) => void;
   onCreateSemester?: () => void;
   onStartImport?: () => void;
@@ -88,7 +91,6 @@ export function ScheduleScreen({
   locations,
   onOpenAddClass,
   onOpenClassDetail,
-  onOpenSettings,
   onOpenFocusTimer,
   onCreateSemester,
   onStartImport,
@@ -191,15 +193,6 @@ export function ScheduleScreen({
               <Plus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
           ) : null}
-
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Ajustes"
-            className="inline-flex items-center justify-center w-10 h-10 bg-surface-card text-on-surface-secondary border border-outline rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <Settings className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-          </button>
         </div>
       </header>
 
@@ -435,6 +428,7 @@ export function ScheduleScreen({
                   const subject = subjectMap.get(cls.subjectId);
                   const location = cls.locationId ? locationMap.get(cls.locationId) : undefined;
                   const isPractice = cls.classType === "practice";
+                  const isFortnightly = isFortnightlyClass(cls.frequency);
                   const prof = cls.professorOverride || subject?.professor || "A definir";
                   const freqLabel =
                     cls.frequency === "weekly"
@@ -456,23 +450,26 @@ export function ScheduleScreen({
                       key={cls.id}
                       type="button"
                       onClick={() => onOpenClassDetail(cls, getDateKeyForDay(cls.dayOfWeek))}
-                      className="w-full text-left bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      className={`w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
+                        { isPractice, isFortnightly },
+                      )}`}
                     >
-                      <div
-                        className={`w-[3px] shrink-0 ${isPractice ? "bg-practice" : "bg-theory"}`}
-                        aria-hidden="true"
-                      />
+                      {!isFortnightly ? (
+                        <div
+                          className={`w-[3px] shrink-0 ${isPractice ? "bg-practice" : "bg-theory"}`}
+                          aria-hidden="true"
+                        />
+                      ) : null}
                       <div className="p-page-margin flex-1 flex flex-col gap-sm min-w-0">
                         <div className="flex items-center justify-between gap-sm">
                           <span className="font-label text-label-md text-on-surface-secondary tabular-nums">
                             {cls.startTime} – {cls.endTime}
                           </span>
                           <span
-                            className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${
-                              isPractice
-                                ? "bg-practice-container text-on-practice-container"
-                                : "bg-theory-container text-theory"
-                            }`}
+                            className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${getClassBadgeClasses(
+                              isPractice,
+                              isFortnightly,
+                            )}`}
                           >
                             {freqLabel}
                           </span>
@@ -607,6 +604,7 @@ export function ScheduleScreen({
                         ? locationMap.get(cls.locationId)
                         : undefined;
                       const isPractice = cls.classType === "practice";
+                      const isFortnightly = isFortnightlyClass(cls.frequency);
                       const isSelected = selectedClassId === cls.id;
                       const badgeHint =
                         cls.frequency === "week_a"
@@ -622,14 +620,16 @@ export function ScheduleScreen({
                           key={cls.id}
                           type="button"
                           onClick={() => onOpenClassDetail(cls, getDateKeyForDay(cls.dayOfWeek))}
-                          className={`w-full text-left bg-surface-card rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                            isSelected ? "border border-primary ring-1 ring-primary" : "border border-outline"
-                          } ${dayList.length === 1 ? `flex-1 ${shiftDef.minHeightClass}` : "shrink-0 min-h-[88px]"}`}
+                          className={`w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
+                            { isPractice, isFortnightly, isSelected },
+                          )} ${dayList.length === 1 ? `flex-1 ${shiftDef.minHeightClass}` : "shrink-0 min-h-[88px]"}`}
                         >
-                          <div
-                            className={`w-[3px] shrink-0 ${isPractice ? "bg-practice" : "bg-theory"}`}
-                            aria-hidden="true"
-                          />
+                          {!isFortnightly ? (
+                            <div
+                              className={`w-[3px] shrink-0 ${isPractice ? "bg-practice" : "bg-theory"}`}
+                              aria-hidden="true"
+                            />
+                          ) : null}
                           <div className="p-sm flex-1 flex flex-col justify-between gap-xs min-w-0">
                             <div>
                               <div className="flex items-center justify-between gap-xs">
@@ -641,9 +641,20 @@ export function ScheduleScreen({
                                   {cls.startTime} – {cls.endTime}
                                 </span>
                                 {badgeHint ? (
-                                  <span className="font-label text-label-sm text-on-surface-secondary truncate max-w-[68px]">
-                                    {badgeHint}
-                                  </span>
+                                  isFortnightly ? (
+                                    <span
+                                      className={`shrink-0 inline-flex items-center px-1.5 py-[1px] rounded-sm font-label text-label-sm ${getClassBadgeClasses(
+                                        isPractice,
+                                        true,
+                                      )}`}
+                                    >
+                                      {badgeHint}
+                                    </span>
+                                  ) : (
+                                    <span className="font-label text-label-sm text-on-surface-secondary truncate max-w-[68px]">
+                                      {badgeHint}
+                                    </span>
+                                  )
                                 ) : null}
                               </div>
                               <h3 className="font-title text-title-md text-on-surface mt-xs line-clamp-2 break-words">

@@ -20,6 +20,11 @@ import {
 import type { User as AuthUser } from "@supabase/supabase-js";
 import type { CloudSyncState } from "../lib/cloudSync";
 import {
+  getClassBadgeClasses,
+  getClassCardClasses,
+  isFortnightlyClass,
+} from "../lib/classCardStyles";
+import {
   addDays,
   formatCompactDuration,
   formatFullPtDate,
@@ -189,6 +194,9 @@ export function TodayScreen({
     : undefined;
   const nextCheckedSet = new Set(nextChecklistState?.checkedItems ?? []);
   const nextChecklistChecked = nextChecklistItems.filter((item) => nextCheckedSet.has(item)).length;
+  const isNextPracticeFortnightly = nextPractice
+    ? isFortnightlyClass(nextPractice.classSession.frequency)
+    : false;
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -397,13 +405,26 @@ export function TodayScreen({
               </div>
 
               {nextPractice ? (
-                <article className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex">
-                  <div className="w-[3px] shrink-0 bg-practice" aria-hidden="true" />
+                <article
+                  className={`rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex ${getClassCardClasses(
+                    {
+                      isPractice: true,
+                      isFortnightly: isNextPracticeFortnightly,
+                      interactive: false,
+                    },
+                  )}`}
+                >
+                  {!isNextPracticeFortnightly ? (
+                    <div className="w-[3px] shrink-0 bg-practice" aria-hidden="true" />
+                  ) : null}
                   <div className="p-page-margin flex-1 min-w-0 flex flex-col gap-md">
                     <div className="flex flex-col gap-sm">
                       <span
                         role="status"
-                        className="self-start inline-flex items-center max-w-full truncate px-sm py-xs rounded-full bg-practice-container text-on-practice-container font-label text-label-sm uppercase tracking-wider"
+                        className={`self-start inline-flex items-center max-w-full truncate px-sm py-xs rounded-full font-label text-label-sm uppercase tracking-wider ${getClassBadgeClasses(
+                          true,
+                          isNextPracticeFortnightly,
+                        )}`}
                       >
                         {nextPractice.classSession.frequency === "weekly"
                           ? "PRÁTICA SEMANAL"
@@ -600,6 +621,7 @@ export function TodayScreen({
                         const subject = subjectMap.get(cls.subjectId);
                         const location = cls.locationId ? locationMap.get(cls.locationId) : undefined;
                         const isPractice = cls.classType === "practice";
+                        const isFortnightly = isFortnightlyClass(cls.frequency);
                         const prof = cls.professorOverride || subject?.professor || "A definir";
 
                         return (
@@ -616,25 +638,34 @@ export function TodayScreen({
                             <button
                               type="button"
                               onClick={() => onOpenClassDetail(cls, timelineDateKey)}
-                              className="w-full text-left bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                              className={`w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
+                                { isPractice, isFortnightly },
+                              )}`}
                             >
-                              <div
-                                className={`w-[3px] shrink-0 ${isPractice ? "bg-practice" : "bg-theory"}`}
-                                aria-hidden="true"
-                              />
+                              {!isFortnightly ? (
+                                <div
+                                  className={`w-[3px] shrink-0 ${isPractice ? "bg-practice" : "bg-theory"}`}
+                                  aria-hidden="true"
+                                />
+                              ) : null}
                               <div className="p-md flex-1 flex flex-col gap-xs min-w-0">
                                 <div className="flex items-start justify-between gap-sm">
                                   <h3 className="font-title text-title-md text-on-surface truncate">
                                     {subject?.name ?? "Disciplina"}
                                   </h3>
                                   <span
-                                    className={`shrink-0 inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${
-                                      isPractice
-                                        ? "bg-practice-container text-on-practice-container"
-                                        : "bg-theory-container text-theory"
-                                    }`}
+                                    className={`shrink-0 inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${getClassBadgeClasses(
+                                      isPractice,
+                                      isFortnightly,
+                                    )}`}
                                   >
-                                    {isPractice ? "Prática" : "Teórica"}
+                                    {isFortnightly
+                                      ? isPractice
+                                        ? "Prática Quinzenal"
+                                        : "Teórica Quinzenal"
+                                      : isPractice
+                                        ? "Prática"
+                                        : "Teórica"}
                                   </span>
                                 </div>
                                 <p className="font-body text-body-md text-on-surface-secondary truncate">
@@ -718,13 +749,16 @@ export function TodayScreen({
                         const subject = subjectMap.get(cls.subjectId);
                         const location = cls.locationId ? locationMap.get(cls.locationId) : undefined;
                         const isPractice = cls.classType === "practice";
+                        const isFortnightly = isFortnightlyClass(cls.frequency);
                         const prof = cls.professorOverride || subject?.professor || "A definir";
                         const isSelected = selectedClassId === cls.id;
                         const freqBadge = isPractice
-                          ? cls.frequency === "weekly"
-                            ? "Prática Semanal"
-                            : "Prática Quinzenal"
-                          : "Teórica";
+                          ? isFortnightly
+                            ? "Prática Quinzenal"
+                            : "Prática Semanal"
+                          : isFortnightly
+                            ? "Teórica Quinzenal"
+                            : "Teórica";
 
                         return (
                           <div key={block.id} className="grid grid-cols-[96px_1fr] gap-md items-start">
@@ -740,25 +774,26 @@ export function TodayScreen({
                             <button
                               type="button"
                               onClick={() => onOpenClassDetail(cls, timelineDateKey)}
-                              className={`w-full text-left bg-surface-card rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                                isSelected ? "border border-primary ring-1 ring-primary" : "border border-outline"
-                              }`}
+                              className={`w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
+                                { isPractice, isFortnightly, isSelected },
+                              )}`}
                             >
-                              <div
-                                className={`w-[3px] shrink-0 ${isPractice ? "bg-practice" : "bg-theory"}`}
-                                aria-hidden="true"
-                              />
+                              {!isFortnightly ? (
+                                <div
+                                  className={`w-[3px] shrink-0 ${isPractice ? "bg-practice" : "bg-theory"}`}
+                                  aria-hidden="true"
+                                />
+                              ) : null}
                               <div className="p-page-margin flex-1 flex flex-col gap-xs min-w-0">
                                 <div className="flex items-center justify-between gap-sm">
                                   <h3 className="font-title text-title-md text-on-surface truncate">
                                     {subject?.name ?? "Disciplina"}
                                   </h3>
                                   <span
-                                    className={`shrink-0 inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${
-                                      isPractice
-                                        ? "bg-practice-container text-on-practice-container"
-                                        : "bg-theory-container text-theory"
-                                    }`}
+                                    className={`shrink-0 inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${getClassBadgeClasses(
+                                      isPractice,
+                                      isFortnightly,
+                                    )}`}
                                   >
                                     {freqBadge}
                                   </span>
@@ -820,14 +855,37 @@ export function TodayScreen({
               className="hidden lg:flex flex-col gap-md sticky top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto"
             >
               {/* Card 1: Próxima Prática & Checklist Expandido */}
-              <article className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col shrink-0">
-                <div className="w-full h-[3px] bg-practice" aria-hidden="true" />
+              <article
+                className={`rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col shrink-0 ${getClassCardClasses(
+                  {
+                    isPractice: true,
+                    isFortnightly: isNextPracticeFortnightly,
+                    interactive: false,
+                    accentSide: "top",
+                  },
+                )}`}
+              >
+                {!isNextPracticeFortnightly ? (
+                  <div className="w-full h-[3px] bg-practice" aria-hidden="true" />
+                ) : null}
                 {nextPractice ? (
                   <div className="p-page-margin flex flex-col gap-md">
                     <div className="flex flex-col gap-xs">
-                      <span className="font-label text-label-sm text-on-practice-container uppercase tracking-wider">
-                        Próxima Prática & Checklist
-                      </span>
+                      <div className="flex items-center justify-between gap-xs">
+                        <span className="font-label text-label-sm text-on-practice-container uppercase tracking-wider">
+                          Próxima Prática & Checklist
+                        </span>
+                        {isNextPracticeFortnightly ? (
+                          <span
+                            className={`shrink-0 inline-flex items-center px-1.5 py-[1px] rounded-sm font-label text-label-sm ${getClassBadgeClasses(
+                              true,
+                              true,
+                            )}`}
+                          >
+                            Quinzenal
+                          </span>
+                        ) : null}
+                      </div>
                       <h2 className="font-title text-title-md text-on-surface line-clamp-2">
                         {nextPracticeSubject?.name ?? "Prática Clínica"} •{" "}
                         {nextPracticeLocation?.name ?? nextPractice.classSession.roomOrObs}

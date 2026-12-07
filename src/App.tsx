@@ -588,7 +588,6 @@ export function App() {
                   setClassModalOpen(true);
                 }}
                 onOpenClassDetail={(cls, dateKey) => setDetailTarget({ cls, dateKey })}
-                onOpenSettings={() => setOverlay("settings")}
                 onOpenFocusTimer={(label) => setFocusLabel(label)}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 onStartImport={() => openImportFrom("none")}
@@ -638,13 +637,21 @@ export function App() {
               />
             ) : null}
 
-            <BottomTabBar
-              activeTab={activeTab}
-              onSelectTab={setActiveTab}
-              pendingReviewsCount={pendingReviewsCount}
-            />
           </>
         )}
+
+        {overlay !== "import" ? (
+          <BottomTabBar
+            activeTab={activeTab}
+            isSettingsActive={overlay === "settings"}
+            onSelectTab={(tab) => {
+              setOverlay("none");
+              setActiveTab(tab);
+            }}
+            onOpenSettings={() => setOverlay("settings")}
+            pendingReviewsCount={pendingReviewsCount}
+          />
+        ) : null}
       </div>
 
       {/* Tela 5: Bottom Sheet (mobile) / Side Drawer 360px (lg:) */}
@@ -841,7 +848,7 @@ export function App() {
       <ToastBanner
         toast={toast}
         onDismiss={() => setToast(null)}
-        hasBottomTabBar={overlay === "none"}
+        hasBottomTabBar={overlay !== "import"}
       />
     </div>
   );

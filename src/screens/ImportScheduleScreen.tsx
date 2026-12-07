@@ -11,6 +11,11 @@ import {
   X,
 } from "lucide-react";
 import type { ImportSemesterBatchInput } from "../db/repository";
+import {
+  getClassBadgeClasses,
+  getClassCardClasses,
+  isFortnightlyClass,
+} from "../lib/classCardStyles";
 import { getWeekdayShortLabel, toDateKey } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
 import {
@@ -623,13 +628,16 @@ export function ImportScheduleScreen({
               <div className="flex flex-col gap-sm">
                 {drafts.map((draft) => {
                   const isPractice = draft.classType === "practice";
+                  const isFortnightly = isFortnightlyClass(draft.frequency);
                   const isEditing = editingTempId === draft.tempId;
                   const hasInvalidTime = draft.endTime <= draft.startTime;
 
                   return (
                     <article
                       key={draft.tempId}
-                      className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-md flex flex-col gap-sm"
+                      className={`rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-md flex flex-col gap-sm ${getClassCardClasses(
+                        { isPractice, isFortnightly, interactive: false },
+                      )}`}
                     >
                       <div className="flex items-start gap-sm">
                         <button
@@ -682,11 +690,10 @@ export function ImportScheduleScreen({
                               type="button"
                               aria-label={`Alternar frequência de ${draft.subjectName} (atual: ${FREQ_LABEL[draft.frequency]})`}
                               onClick={() => cycleDraftFrequency(draft.tempId)}
-                              className={`inline-flex items-center gap-xs px-sm py-2 min-h-[40px] rounded-full font-label text-label-sm transition-opacity duration-120 ease-out hover:opacity-85 ${
-                                isPractice
-                                  ? "bg-practice-container text-on-practice-container"
-                                  : "bg-theory-container text-theory"
-                              }`}
+                              className={`inline-flex items-center gap-xs px-sm py-2 min-h-[40px] rounded-full font-label text-label-sm transition-opacity duration-120 ease-out hover:opacity-85 ${getClassBadgeClasses(
+                                isPractice,
+                                isFortnightly,
+                              )}`}
                             >
                               <span>
                                 {draft.frequency === "weekly"

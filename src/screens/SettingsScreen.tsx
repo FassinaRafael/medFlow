@@ -93,7 +93,7 @@ export function SettingsScreen({
         <h1 className="font-headline text-headline-lg text-on-surface">Ajustes e Gestão</h1>
       </header>
 
-      <main className="flex-1 px-page-margin pb-24 lg:px-xl flex flex-col gap-lg">
+      <main className="flex-1 px-page-margin pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:px-xl lg:pb-xl flex flex-col gap-lg">
 
         {/* Seção: Conta e Sincronização na Nuvem */}
         <section aria-labelledby="section-cloud-sync" className="flex flex-col gap-sm">
