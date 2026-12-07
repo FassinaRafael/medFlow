@@ -9,6 +9,7 @@ import { ExamModal } from "./components/ExamModal";
 import { FieldNoteModal } from "./components/FieldNoteModal";
 import { FocusTimerModal } from "./components/FocusTimerModal";
 import { LocationModal } from "./components/LocationModal";
+import { OnboardingTourModal } from "./components/OnboardingTourModal";
 import { SemesterModal } from "./components/SemesterModal";
 import { SidebarNav } from "./components/SidebarNav";
 import { StudyTopicModal } from "./components/StudyTopicModal";
@@ -69,6 +70,7 @@ import type {
 } from "./types/domain";
 
 const GEMINI_KEY_STORAGE = "medflow_gemini_api_key";
+const ONBOARDING_STORAGE_KEY = "medflow_onboarding_completed_v1";
 
 export function App() {
   const [seeded, setSeeded] = useState(false);
@@ -78,6 +80,7 @@ export function App() {
 
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [syncState, setSyncState] = useState<CloudSyncState>({
     status: "idle",
     errorMessage: null,
@@ -144,6 +147,14 @@ export function App() {
       await seedIfEmpty();
       if (!active) return;
       setSeeded(true);
+
+      try {
+        if (!window.localStorage.getItem(ONBOARDING_STORAGE_KEY)) {
+          setOnboardingOpen(true);
+        }
+      } catch {
+        // Ignore storage errors in restricted contexts
+      }
 
       if (supabase) {
         const { data } = await supabase.auth.getSession();
@@ -269,6 +280,15 @@ export function App() {
     await seedIfEmpty();
   };
 
+  const handleCompleteOnboarding = (): void => {
+    setOnboardingOpen(false);
+    try {
+      window.localStorage.setItem(ONBOARDING_STORAGE_KEY, "true");
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
   const detailClassLive = detailTarget
     ? classes.find((c) => c.id === detailTarget.cls.id) ?? detailTarget.cls
     : null;
@@ -344,6 +364,7 @@ export function App() {
             user={authUser}
             syncState={syncState}
             onOpenAuth={() => setAuthModalOpen(true)}
+            onOpenOnboarding={() => setOnboardingOpen(true)}
             onSyncNow={handleSyncNow}
             onSaveGeminiApiKey={handleSaveGeminiKey}
             onBack={() => setOverlay("none")}
@@ -494,6 +515,13 @@ export function App() {
         onClose={() => setAuthModalOpen(false)}
         onSyncNow={handleSyncNow}
         onSignedOut={handleSignedOut}
+      />
+
+      <OnboardingTourModal
+        open={onboardingOpen}
+        isSignedIn={Boolean(authUser)}
+        onComplete={handleCompleteOnboarding}
+        onOpenAuth={() => setAuthModalOpen(true)}
       />
 
       {/* Modais CRUD (adaptativos via AdaptivePanel) */}

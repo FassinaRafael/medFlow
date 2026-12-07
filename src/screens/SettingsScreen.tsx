@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ChevronRight,
   Cloud,
+  Compass,
   Download,
   KeyRound,
   Plus,
@@ -22,6 +23,7 @@ interface SettingsScreenProps {
   user: User | null;
   syncState: CloudSyncState;
   onOpenAuth: () => void;
+  onOpenOnboarding: () => void;
   onSyncNow: () => Promise<void>;
   onSaveGeminiApiKey: (key: string) => void;
   onBack: () => void;
@@ -39,6 +41,7 @@ export function SettingsScreen({
   user,
   syncState,
   onOpenAuth,
+  onOpenOnboarding,
   onSyncNow,
   onSaveGeminiApiKey,
   onBack,
@@ -337,6 +340,38 @@ export function SettingsScreen({
               )}
             </div>
           </div>
+        </section>
+
+        {/* Tutorial de Boas-Vindas */}
+        <section aria-labelledby="section-onboarding" className="flex flex-col gap-sm">
+          <h2 id="section-onboarding" className="font-title text-title-md text-on-surface">
+            Ajuda e Tour
+          </h2>
+
+          <button
+            type="button"
+            onClick={onOpenOnboarding}
+            className="w-full text-left bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] px-page-margin py-md flex items-center justify-between gap-sm transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <div className="flex items-center gap-md">
+              <div className="w-9 h-9 rounded-md bg-primary-container text-primary flex items-center justify-center shrink-0">
+                <Compass className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              </div>
+              <div className="flex flex-col">
+                <span className="font-body text-body-medium text-on-surface">
+                  Ver tutorial de boas-vindas
+                </span>
+                <span className="font-label text-label-sm text-on-surface-secondary">
+                  Tour rápido em 4 passos pelo MedFlow
+                </span>
+              </div>
+            </div>
+            <ChevronRight
+              className="w-4 h-4 text-on-surface-secondary shrink-0"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+          </button>
         </section>
       </main>
     </div>
