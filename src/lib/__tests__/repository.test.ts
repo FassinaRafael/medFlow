@@ -1,0 +1,113 @@
+import "fake-indexeddb/auto";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { MedFlowDatabase } from "../../db/medflowDb";
+import {
+  createStudyTopicWithReviews,
+  importSemesterBatch,
+  seedIfEmpty,
+  toggleChecklistItem,
+  toggleReviewCompleted,
+} from "../../db/repository";
+import { parseScheduleFromTextOrJson } from "../scheduleImporter";
+
+describe("repository & Dexie integration", () => {
+  let testDb: MedFlowDatabase;
+
+  beforeEach(() => {
+    testDb = new MedFlowDatabase(`medflow_test_${Math.random().toString(36).slice(2)}`);
+  });
+
+  afterEach(async () => {
+    await testDb.delete();
+  });
+
+  it("seeds initial P6A dataset cleanly and idempotently", async () => {
+    const refDate = new Date("2026-08-10T09:00:00");
+    await seedIfEmpty(testDb, refDate);
+    await seedIfEmpty(testDb, refDate);
+
+    expect(await testDb.semesters.count()).toBe(2);
+    expect(await testDb.practiceLocations.count()).toBe(4);
+    expect(await testDb.subjects.count()).toBe(9);
+    expect(await testDb.classes.count()).toBe(13);
+    expect(await testDb.fieldNotes.count()).toBe(4);
+  });
+
+  it("creates study topic with 3 spaced reviews and toggles completion", async () => {
+    await seedIfEmpty(testDb, new Date("2026-08-10T09:00:00"));
+
+    const topic = await createStudyTopicWithReviews(
+      {
+        semesterId: "sem-p6-2026-2",
+        subjectId: "sub-cirurgia-geral",
+        title: "Trauma Abdominal",
+        studiedAt: "2026-08-10",
+      },
+      testDb,
+    );
+
+    const reviews = await testDb.reviews.where("topicId").equals(topic.id).toArray();
+    expect(reviews).toHaveLength(3);
+    expect(reviews.every((r) => r.completedAt === null)).toBe(true);
+
+    await toggleReviewCompleted(reviews[0].id, new Date("2026-08-11T12:00:00Z"), testDb);
+    const updated = await testDb.reviews.get(reviews[0].id);
+    expect(updated?.completedAt).not.toBeNull();
+  });
+
+  it("persists checklist toggles per class and date", async () => {
+    await seedIfEmpty(testDb, new Date("2026-08-10T09:00:00"));
+
+    const afterAdd = await toggleChecklistItem(
+      "cls-sex-emergencia-pratica",
+      "2026-08-10",
+      "Jaleco branco",
+      testDb,
+    );
+    expect(afterAdd).toEqual(["Jaleco branco"]);
+
+    const afterRemove = await toggleChecklistItem(
+      "cls-sex-emergencia-pratica",
+      "2026-08-10",
+      "Jaleco branco",
+      testDb,
+    );
+    expect(afterRemove).toEqual([]);
+  });
+
+  it("parses schedule lines filtering by subgroup and imports new semester batch", async () => {
+    await seedIfEmpty(testDb, new Date("2026-08-10T09:00:00"));
+
+    const text = [
+      "SEG | 08:00-12:00 | Clínica Médica | Prática | SUBGRUPO 3 | HUCAM | Quinzenal | Dr. Silva",
+      "TER | 08:00-12:00 | Clínica Médica | Prática | SUBGRUPO 1 | HUCAM | Quinzenal | Dr. Silva",
+      "QUA | 14:00-16:00 | Pediatria | Teórica | TODOS | Sala 101 | Semanal | Dra. Ana",
+    ].join("\n");
+
+    const drafts = parseScheduleFromTextOrJson(text, "Subgrupo 3");
+    expect(drafts).toHaveLength(2);
+
+    const result = await importSemesterBatch(
+      {
+        semesterName: "7º Período (2027/1)",
+        shortName: "7º Período",
+        code: "P7",
+        subgroup: "Subgrupo 3",
+        weekAStartDate: "2027-02-08",
+        archivePrevious: true,
+        drafts,
+      },
+      testDb,
+    );
+
+    expect(result.classesCreated).toBe(2);
+    expect(result.subjectsCreated).toBe(2);
+
+    const p6 = await testDb.semesters.get("sem-p6-2026-2");
+    expect(p6?.isActive).toBe(false);
+    expect(p6?.isArchived).toBe(true);
+
+    const p7 = await testDb.semesters.get(result.semester.id);
+    expect(p7?.isActive).toBe(true);
+  });
+});

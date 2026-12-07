@@ -1,0 +1,715 @@
+import { buildInitialSeed } from "../data/seedData";
+import {
+  cloudMutations,
+  generateUuid,
+  pushSnapshotToCloud,
+  readLocalSnapshot,
+  replaceCloudWithLocalReset,
+  runCloudMutation,
+} from "../lib/cloudSync";
+import { buildGoogleMapsSearchUrl } from "../lib/dateUtils";
+import { generateSpacedReviews } from "../lib/studyEngine";
+import {
+  classInputSchema,
+  detectedClassDraftSchema,
+  examInputSchema,
+  fieldNoteInputSchema,
+  practiceLocationInputSchema,
+  semesterInputSchema,
+  studyTopicInputSchema,
+  subjectInputSchema,
+  type ClassSession,
+  type DetectedClassDraft,
+  type Exam,
+  type FieldNote,
+  type PracticeLocation,
+  type Semester,
+  type StudyTopic,
+  type Subject,
+} from "../types/domain";
+import { db, type MedFlowDatabase } from "./medflowDb";
+
+function newId(): string {
+  return generateUuid();
+}
+
+function shouldSyncCloud(database: MedFlowDatabase): boolean {
+  return database === db;
+}
+
+let seedPromise: Promise<void> | null = null;
+
+export async function seedIfEmpty(
+  database: MedFlowDatabase = db,
+  referenceDate = new Date(),
+): Promise<void> {
+  if (database === db && seedPromise) {
+    return seedPromise;
+  }
+
+  const run = async (): Promise<void> => {
+    const count = await database.semesters.count();
+    if (count > 0) return;
+
+    const seed = buildInitialSeed(referenceDate);
+    await database.transaction(
+      "rw",
+      [
+        database.semesters,
+        database.practiceLocations,
+        database.subjects,
+        database.classes,
+        database.exams,
+        database.studyTopics,
+        database.reviews,
+        database.fieldNotes,
+      ],
+      async () => {
+        const current = await database.semesters.count();
+        if (current > 0) return;
+        await database.semesters.bulkAdd(seed.semesters);
+        await database.practiceLocations.bulkAdd(seed.practiceLocations);
+        await database.subjects.bulkAdd(seed.subjects);
+        await database.classes.bulkAdd(seed.classes);
+        await database.exams.bulkAdd(seed.exams);
+        await database.studyTopics.bulkAdd(seed.studyTopics);
+        await database.reviews.bulkAdd(seed.reviews);
+        await database.fieldNotes.bulkAdd(seed.fieldNotes);
+      },
+    );
+  };
+
+  if (database === db) {
+    seedPromise = run().finally(() => {
+      seedPromise = null;
+    });
+    return seedPromise;
+  }
+  return run();
+}
+
+export async function resetToSeed(
+  database: MedFlowDatabase = db,
+  referenceDate = new Date(),
+): Promise<void> {
+  const seed = buildInitialSeed(referenceDate);
+  await database.transaction(
+    "rw",
+    [
+      database.semesters,
+      database.practiceLocations,
+      database.subjects,
+      database.classes,
+      database.checklistStates,
+      database.exams,
+      database.studyTopics,
+      database.reviews,
+      database.fieldNotes,
+    ],
+    async () => {
+      await database.semesters.clear();
+      await database.practiceLocations.clear();
+      await database.subjects.clear();
+      await database.classes.clear();
+      await database.checklistStates.clear();
+      await database.exams.clear();
+      await database.studyTopics.clear();
+      await database.reviews.clear();
+      await database.fieldNotes.clear();
+
+      await database.semesters.bulkAdd(seed.semesters);
+      await database.practiceLocations.bulkAdd(seed.practiceLocations);
+      await database.subjects.bulkAdd(seed.subjects);
+      await database.classes.bulkAdd(seed.classes);
+      await database.exams.bulkAdd(seed.exams);
+      await database.studyTopics.bulkAdd(seed.studyTopics);
+      await database.reviews.bulkAdd(seed.reviews);
+      await database.fieldNotes.bulkAdd(seed.fieldNotes);
+    },
+  );
+
+  if (shouldSyncCloud(database)) {
+    void runCloudMutation((userId) => replaceCloudWithLocalReset(userId, database));
+  }
+}
+
+// --- Semesters ---
+export async function createSemester(
+  input: {
+    name: string;
+    shortName: string;
+    code: string;
+    subgroup?: string;
+    weekAStartDate: string;
+    activate?: boolean;
+    archivePrevious?: boolean;
+  },
+  database: MedFlowDatabase = db,
+): Promise<Semester> {
+  const parsed = semesterInputSchema.parse(input);
+  const semester: Semester = {
+    id: newId(),
+    name: parsed.name,
+    shortName: parsed.shortName,
+    code: parsed.code.toUpperCase(),
+    subgroup: parsed.subgroup,
+    weekAStartDate: parsed.weekAStartDate,
+    isActive: input.activate ?? true,
+    isArchived: false,
+    createdAt: new Date().toISOString(),
+  };
+
+  await database.transaction("rw", database.semesters, async () => {
+    if (semester.isActive) {
+      const existing = await database.semesters.toArray();
+      for (const s of existing) {
+        if (s.isActive) {
+          await database.semesters.update(s.id, {
+            isActive: false,
+            isArchived: input.archivePrevious ? true : s.isArchived,
+          });
+        }
+      }
+    }
+    await database.semesters.add(semester);
+  });
+
+  if (shouldSyncCloud(database)) {
+    const all = await database.semesters.toArray();
+    void runCloudMutation((userId) => cloudMutations.upsertSemesters(all, userId));
+  }
+
+  return semester;
+}
+
+export async function updateSemester(
+  semesterId: string,
+  updates: Partial<
+    Pick<Semester, "name" | "shortName" | "code" | "subgroup" | "weekAStartDate" | "isArchived">
+  >,
+  database: MedFlowDatabase = db,
+): Promise<void> {
+  await database.semesters.update(semesterId, updates);
+  if (shouldSyncCloud(database)) {
+    const updated = await database.semesters.get(semesterId);
+    if (updated) {
+      void runCloudMutation((userId) => cloudMutations.upsertSemesters([updated], userId));
+    }
+  }
+}
+
+export async function activateSemester(
+  semesterId: string,
+  database: MedFlowDatabase = db,
+): Promise<void> {
+  await database.transaction("rw", database.semesters, async () => {
+    const all = await database.semesters.toArray();
+    for (const s of all) {
+      if (s.id === semesterId) {
+        await database.semesters.update(s.id, { isActive: true, isArchived: false });
+      } else if (s.isActive) {
+        await database.semesters.update(s.id, { isActive: false });
+      }
+    }
+  });
+
+  if (shouldSyncCloud(database)) {
+    const all = await database.semesters.toArray();
+    void runCloudMutation((userId) => cloudMutations.upsertSemesters(all, userId));
+  }
+}
+
+export async function archiveSemester(
+  semesterId: string,
+  database: MedFlowDatabase = db,
+): Promise<void> {
+  await database.semesters.update(semesterId, { isArchived: true, isActive: false });
+  if (shouldSyncCloud(database)) {
+    const updated = await database.semesters.get(semesterId);
+    if (updated) {
+      void runCloudMutation((userId) => cloudMutations.upsertSemesters([updated], userId));
+    }
+  }
+}
+
+// --- Practice Locations ---
+export async function savePracticeLocation(
+  input: {
+    id?: string;
+    name: string;
+    address: string;
+    mapsUrl: string;
+    defaultChecklist: string[];
+  },
+  database: MedFlowDatabase = db,
+): Promise<PracticeLocation> {
+  const parsed = practiceLocationInputSchema.parse(input);
+  const location: PracticeLocation = {
+    id: input.id ?? newId(),
+    name: parsed.name,
+    address: parsed.address,
+    mapsUrl:
+      parsed.mapsUrl.length > 0
+        ? parsed.mapsUrl
+        : buildGoogleMapsSearchUrl(parsed.name, parsed.address),
+    defaultChecklist: parsed.defaultChecklist,
+  };
+  await database.practiceLocations.put(location);
+
+  if (shouldSyncCloud(database)) {
+    void runCloudMutation((userId) => cloudMutations.upsertLocation(location, userId));
+  }
+
+  return location;
+}
+
+export async function deletePracticeLocation(
+  locationId: string,
+  database: MedFlowDatabase = db,
+): Promise<void> {
+  await database.transaction(
+    "rw",
+    [database.practiceLocations, database.classes, database.fieldNotes],
+    async () => {
+      await database.practiceLocations.delete(locationId);
+      await database.classes.where("locationId").equals(locationId).modify({ locationId: null });
+      await database.fieldNotes
+        .where("locationId")
+        .equals(locationId)
+        .modify({ locationId: null });
+    },
+  );
+
+  if (shouldSyncCloud(database)) {
+    void runCloudMutation((userId) =>
+      cloudMutations.deleteById("practice_locations", locationId, userId),
+    );
+  }
+}
+
+// --- Subjects ---
+export async function saveSubject(
+  input: {
+    id?: string;
+    semesterId: string;
+    name: string;
+    professor: string;
+    colorToken: "theory" | "practice";
+    targetTopicsCount: number;
+  },
+  database: MedFlowDatabase = db,
+): Promise<Subject> {
+  const parsed = subjectInputSchema.parse(input);
+  const subject: Subject = {
+    id: input.id ?? newId(),
+    semesterId: parsed.semesterId,
+    name: parsed.name,
+    professor: parsed.professor,
+    colorToken: parsed.colorToken,
+    targetTopicsCount: parsed.targetTopicsCount,
+  };
+  await database.subjects.put(subject);
+
+  if (shouldSyncCloud(database)) {
+    void runCloudMutation((userId) => cloudMutations.upsertSubject(subject, userId));
+  }
+
+  return subject;
+}
+
+export async function deleteSubject(
+  subjectId: string,
+  database: MedFlowDatabase = db,
+): Promise<void> {
+  await database.transaction(
+    "rw",
+    [
+      database.subjects,
+      database.classes,
+      database.exams,
+      database.studyTopics,
+      database.reviews,
+      database.fieldNotes,
+    ],
+    async () => {
+      const topics = await database.studyTopics.where("subjectId").equals(subjectId).toArray();
+      const topicIds = topics.map((t) => t.id);
+      if (topicIds.length > 0) {
+        await database.reviews.where("topicId").anyOf(topicIds).delete();
+      }
+      await database.studyTopics.where("subjectId").equals(subjectId).delete();
+      await database.exams.where("subjectId").equals(subjectId).delete();
+      await database.classes.where("subjectId").equals(subjectId).delete();
+      await database.fieldNotes.where("subjectId").equals(subjectId).modify({ subjectId: null });
+      await database.subjects.delete(subjectId);
+    },
+  );
+
+  if (shouldSyncCloud(database)) {
+    void runCloudMutation((userId) => cloudMutations.deleteById("subjects", subjectId, userId));
+  }
+}
+
+// --- Classes ---
+export async function saveClassSession(
+  input: Omit<ClassSession, "id"> & { id?: string },
+  database: MedFlowDatabase = db,
+): Promise<ClassSession> {
+  const parsed = classInputSchema.parse(input);
+  const cls: ClassSession = {
+    id: input.id ?? newId(),
+    semesterId: parsed.semesterId,
+    subjectId: parsed.subjectId,
+    locationId: parsed.locationId,
+    dayOfWeek: parsed.dayOfWeek,
+    startTime: parsed.startTime,
+    endTime: parsed.endTime,
+    classType: parsed.classType,
+    groupLabel: parsed.groupLabel,
+    frequency: parsed.frequency,
+    roomOrObs: parsed.roomOrObs,
+    professorOverride:
+      parsed.professorOverride && parsed.professorOverride.length > 0
+        ? parsed.professorOverride
+        : undefined,
+  };
+  await database.classes.put(cls);
+
+  if (shouldSyncCloud(database)) {
+    void runCloudMutation((userId) => cloudMutations.upsertClass(cls, userId));
+  }
+
+  return cls;
+}
+
+export async function deleteClassSession(
+  classId: string,
+  database: MedFlowDatabase = db,
+): Promise<void> {
+  await database.transaction("rw", [database.classes, database.checklistStates], async () => {
+    await database.checklistStates.where("classId").equals(classId).delete();
+    await database.classes.delete(classId);
+  });
+
+  if (shouldSyncCloud(database)) {
+    void runCloudMutation((userId) => cloudMutations.deleteById("classes", classId, userId));
+  }
+}
+
+// --- Checklist State ---
+export async function toggleChecklistItem(
+  classId: string,
+  dateKey: string,
+  itemLabel: string,
+  database: MedFlowDatabase = db,
+): Promise<string[]> {
+  const id = `${classId}:${dateKey}`;
+  const existing = await database.checklistStates.get(id);
+  const currentItems = existing?.checkedItems ?? [];
+  const exists = currentItems.includes(itemLabel);
+  const nextItems = exists
+    ? currentItems.filter((item) => item !== itemLabel)
+    : [...currentItems, itemLabel];
+
+  const state = {
+    id,
+    classId,
+    dateKey,
+    checkedItems: nextItems,
+  };
+
+  await database.checklistStates.put(state);
+
+  if (shouldSyncCloud(database)) {
+    void runCloudMutation((userId) => cloudMutations.upsertChecklist(state, userId));
+  }
+
+  return nextItems;
+}
+
+// --- Exams ---
+export async function saveExam(
+  input: Omit<Exam, "id"> & { id?: string },
+  database: MedFlowDatabase = db,
+): Promise<Exam> {
+  const parsed = examInputSchema.parse(input);
+  const exam: Exam = {
+    id: input.id ?? newId(),
+    semesterId: parsed.semesterId,
+    subjectId: parsed.subjectId,
+    title: parsed.title,
+    examDate: parsed.examDate,
+    examTime: parsed.examTime,
+    room: parsed.room,
+  };
+  await database.exams.put(exam);
+
+  if (shouldSyncCloud(database)) {
+    void runCloudMutation((userId) => cloudMutations.upsertExam(exam, userId));
+  }
+
+  return exam;
+}
+
+export async function deleteExam(examId: string, database: MedFlowDatabase = db): Promise<void> {
+  await database.exams.delete(examId);
+
+  if (shouldSyncCloud(database)) {
+    void runCloudMutation((userId) => cloudMutations.deleteById("exams", examId, userId));
+  }
+}
+
+// --- Study Topics & Spaced Reviews ---
+export async function createStudyTopicWithReviews(
+  input: Omit<StudyTopic, "id">,
+  database: MedFlowDatabase = db,
+): Promise<StudyTopic> {
+  const parsed = studyTopicInputSchema.parse(input);
+  const topicId = newId();
+  const topic: StudyTopic = {
+    id: topicId,
+    semesterId: parsed.semesterId,
+    subjectId: parsed.subjectId,
+    title: parsed.title,
+    studiedAt: parsed.studiedAt,
+  };
+
+  const generated = generateSpacedReviews(topic.id, topic.semesterId, topic.studiedAt).map(
+    (r) => ({
+      ...r,
+      id: newId(),
+    }),
+  );
+
+  await database.transaction("rw", [database.studyTopics, database.reviews], async () => {
+    await database.studyTopics.add(topic);
+    await database.reviews.bulkAdd(generated);
+  });
+
+  if (shouldSyncCloud(database)) {
+    void runCloudMutation((userId) =>
+      cloudMutations.upsertTopicAndReviews(topic, generated, userId),
+    );
+  }
+
+  return topic;
+}
+
+export async function deleteStudyTopic(
+  topicId: string,
+  database: MedFlowDatabase = db,
+): Promise<void> {
+  await database.transaction("rw", [database.studyTopics, database.reviews], async () => {
+    await database.reviews.where("topicId").equals(topicId).delete();
+    await database.studyTopics.delete(topicId);
+  });
+
+  if (shouldSyncCloud(database)) {
+    void runCloudMutation((userId) => cloudMutations.deleteById("study_topics", topicId, userId));
+  }
+}
+
+export async function toggleReviewCompleted(
+  reviewId: string,
+  now = new Date(),
+  database: MedFlowDatabase = db,
+): Promise<void> {
+  const review = await database.reviews.get(reviewId);
+  if (!review) return;
+  const completedAt = review.completedAt ? null : now.toISOString();
+  await database.reviews.update(reviewId, { completedAt });
+
+  if (shouldSyncCloud(database)) {
+    const updated = { ...review, completedAt };
+    void runCloudMutation((userId) => cloudMutations.upsertReview(updated, userId));
+  }
+}
+
+// --- Field Notes ---
+export async function saveFieldNote(
+  input: Omit<FieldNote, "id" | "createdAt"> & { id?: string; createdAt?: string },
+  database: MedFlowDatabase = db,
+): Promise<FieldNote> {
+  const parsed = fieldNoteInputSchema.parse(input);
+  const note: FieldNote = {
+    id: input.id ?? newId(),
+    semesterId: parsed.semesterId,
+    subjectId: parsed.subjectId,
+    locationId: parsed.locationId,
+    title: parsed.title,
+    content: parsed.content,
+    tags: parsed.tags,
+    researchLater: parsed.researchLater,
+    createdAt: input.createdAt ?? new Date().toISOString(),
+  };
+  await database.fieldNotes.put(note);
+
+  if (shouldSyncCloud(database)) {
+    void runCloudMutation((userId) => cloudMutations.upsertFieldNote(note, userId));
+  }
+
+  return note;
+}
+
+export async function deleteFieldNote(
+  noteId: string,
+  database: MedFlowDatabase = db,
+): Promise<void> {
+  await database.fieldNotes.delete(noteId);
+
+  if (shouldSyncCloud(database)) {
+    void runCloudMutation((userId) => cloudMutations.deleteById("field_notes", noteId, userId));
+  }
+}
+
+// --- Batch Import (Screen 7) ---
+export async function importSemesterBatch(
+  input: {
+    semesterName: string;
+    shortName: string;
+    code: string;
+    subgroup: string;
+    weekAStartDate: string;
+    archivePrevious: boolean;
+    drafts: DetectedClassDraft[];
+  },
+  database: MedFlowDatabase = db,
+): Promise<{ semester: Semester; classesCreated: number; subjectsCreated: number }> {
+  const selectedDrafts = input.drafts
+    .filter((d) => d.selected)
+    .map((d) => detectedClassDraftSchema.parse(d));
+
+  if (selectedDrafts.length === 0) {
+    throw new Error("Selecione ao menos uma aula para importar.");
+  }
+
+  const parsedSem = semesterInputSchema.parse({
+    name: input.semesterName,
+    shortName: input.shortName,
+    code: input.code,
+    subgroup: input.subgroup,
+    weekAStartDate: input.weekAStartDate,
+  });
+
+  const semester: Semester = {
+    id: newId(),
+    name: parsedSem.name,
+    shortName: parsedSem.shortName,
+    code: parsedSem.code.toUpperCase(),
+    subgroup: parsedSem.subgroup,
+    weekAStartDate: parsedSem.weekAStartDate,
+    isActive: true,
+    isArchived: false,
+    createdAt: new Date().toISOString(),
+  };
+
+  let subjectsCreated = 0;
+  let classesCreated = 0;
+
+  await database.transaction(
+    "rw",
+    [database.semesters, database.practiceLocations, database.subjects, database.classes],
+    async () => {
+      const existingSemesters = await database.semesters.toArray();
+      for (const s of existingSemesters) {
+        if (s.isActive) {
+          await database.semesters.update(s.id, {
+            isActive: false,
+            isArchived: input.archivePrevious ? true : s.isArchived,
+          });
+        }
+      }
+      await database.semesters.add(semester);
+
+      const existingLocations = await database.practiceLocations.toArray();
+      const locationByName = new Map<string, PracticeLocation>(
+        existingLocations.map((loc) => [loc.name.trim().toLowerCase(), loc]),
+      );
+
+      const subjectByName = new Map<string, Subject>();
+
+      for (const draft of selectedDrafts) {
+        const subjKey = draft.subjectName.trim().toLowerCase();
+        let subject = subjectByName.get(subjKey);
+        if (!subject) {
+          subject = {
+            id: newId(),
+            semesterId: semester.id,
+            name: draft.subjectName.trim(),
+            professor: draft.professor.trim() || "A definir",
+            colorToken: draft.classType,
+            targetTopicsCount: 10,
+          };
+          await database.subjects.add(subject);
+          subjectByName.set(subjKey, subject);
+          subjectsCreated += 1;
+        }
+
+        let locationId: string | null = null;
+        const locName = draft.locationName.trim();
+        if (
+          draft.classType === "practice" &&
+          locName.length > 0 &&
+          locName.toLowerCase() !== "sala de aula" &&
+          locName.toLowerCase() !== "não informado"
+        ) {
+          const existingLoc = locationByName.get(locName.toLowerCase());
+          if (existingLoc) {
+            locationId = existingLoc.id;
+          } else {
+            const newLoc: PracticeLocation = {
+              id: newId(),
+              name: locName,
+              address: "",
+              mapsUrl: buildGoogleMapsSearchUrl(locName),
+              defaultChecklist: ["Jaleco branco", "Estetoscópio", "Crachá da faculdade"],
+            };
+            await database.practiceLocations.add(newLoc);
+            locationByName.set(locName.toLowerCase(), newLoc);
+            locationId = newLoc.id;
+          }
+        }
+
+        const cls: ClassSession = {
+          id: newId(),
+          semesterId: semester.id,
+          subjectId: subject.id,
+          locationId,
+          dayOfWeek: draft.dayOfWeek,
+          startTime: draft.startTime,
+          endTime: draft.endTime,
+          classType: draft.classType,
+          groupLabel: draft.groupLabel,
+          frequency: draft.frequency,
+          roomOrObs: draft.roomOrObs || locName || "Sala de aula",
+          professorOverride: draft.professor.trim() || undefined,
+        };
+        await database.classes.add(cls);
+        classesCreated += 1;
+      }
+    },
+  );
+
+  if (shouldSyncCloud(database)) {
+    void runCloudMutation(async (userId) => {
+      const snap = await readLocalSnapshot(database);
+      await pushSnapshotToCloud(userId, snap);
+    });
+  }
+
+  return { semester, classesCreated, subjectsCreated };
+}
+
+export async function exportBackupJson(database: MedFlowDatabase = db): Promise<string> {
+  const snapshot = await readLocalSnapshot(database);
+
+  return JSON.stringify(
+    {
+      exportedAt: new Date().toISOString(),
+      version: 1,
+      data: snapshot,
+    },
+    null,
+    2,
+  );
+}

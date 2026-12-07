@@ -1,0 +1,195 @@
+-- MedFlow — PostgreSQL / Supabase Migration Schema
+-- Mirrors the local-first Dexie schema with strict RLS and FK indexes.
+
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-- 1. Semesters (Academic Periods)
+CREATE TABLE IF NOT EXISTS public.semesters (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  short_name TEXT NOT NULL,
+  code TEXT NOT NULL,
+  subgroup TEXT NOT NULL DEFAULT 'Subgrupo 3',
+  week_a_start_date DATE NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT false,
+  is_archived BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 2. Practice Locations (Reusable across semesters)
+CREATE TABLE IF NOT EXISTS public.practice_locations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  address TEXT NOT NULL DEFAULT '',
+  maps_url TEXT NOT NULL DEFAULT '',
+  default_checklist JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 3. Subjects (Linked to a semester)
+CREATE TABLE IF NOT EXISTS public.subjects (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  semester_id UUID NOT NULL REFERENCES public.semesters(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  professor TEXT NOT NULL DEFAULT '',
+  color_token TEXT NOT NULL DEFAULT 'theory' CHECK (color_token IN ('theory', 'practice')),
+  target_topics_count INT NOT NULL DEFAULT 10
+);
+
+-- 4. Classes / Weekly Schedule
+CREATE TABLE IF NOT EXISTS public.classes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  semester_id UUID NOT NULL REFERENCES public.semesters(id) ON DELETE CASCADE,
+  subject_id UUID NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
+  location_id UUID REFERENCES public.practice_locations(id) ON DELETE SET NULL,
+  day_of_week INT NOT NULL CHECK (day_of_week BETWEEN 1 AND 5),
+  start_time TEXT NOT NULL,
+  end_time TEXT NOT NULL,
+  class_type TEXT NOT NULL CHECK (class_type IN ('theory', 'practice')),
+  group_label TEXT NOT NULL DEFAULT 'TODOS',
+  frequency TEXT NOT NULL CHECK (frequency IN ('weekly', 'week_a', 'week_b')),
+  room_or_obs TEXT NOT NULL DEFAULT '',
+  professor_override TEXT
+);
+
+-- 5. Checklist States per Class Session & Date
+CREATE TABLE IF NOT EXISTS public.class_checklist_states (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  class_id UUID NOT NULL REFERENCES public.classes(id) ON DELETE CASCADE,
+  date_key DATE NOT NULL,
+  checked_items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  UNIQUE (user_id, class_id, date_key)
+);
+
+-- 6. Exams & Deadlines
+CREATE TABLE IF NOT EXISTS public.exams (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  semester_id UUID NOT NULL REFERENCES public.semesters(id) ON DELETE CASCADE,
+  subject_id UUID NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  exam_date DATE NOT NULL,
+  exam_time TEXT NOT NULL DEFAULT '08:00',
+  room TEXT NOT NULL DEFAULT 'Sala a definir'
+);
+
+-- 7. Study Topics & Spaced Repetition Reviews
+CREATE TABLE IF NOT EXISTS public.study_topics (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  semester_id UUID NOT NULL REFERENCES public.semesters(id) ON DELETE CASCADE,
+  subject_id UUID NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  studied_at DATE NOT NULL DEFAULT CURRENT_DATE
+);
+
+CREATE TABLE IF NOT EXISTS public.reviews (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  semester_id UUID NOT NULL REFERENCES public.semesters(id) ON DELETE CASCADE,
+  topic_id UUID NOT NULL REFERENCES public.study_topics(id) ON DELETE CASCADE,
+  interval_days INT NOT NULL CHECK (interval_days IN (1, 7, 15)),
+  due_date DATE NOT NULL,
+  completed_at TIMESTAMPTZ
+);
+
+-- 8. Field Notes (Multi-semester Clinical Practice Notebook)
+CREATE TABLE IF NOT EXISTS public.field_notes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  semester_id UUID REFERENCES public.semesters(id) ON DELETE SET NULL,
+  subject_id UUID REFERENCES public.subjects(id) ON DELETE SET NULL,
+  location_id UUID REFERENCES public.practice_locations(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL DEFAULT '',
+  tags TEXT[] NOT NULL DEFAULT '{}',
+  research_later BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Indexes on user_id and all foreign keys
+CREATE INDEX IF NOT EXISTS idx_semesters_user ON public.semesters(user_id);
+CREATE INDEX IF NOT EXISTS idx_practice_locations_user ON public.practice_locations(user_id);
+CREATE INDEX IF NOT EXISTS idx_subjects_user ON public.subjects(user_id);
+CREATE INDEX IF NOT EXISTS idx_subjects_semester ON public.subjects(semester_id);
+CREATE INDEX IF NOT EXISTS idx_classes_user ON public.classes(user_id);
+CREATE INDEX IF NOT EXISTS idx_classes_semester_day ON public.classes(semester_id, day_of_week);
+CREATE INDEX IF NOT EXISTS idx_classes_subject ON public.classes(subject_id);
+CREATE INDEX IF NOT EXISTS idx_classes_location ON public.classes(location_id);
+CREATE INDEX IF NOT EXISTS idx_checklist_states_user ON public.class_checklist_states(user_id);
+CREATE INDEX IF NOT EXISTS idx_checklist_states_class ON public.class_checklist_states(class_id);
+CREATE INDEX IF NOT EXISTS idx_exams_user ON public.exams(user_id);
+CREATE INDEX IF NOT EXISTS idx_exams_semester_date ON public.exams(semester_id, exam_date);
+CREATE INDEX IF NOT EXISTS idx_exams_subject ON public.exams(subject_id);
+CREATE INDEX IF NOT EXISTS idx_study_topics_user ON public.study_topics(user_id);
+CREATE INDEX IF NOT EXISTS idx_study_topics_semester ON public.study_topics(semester_id);
+CREATE INDEX IF NOT EXISTS idx_study_topics_subject ON public.study_topics(subject_id);
+CREATE INDEX IF NOT EXISTS idx_reviews_user ON public.reviews(user_id);
+CREATE INDEX IF NOT EXISTS idx_reviews_semester_due ON public.reviews(semester_id, due_date);
+CREATE INDEX IF NOT EXISTS idx_reviews_topic ON public.reviews(topic_id);
+CREATE INDEX IF NOT EXISTS idx_field_notes_user_created ON public.field_notes(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_field_notes_semester ON public.field_notes(semester_id);
+CREATE INDEX IF NOT EXISTS idx_field_notes_subject ON public.field_notes(subject_id);
+CREATE INDEX IF NOT EXISTS idx_field_notes_location ON public.field_notes(location_id);
+
+-- Enable Row Level Security on all tables
+ALTER TABLE public.semesters ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.practice_locations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.subjects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.classes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.class_checklist_states ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.exams ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.study_topics ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.field_notes ENABLE ROW LEVEL SECURITY;
+
+-- Policies (strict owner-only access with TO authenticated and select auth.uid())
+CREATE POLICY "Users manage own semesters" ON public.semesters
+  FOR ALL TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
+
+CREATE POLICY "Users manage own locations" ON public.practice_locations
+  FOR ALL TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
+
+CREATE POLICY "Users manage own subjects" ON public.subjects
+  FOR ALL TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
+
+CREATE POLICY "Users manage own classes" ON public.classes
+  FOR ALL TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
+
+CREATE POLICY "Users manage own checklists" ON public.class_checklist_states
+  FOR ALL TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
+
+CREATE POLICY "Users manage own exams" ON public.exams
+  FOR ALL TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
+
+CREATE POLICY "Users manage own topics" ON public.study_topics
+  FOR ALL TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
+
+CREATE POLICY "Users manage own reviews" ON public.reviews
+  FOR ALL TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
+
+CREATE POLICY "Users manage own field notes" ON public.field_notes
+  FOR ALL TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);

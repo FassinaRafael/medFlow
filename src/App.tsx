@@ -1,0 +1,624 @@
+import { useEffect, useRef, useState } from "react";
+import type { User } from "@supabase/supabase-js";
+import { useLiveQuery } from "dexie-react-hooks";
+import { AuthModal } from "./components/AuthModal";
+import { BottomTabBar } from "./components/BottomTabBar";
+import { ClassDetailSheet } from "./components/ClassDetailSheet";
+import { ClassFormModal } from "./components/ClassFormModal";
+import { ExamModal } from "./components/ExamModal";
+import { FieldNoteModal } from "./components/FieldNoteModal";
+import { FocusTimerModal } from "./components/FocusTimerModal";
+import { LocationModal } from "./components/LocationModal";
+import { SemesterModal } from "./components/SemesterModal";
+import { SidebarNav } from "./components/SidebarNav";
+import { StudyTopicModal } from "./components/StudyTopicModal";
+import { SubjectModal } from "./components/SubjectModal";
+import { db } from "./db/medflowDb";
+import {
+  activateSemester,
+  archiveSemester,
+  createSemester,
+  createStudyTopicWithReviews,
+  deleteClassSession,
+  deleteExam,
+  deleteFieldNote,
+  deletePracticeLocation,
+  deleteStudyTopic,
+  deleteSubject,
+  exportBackupJson,
+  importSemesterBatch,
+  resetToSeed,
+  saveClassSession,
+  saveExam,
+  saveFieldNote,
+  savePracticeLocation,
+  saveSubject,
+  seedIfEmpty,
+  toggleChecklistItem,
+  toggleReviewCompleted,
+  updateSemester,
+} from "./db/repository";
+import {
+  pullCloudToLocal,
+  resetCloudSyncState,
+  subscribeCloudSyncState,
+  syncOnSignIn,
+  type CloudSyncState,
+} from "./lib/cloudSync";
+import { getIsoWeekday, toDateKey } from "./lib/dateUtils";
+import { computeWeekParity, invertWeekParity } from "./lib/scheduleEngine";
+import { getDueReviewsForDate, getPendingReviewsCount } from "./lib/studyEngine";
+import { supabase } from "./lib/supabaseClient";
+import { ImportScheduleScreen } from "./screens/ImportScheduleScreen";
+import { PracticeNotesScreen } from "./screens/PracticeNotesScreen";
+import { ScheduleScreen } from "./screens/ScheduleScreen";
+import { SettingsScreen } from "./screens/SettingsScreen";
+import { StudiesScreen } from "./screens/StudiesScreen";
+import { TodayScreen } from "./screens/TodayScreen";
+import type {
+  AppOverlayView,
+  AppTab,
+  ClassSession,
+  DayOfWeek,
+  Exam,
+  FieldNote,
+  PracticeLocation,
+  Semester,
+  Subject,
+  WeekParity,
+} from "./types/domain";
+
+const GEMINI_KEY_STORAGE = "medflow_gemini_api_key";
+
+export function App() {
+  const [seeded, setSeeded] = useState(false);
+  const [activeTab, setActiveTab] = useState<AppTab>("hoje");
+  const [overlay, setOverlay] = useState<AppOverlayView>("none");
+  const [previewMondayOnWeekend, setPreviewMondayOnWeekend] = useState(false);
+
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [syncState, setSyncState] = useState<CloudSyncState>({
+    status: "idle",
+    errorMessage: null,
+    lastSyncedAt: null,
+  });
+  const syncedUserIdRef = useRef<string | null>(null);
+
+  const now = new Date();
+  const todayKey = toDateKey(now);
+  const isoDay = getIsoWeekday(now);
+  const initialDay: DayOfWeek = isoDay >= 1 && isoDay <= 5 ? (isoDay as DayOfWeek) : 1;
+
+  const [selectedScheduleDay, setSelectedScheduleDay] = useState<DayOfWeek>(initialDay);
+  const [selectedSemesterId, setSelectedSemesterId] = useState<string | null>(null);
+  const [weekParityOverride, setWeekParityOverride] = useState<WeekParity | null>(null);
+
+  const [geminiApiKey, setGeminiApiKey] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem(GEMINI_KEY_STORAGE) ?? "";
+    } catch {
+      return "";
+    }
+  });
+
+  // Modals & bottom sheet / side drawer states
+  const [detailTarget, setDetailTarget] = useState<{
+    cls: ClassSession;
+    dateKey: string;
+  } | null>(null);
+  const [classModalOpen, setClassModalOpen] = useState(false);
+  const [editingClass, setEditingClass] = useState<ClassSession | null>(null);
+  const [focusLabel, setFocusLabel] = useState<string | null>(null);
+
+  const [subjectModalState, setSubjectModalState] = useState<{
+    open: boolean;
+    subject: Subject | null;
+  }>({ open: false, subject: null });
+  const [examModalState, setExamModalState] = useState<{
+    open: boolean;
+    exam: Exam | null;
+  }>({ open: false, exam: null });
+  const [topicModalState, setTopicModalState] = useState<{
+    open: boolean;
+    defaultSubjectId?: string;
+  }>({ open: false });
+  const [noteModalState, setNoteModalState] = useState<{
+    open: boolean;
+    note: FieldNote | null;
+  }>({ open: false, note: null });
+  const [semesterModalState, setSemesterModalState] = useState<{
+    open: boolean;
+    semester: Semester | null;
+  }>({ open: false, semester: null });
+  const [locationModalState, setLocationModalState] = useState<{
+    open: boolean;
+    location: PracticeLocation | null;
+  }>({ open: false, location: null });
+
+  useEffect(() => {
+    const unsubscribeSync = subscribeCloudSyncState(setSyncState);
+    let active = true;
+
+    const init = async (): Promise<void> => {
+      await seedIfEmpty();
+      if (!active) return;
+      setSeeded(true);
+
+      if (supabase) {
+        const { data } = await supabase.auth.getSession();
+        const sessionUser = data.session?.user ?? null;
+        if (!active) return;
+        setAuthUser(sessionUser);
+        if (sessionUser && syncedUserIdRef.current !== sessionUser.id) {
+          syncedUserIdRef.current = sessionUser.id;
+          void syncOnSignIn(sessionUser.id).catch(() => {
+            // Sync error state is published via subscribeCloudSyncState
+          });
+        }
+      }
+    };
+
+    void init();
+
+    const authSub = supabase?.auth.onAuthStateChange((event, session) => {
+      const nextUser = session?.user ?? null;
+      setAuthUser(nextUser);
+
+      if (!nextUser) {
+        syncedUserIdRef.current = null;
+        resetCloudSyncState();
+        return;
+      }
+
+      if (
+        (event === "SIGNED_IN" || event === "INITIAL_SESSION") &&
+        syncedUserIdRef.current !== nextUser.id
+      ) {
+        syncedUserIdRef.current = nextUser.id;
+        void seedIfEmpty()
+          .then(() => syncOnSignIn(nextUser.id))
+          .catch(() => {
+            // Handled in sync state
+          });
+      }
+    });
+
+    return () => {
+      active = false;
+      unsubscribeSync();
+      authSub?.data.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authUser || !supabase) return;
+    const handleReconnect = (): void => {
+      if (document.visibilityState === "hidden") return;
+      void pullCloudToLocal(authUser.id).catch(() => {
+        // Ignore background reconnect failures
+      });
+    };
+    window.addEventListener("online", handleReconnect);
+    document.addEventListener("visibilitychange", handleReconnect);
+    return () => {
+      window.removeEventListener("online", handleReconnect);
+      document.removeEventListener("visibilitychange", handleReconnect);
+    };
+  }, [authUser]);
+
+  const semesters = useLiveQuery(() => db.semesters.orderBy("createdAt").reverse().toArray(), []) ?? [];
+  const locations = useLiveQuery(() => db.practiceLocations.orderBy("name").toArray(), []) ?? [];
+  const subjects = useLiveQuery(() => db.subjects.toArray(), []) ?? [];
+  const classes = useLiveQuery(() => db.classes.toArray(), []) ?? [];
+  const checklistStates = useLiveQuery(() => db.checklistStates.toArray(), []) ?? [];
+  const exams = useLiveQuery(() => db.exams.toArray(), []) ?? [];
+  const studyTopics = useLiveQuery(() => db.studyTopics.toArray(), []) ?? [];
+  const reviews = useLiveQuery(() => db.reviews.toArray(), []) ?? [];
+  const fieldNotes = useLiveQuery(() => db.fieldNotes.toArray(), []) ?? [];
+
+  const activeSemester = semesters.find((s) => s.isActive) ?? semesters[0];
+  const currentSemester =
+    semesters.find((s) => s.id === selectedSemesterId) ?? activeSemester;
+
+  const computedParity: WeekParity = currentSemester
+    ? computeWeekParity(todayKey, currentSemester.weekAStartDate)
+    : "week_a";
+  const effectiveWeekParity = weekParityOverride ?? computedParity;
+
+  const currentSemesterId = currentSemester?.id ?? "";
+  const activeSemesterId = activeSemester?.id ?? "";
+
+  const currentSubjects = subjects.filter((s) => s.semesterId === currentSemesterId);
+  const currentClasses = classes.filter((c) => c.semesterId === currentSemesterId);
+  const currentExams = exams.filter((e) => e.semesterId === currentSemesterId);
+  const currentTopics = studyTopics.filter((t) => t.semesterId === currentSemesterId);
+  const currentReviews = reviews.filter((r) => r.semesterId === currentSemesterId);
+
+  const pendingReviewsCount = getPendingReviewsCount(currentReviews, todayKey);
+  const dueReviewsToday = getDueReviewsForDate(currentReviews, todayKey);
+
+  const handleSaveGeminiKey = (key: string): void => {
+    setGeminiApiKey(key);
+    try {
+      window.localStorage.setItem(GEMINI_KEY_STORAGE, key);
+    } catch {
+      // Ignore storage failures in restricted contexts
+    }
+  };
+
+  const handleExportBackup = async (): Promise<void> => {
+    const json = await exportBackupJson();
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `medflow-backup-${todayKey}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleSyncNow = async (): Promise<void> => {
+    if (!authUser) return;
+    await pullCloudToLocal(authUser.id);
+  };
+
+  const handleSignedOut = async (): Promise<void> => {
+    syncedUserIdRef.current = null;
+    resetCloudSyncState();
+    await seedIfEmpty();
+  };
+
+  const detailClassLive = detailTarget
+    ? classes.find((c) => c.id === detailTarget.cls.id) ?? detailTarget.cls
+    : null;
+  const detailSemester = detailClassLive
+    ? semesters.find((s) => s.id === detailClassLive.semesterId)
+    : undefined;
+  const detailSubject = detailClassLive
+    ? subjects.find((s) => s.id === detailClassLive.subjectId)
+    : undefined;
+  const detailLocation = detailClassLive?.locationId
+    ? locations.find((l) => l.id === detailClassLive.locationId)
+    : undefined;
+  const detailChecklist = detailClassLive
+    ? checklistStates.find(
+        (cs) => cs.classId === detailClassLive.id && cs.dateKey === (detailTarget?.dateKey ?? todayKey),
+      )?.checkedItems ?? []
+    : [];
+
+  if (!seeded) {
+    return (
+      <div className="min-h-screen w-full bg-surface flex items-center justify-center p-page-margin">
+        <p className="font-body text-body-md text-on-surface-secondary">
+          Carregando MedFlow...
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen w-full bg-surface text-on-surface lg:flex">
+      <SidebarNav
+        semesters={semesters}
+        selectedSemester={currentSemester}
+        onSelectSemester={(id) => {
+          setSelectedSemesterId(id);
+          setWeekParityOverride(null);
+        }}
+        activeTab={activeTab}
+        overlay={overlay}
+        onSelectTab={(tab) => {
+          setOverlay("none");
+          setActiveTab(tab);
+        }}
+        onOpenSettings={() => setOverlay("settings")}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        user={authUser}
+        syncState={syncState}
+        weekParity={effectiveWeekParity}
+        onToggleWeekParity={() =>
+          setWeekParityOverride(invertWeekParity(effectiveWeekParity))
+        }
+        pendingReviewsCount={pendingReviewsCount}
+      />
+
+      <div className="flex-1 min-w-0 w-full max-w-[560px] mx-auto lg:max-w-none lg:mx-0">
+        {overlay === "import" ? (
+          <ImportScheduleScreen
+            geminiApiKey={geminiApiKey}
+            onClose={() => setOverlay("settings")}
+            onConfirmImport={async (payload) => {
+              const res = await importSemesterBatch(payload);
+              setSelectedSemesterId(res.semester.id);
+              setWeekParityOverride(null);
+              setOverlay("none");
+              setActiveTab("grade");
+            }}
+          />
+        ) : overlay === "settings" ? (
+          <SettingsScreen
+            semesters={semesters}
+            locations={locations}
+            geminiApiKey={geminiApiKey}
+            user={authUser}
+            syncState={syncState}
+            onOpenAuth={() => setAuthModalOpen(true)}
+            onSyncNow={handleSyncNow}
+            onSaveGeminiApiKey={handleSaveGeminiKey}
+            onBack={() => setOverlay("none")}
+            onStartImport={() => setOverlay("import")}
+            onOpenSemesterModal={(semester) =>
+              setSemesterModalState({ open: true, semester })
+            }
+            onOpenLocationModal={(location) =>
+              setLocationModalState({ open: true, location })
+            }
+            onExportBackup={handleExportBackup}
+            onResetSeed={async () => {
+              await resetToSeed();
+              setSelectedSemesterId(null);
+              setWeekParityOverride(null);
+            }}
+          />
+        ) : (
+          <>
+            {activeTab === "hoje" ? (
+              <TodayScreen
+                semester={currentSemester}
+                weekParity={effectiveWeekParity}
+                onToggleWeekParity={() =>
+                  setWeekParityOverride(invertWeekParity(effectiveWeekParity))
+                }
+                onSelectWeekParity={(p) => setWeekParityOverride(p)}
+                classes={currentClasses}
+                subjects={currentSubjects}
+                locations={locations}
+                checklistStates={checklistStates}
+                dueReviews={dueReviewsToday}
+                topics={currentTopics}
+                pendingReviewsCount={pendingReviewsCount}
+                selectedClassId={detailClassLive?.id ?? null}
+                previewMondayOnWeekend={previewMondayOnWeekend}
+                onTogglePreviewMonday={() => setPreviewMondayOnWeekend((v) => !v)}
+                onOpenClassDetail={(cls, dateKey) => setDetailTarget({ cls, dateKey })}
+                onToggleChecklistItem={(classId, dateKey, item) => {
+                  void toggleChecklistItem(classId, dateKey, item);
+                }}
+                onToggleReview={(reviewId) => {
+                  void toggleReviewCompleted(reviewId);
+                }}
+                onOpenFocusTimer={(label) => setFocusLabel(label)}
+                onNavigateToStudies={() => setActiveTab("estudos")}
+                onNavigateToSettings={() => setOverlay("settings")}
+                user={authUser}
+                syncState={syncState}
+                onOpenAuth={() => setAuthModalOpen(true)}
+              />
+            ) : null}
+
+            {activeTab === "grade" ? (
+              <ScheduleScreen
+                semesters={semesters}
+                selectedSemester={currentSemester}
+                onSelectSemester={(id) => {
+                  setSelectedSemesterId(id);
+                  setWeekParityOverride(null);
+                }}
+                weekParity={effectiveWeekParity}
+                onSelectWeekParity={(p) => setWeekParityOverride(p)}
+                selectedDay={selectedScheduleDay}
+                onSelectDay={setSelectedScheduleDay}
+                selectedClassId={detailClassLive?.id ?? null}
+                classes={currentClasses}
+                subjects={currentSubjects}
+                locations={locations}
+                onOpenAddClass={() => {
+                  setEditingClass(null);
+                  setClassModalOpen(true);
+                }}
+                onOpenClassDetail={(cls, dateKey) => setDetailTarget({ cls, dateKey })}
+                onOpenSettings={() => setOverlay("settings")}
+                onOpenFocusTimer={(label) => setFocusLabel(label)}
+              />
+            ) : null}
+
+            {activeTab === "estudos" ? (
+              <StudiesScreen
+                semester={currentSemester}
+                exams={currentExams}
+                reviews={currentReviews}
+                topics={currentTopics}
+                subjects={currentSubjects}
+                onOpenAddTopic={(defaultSubjectId) =>
+                  setTopicModalState({ open: true, defaultSubjectId })
+                }
+                onOpenExamModal={(exam) => setExamModalState({ open: true, exam })}
+                onOpenSubjectModal={(subject) =>
+                  setSubjectModalState({ open: true, subject })
+                }
+                onToggleReview={(reviewId) => {
+                  void toggleReviewCompleted(reviewId);
+                }}
+              />
+            ) : null}
+
+            {activeTab === "pratica" ? (
+              <PracticeNotesScreen
+                notes={fieldNotes}
+                semesters={semesters}
+                locations={locations}
+                activeSemesterId={activeSemesterId}
+                onOpenNoteModal={(note) => setNoteModalState({ open: true, note })}
+                onSaveNote={(payload) => saveFieldNote(payload)}
+                onDeleteNote={(id) => deleteFieldNote(id)}
+              />
+            ) : null}
+
+            <BottomTabBar
+              activeTab={activeTab}
+              onSelectTab={setActiveTab}
+              pendingReviewsCount={pendingReviewsCount}
+            />
+          </>
+        )}
+      </div>
+
+      {/* Tela 5: Bottom Sheet (mobile) / Side Drawer 360px (lg:) */}
+      <ClassDetailSheet
+        classSession={detailClassLive}
+        subject={detailSubject}
+        location={detailLocation}
+        checkedItems={detailChecklist}
+        isReadOnly={detailSemester?.isArchived ?? false}
+        onClose={() => setDetailTarget(null)}
+        onEdit={(cls) => {
+          setDetailTarget(null);
+          setEditingClass(cls);
+          setClassModalOpen(true);
+        }}
+        onToggleChecklistItem={(item) => {
+          if (!detailClassLive) return;
+          void toggleChecklistItem(
+            detailClassLive.id,
+            detailTarget?.dateKey ?? todayKey,
+            item,
+          );
+        }}
+      />
+
+      <AuthModal
+        open={authModalOpen}
+        user={authUser}
+        syncState={syncState}
+        onClose={() => setAuthModalOpen(false)}
+        onSyncNow={handleSyncNow}
+        onSignedOut={handleSignedOut}
+      />
+
+      {/* Modais CRUD (adaptativos via AdaptivePanel) */}
+      <ClassFormModal
+        open={classModalOpen}
+        semesterId={currentSemesterId || activeSemesterId}
+        initialClass={editingClass}
+        defaultDayOfWeek={selectedScheduleDay}
+        subjects={currentSubjects}
+        locations={locations}
+        onClose={() => setClassModalOpen(false)}
+        onSave={async (payload) => {
+          await saveClassSession(payload);
+        }}
+        onDelete={async (id) => {
+          await deleteClassSession(id);
+        }}
+      />
+
+      <FocusTimerModal
+        open={focusLabel !== null}
+        windowLabel={focusLabel ?? ""}
+        onClose={() => setFocusLabel(null)}
+      />
+
+      <SubjectModal
+        open={subjectModalState.open}
+        semesterId={currentSemesterId || activeSemesterId}
+        initialSubject={subjectModalState.subject}
+        topics={
+          subjectModalState.subject
+            ? currentTopics.filter((t) => t.subjectId === subjectModalState.subject?.id)
+            : []
+        }
+        isReadOnly={currentSemester?.isArchived ?? false}
+        onClose={() => setSubjectModalState({ open: false, subject: null })}
+        onSave={async (payload) => {
+          await saveSubject(payload);
+        }}
+        onDelete={async (id) => {
+          await deleteSubject(id);
+        }}
+        onQuickAddTopic={(subjId) =>
+          setTopicModalState({ open: true, defaultSubjectId: subjId })
+        }
+        onDeleteTopic={async (topicId) => {
+          await deleteStudyTopic(topicId);
+        }}
+      />
+
+      <ExamModal
+        open={examModalState.open}
+        semesterId={currentSemesterId || activeSemesterId}
+        initialExam={examModalState.exam}
+        subjects={currentSubjects}
+        onClose={() => setExamModalState({ open: false, exam: null })}
+        onSave={async (payload) => {
+          await saveExam(payload);
+        }}
+        onDelete={async (id) => {
+          await deleteExam(id);
+        }}
+      />
+
+      <StudyTopicModal
+        open={topicModalState.open}
+        semesterId={currentSemesterId || activeSemesterId}
+        defaultSubjectId={topicModalState.defaultSubjectId}
+        subjects={currentSubjects}
+        onClose={() => setTopicModalState({ open: false })}
+        onSave={async (payload) => {
+          await createStudyTopicWithReviews(payload);
+        }}
+      />
+
+      <FieldNoteModal
+        open={noteModalState.open}
+        initialNote={noteModalState.note}
+        activeSemesterId={activeSemesterId}
+        semesters={semesters}
+        locations={locations}
+        subjects={subjects}
+        onClose={() => setNoteModalState({ open: false, note: null })}
+        onSave={async (payload) => {
+          await saveFieldNote(payload);
+        }}
+        onDelete={async (id) => {
+          await deleteFieldNote(id);
+        }}
+      />
+
+      <SemesterModal
+        open={semesterModalState.open}
+        initialSemester={semesterModalState.semester}
+        onClose={() => setSemesterModalState({ open: false, semester: null })}
+        onCreate={async (payload) => {
+          const sem = await createSemester(payload);
+          setSelectedSemesterId(sem.id);
+          setWeekParityOverride(null);
+        }}
+        onUpdate={async (id, updates) => {
+          await updateSemester(id, updates);
+        }}
+        onActivate={async (id) => {
+          await activateSemester(id);
+          setSelectedSemesterId(id);
+          setWeekParityOverride(null);
+        }}
+        onArchive={async (id) => {
+          await archiveSemester(id);
+        }}
+      />
+
+      <LocationModal
+        open={locationModalState.open}
+        initialLocation={locationModalState.location}
+        onClose={() => setLocationModalState({ open: false, location: null })}
+        onSave={async (payload) => {
+          await savePracticeLocation(payload);
+        }}
+        onDelete={async (id) => {
+          await deletePracticeLocation(id);
+        }}
+      />
+    </div>
+  );
+}
+export default App;

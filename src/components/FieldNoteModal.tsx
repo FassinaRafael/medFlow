@@ -1,0 +1,251 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Trash2 } from "lucide-react";
+import type { FieldNote, PracticeLocation, Semester, Subject } from "../types/domain";
+import { ModalSheet } from "./ModalSheet";
+
+interface FieldNoteModalProps {
+  open: boolean;
+  initialNote: FieldNote | null;
+  activeSemesterId: string;
+  semesters: Semester[];
+  locations: PracticeLocation[];
+  subjects: Subject[];
+  onClose: () => void;
+  onSave: (
+    payload: Omit<FieldNote, "id" | "createdAt"> & { id?: string; createdAt?: string },
+  ) => Promise<void>;
+  onDelete?: (noteId: string) => Promise<void>;
+}
+
+export function FieldNoteModal({
+  open,
+  initialNote,
+  activeSemesterId,
+  semesters,
+  locations,
+  subjects,
+  onClose,
+  onSave,
+  onDelete,
+}: FieldNoteModalProps) {
+  const [semesterId, setSemesterId] = useState(activeSemesterId);
+  const [locationId, setLocationId] = useState<string>("");
+  const [subjectId, setSubjectId] = useState<string>("");
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [tagsRaw, setTagsRaw] = useState("");
+  const [researchLater, setResearchLater] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    if (initialNote) {
+      setSemesterId(initialNote.semesterId);
+      setLocationId(initialNote.locationId ?? "");
+      setSubjectId(initialNote.subjectId ?? "");
+      setTitle(initialNote.title);
+      setContent(initialNote.content);
+      setTagsRaw(initialNote.tags.join(", "));
+      setResearchLater(initialNote.researchLater);
+    } else {
+      setSemesterId(activeSemesterId);
+      setLocationId(locations[0]?.id ?? "");
+      setSubjectId("");
+      setTitle("");
+      setContent("");
+      setTagsRaw("conduta");
+      setResearchLater(false);
+    }
+    setError(null);
+  }, [open, initialNote, activeSemesterId, locations]);
+
+  const handleSubmit = async (e: FormEvent): Promise<void> => {
+    e.preventDefault();
+    setError(null);
+    if (title.trim().length < 2) {
+      setError("Informe o título do caso ou anotação.");
+      return;
+    }
+
+    const parsedTags = tagsRaw
+      .split(",")
+      .map((t) => t.trim().replace(/^#/, "").toLowerCase())
+      .filter((t) => t.length > 0);
+
+    if (researchLater && !parsedTags.includes("pesquisar")) {
+      parsedTags.push("pesquisar");
+    }
+
+    setSubmitting(true);
+    try {
+      await onSave({
+        id: initialNote?.id,
+        createdAt: initialNote?.createdAt,
+        semesterId: semesterId || activeSemesterId,
+        locationId: locationId || null,
+        subjectId: subjectId || null,
+        title: title.trim(),
+        content: content.trim(),
+        tags: parsedTags,
+        researchLater,
+      });
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao salvar anotação.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <ModalSheet
+      open={open}
+      onClose={onClose}
+      title={initialNote ? "Editar anotação clínica" : "Nova anotação clínica"}
+    >
+      <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-md">
+        {error ? (
+          <p role="alert" className="px-md py-sm rounded-md bg-error-container text-error font-body text-body-md">
+            {error}
+          </p>
+        ) : null}
+
+        <div className="flex flex-col gap-xs">
+          <label htmlFor="note-title" className="font-label text-label-md text-on-surface">
+            Título do caso ou conduta
+          </label>
+          <input
+            id="note-title"
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Ex.: Conduta inicial em dor torácica"
+            required
+            className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-sm">
+          <div className="flex flex-col gap-xs">
+            <label htmlFor="note-location" className="font-label text-label-md text-on-surface">
+              Local de prática
+            </label>
+            <select
+              id="note-location"
+              value={locationId}
+              onChange={(e) => setLocationId(e.target.value)}
+              className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+            >
+              <option value="">Sem local</option>
+              {locations.map((loc) => (
+                <option key={loc.id} value={loc.id}>
+                  {loc.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-col gap-xs">
+            <label htmlFor="note-semester" className="font-label text-label-md text-on-surface">
+              Período
+            </label>
+            <select
+              id="note-semester"
+              value={semesterId}
+              onChange={(e) => setSemesterId(e.target.value)}
+              className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+            >
+              {semesters.map((sem) => (
+                <option key={sem.id} value={sem.id}>
+                  {sem.shortName}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-xs">
+          <label htmlFor="note-subject" className="font-label text-label-md text-on-surface">
+            Disciplina (opcional)
+          </label>
+          <select
+            id="note-subject"
+            value={subjectId}
+            onChange={(e) => setSubjectId(e.target.value)}
+            className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+          >
+            <option value="">Geral / Não vinculada</option>
+            {subjects
+              .filter((s) => s.semesterId === semesterId)
+              .map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-xs">
+          <label htmlFor="note-content" className="font-label text-label-md text-on-surface">
+            Conduta, achados e pontos-chave
+          </label>
+          <textarea
+            id="note-content"
+            rows={4}
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            placeholder="Descreva sinais clínicos, doses, conduta ou dúvidas da preceptoria..."
+            className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+          />
+        </div>
+
+        <div className="flex flex-col gap-xs">
+          <label htmlFor="note-tags" className="font-label text-label-md text-on-surface">
+            Tags (separadas por vírgula)
+          </label>
+          <input
+            id="note-tags"
+            type="text"
+            value={tagsRaw}
+            onChange={(e) => setTagsRaw(e.target.value)}
+            placeholder="conduta, cirurgia, pesquisar"
+            className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+          />
+        </div>
+
+        <label className="inline-flex items-center gap-sm cursor-pointer">
+          <input
+            type="checkbox"
+            checked={researchLater}
+            onChange={(e) => setResearchLater(e.target.checked)}
+            className="w-4 h-4 rounded-sm border-outline-dashed text-primary focus:ring-primary"
+          />
+          <span className="font-body text-body-md text-on-surface">
+            Marcar para pesquisar depois (#pesquisar)
+          </span>
+        </label>
+
+        <div className="flex items-center gap-sm pt-xs">
+          {initialNote && onDelete ? (
+            <button
+              type="button"
+              onClick={() => void onDelete(initialNote.id).then(onClose)}
+              className="inline-flex items-center justify-center gap-xs px-md py-sm bg-error-container text-error rounded-md font-label text-body-medium"
+            >
+              <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              <span>Excluir</span>
+            </button>
+          ) : null}
+          <button
+            type="submit"
+            disabled={submitting}
+            className="flex-1 inline-flex items-center justify-center px-page-margin py-sm bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+          >
+            {submitting ? "Salvando..." : initialNote ? "Salvar alterações" : "Salvar anotação"}
+          </button>
+        </div>
+      </form>
+    </ModalSheet>
+  );
+}

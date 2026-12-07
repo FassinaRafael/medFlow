@@ -1,0 +1,322 @@
+import { Check, Plus } from "lucide-react";
+import { formatShortPtDate, toDateKey } from "../lib/dateUtils";
+import {
+  getDaysUntilExam,
+  getDueReviewsForDate,
+  getExamUrgencyVariant,
+  sortUpcomingExams,
+} from "../lib/studyEngine";
+import type { Exam, Semester, SpacedReview, StudyTopic, Subject } from "../types/domain";
+
+interface StudiesScreenProps {
+  semester: Semester | undefined;
+  exams: Exam[];
+  reviews: SpacedReview[];
+  topics: StudyTopic[];
+  subjects: Subject[];
+  onOpenAddTopic: (defaultSubjectId?: string) => void;
+  onOpenExamModal: (exam: Exam | null) => void;
+  onOpenSubjectModal: (subject: Subject | null) => void;
+  onToggleReview: (reviewId: string) => void;
+}
+
+export function StudiesScreen({
+  semester,
+  exams,
+  reviews,
+  topics,
+  subjects,
+  onOpenAddTopic,
+  onOpenExamModal,
+  onOpenSubjectModal,
+  onToggleReview,
+}: StudiesScreenProps) {
+  const todayKey = toDateKey(new Date());
+  const isReadOnly = semester?.isArchived ?? false;
+
+  const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+  const topicMap = new Map(topics.map((t) => [t.id, t]));
+
+  const upcomingExams = sortUpcomingExams(exams, todayKey);
+  const dueReviews = getDueReviewsForDate(reviews, todayKey);
+  const pendingCount = dueReviews.filter((r) => r.completedAt === null).length;
+
+  return (
+    <div className="flex flex-col min-h-screen">
+      <header className="px-page-margin pt-xl pb-md lg:px-xl lg:pt-xl lg:pb-lg flex items-center justify-between gap-md">
+        <div className="flex flex-col gap-xs">
+          <p className="font-label text-label-md text-on-surface-secondary">
+            {semester?.shortName ?? "Sem período"}
+            {semester ? <span className="hidden lg:inline"> · Turma {semester.code}</span> : null}
+          </p>
+          <h1 className="font-headline text-headline-lg text-on-surface">
+            <span className="lg:hidden">Estudos</span>
+            <span className="hidden lg:inline">Estudos e Revisões</span>
+          </h1>
+        </div>
+
+        {!isReadOnly ? (
+          <>
+            <button
+              type="button"
+              onClick={() => onOpenAddTopic()}
+              aria-label="Registrar novo tema estudado"
+              className="lg:hidden inline-flex items-center justify-center w-9 h-9 bg-primary text-on-primary rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Plus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenAddTopic()}
+              className="hidden lg:inline-flex items-center gap-xs px-page-margin py-sm bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Plus className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span>Novo tema estudado</span>
+            </button>
+          </>
+        ) : null}
+      </header>
+
+      <main className="flex-1 px-page-margin pb-24 lg:px-xl lg:pb-xl flex flex-col gap-lg">
+        {/* Faixa Superior: Próximas Provas */}
+        <section aria-labelledby="section-exams" className="flex flex-col gap-sm">
+          <div className="flex items-center justify-between">
+            <h2 id="section-exams" className="font-title text-title-md text-on-surface">
+              Próximas Provas
+            </h2>
+            <div className="flex items-center gap-sm">
+              <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+                {upcomingExams.length} agendadas
+              </span>
+              {!isReadOnly ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenExamModal(null)}
+                  className="font-label text-label-sm text-primary hover:underline"
+                >
+                  + Prova
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="flex gap-md overflow-x-auto pb-xs -mx-page-margin px-page-margin no-scrollbar lg:grid lg:grid-cols-3 lg:overflow-visible lg:mx-0 lg:px-0 lg:pb-0 lg:items-stretch">
+            {upcomingExams.map((exam) => {
+              const daysLeft = getDaysUntilExam(exam.examDate, todayKey);
+              const variant = getExamUrgencyVariant(daysLeft);
+              const barClass =
+                variant === "warning"
+                  ? "bg-warning"
+                  : variant === "theory"
+                    ? "bg-theory"
+                    : "bg-primary";
+              const pillClass =
+                variant === "warning"
+                  ? "bg-warning-container text-warning"
+                  : variant === "theory"
+                    ? "bg-theory-container text-theory"
+                    : "bg-primary-container text-on-primary-container";
+              const daysLabel =
+                daysLeft === 0 ? "Hoje" : daysLeft === 1 ? "1 dia" : `${daysLeft} dias`;
+
+              return (
+                <button
+                  key={exam.id}
+                  type="button"
+                  onClick={() => {
+                    if (!isReadOnly) onOpenExamModal(exam);
+                  }}
+                  className="w-[216px] lg:w-auto lg:h-full shrink-0 text-left bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <div className={`w-[3px] shrink-0 ${barClass}`} aria-hidden="true" />
+                  <div className="p-md flex-1 flex flex-col justify-between gap-sm min-w-0">
+                    <div className="flex items-center justify-between gap-sm">
+                      <span
+                        className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm tabular-nums ${pillClass}`}
+                      >
+                        {daysLabel}
+                      </span>
+                      <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+                        {formatShortPtDate(exam.examDate)}
+                        <span className="hidden lg:inline"> • {exam.examTime}</span>
+                      </span>
+                    </div>
+                    <h3 className="font-title text-title-md text-on-surface truncate">
+                      {exam.title}
+                    </h3>
+                    <p className="lg:hidden font-body text-body-md text-on-surface-secondary tabular-nums truncate">
+                      {exam.examTime} • {exam.room}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+
+            {!isReadOnly ? (
+              <button
+                type="button"
+                onClick={() => onOpenExamModal(null)}
+                className="w-[152px] lg:w-auto lg:min-h-[84px] shrink-0 bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-md flex flex-col items-center justify-center gap-xs text-on-surface-secondary transition-colors duration-120 ease-out hover:text-on-surface"
+              >
+                <Plus className="w-4 h-4 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                <span className="font-label text-label-md">Agendar prova</span>
+              </button>
+            ) : null}
+          </div>
+        </section>
+
+        {/* Corpo em 2 Colunas no lg: (45% Para Revisar Hoje | 55% Disciplinas) */}
+        <div className="flex flex-col gap-lg lg:grid lg:grid-cols-[45fr_55fr] lg:gap-xl lg:items-start">
+          {/* Esquerda: Para Revisar Hoje */}
+          <section aria-labelledby="section-spaced-review" className="flex flex-col gap-sm">
+            <div className="flex items-center justify-between">
+              <h2 id="section-spaced-review" className="font-title text-title-md text-on-surface">
+                Para Revisar Hoje
+              </h2>
+              <span
+                role="status"
+                className="inline-flex items-center justify-center min-w-[20px] h-5 px-xs rounded-full bg-warning-container text-warning font-label text-label-sm tabular-nums"
+              >
+                {pendingCount}
+              </span>
+            </div>
+
+            {dueReviews.length === 0 ? (
+              <article className="bg-surface-card border border-outline rounded-lg p-page-margin flex items-center justify-between gap-sm">
+                <p className="font-body text-body-md text-on-surface-secondary">
+                  Nenhuma revisão programada para hoje.
+                </p>
+                {!isReadOnly ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenAddTopic()}
+                    className="font-label text-label-md text-primary shrink-0"
+                  >
+                    Registrar tema
+                  </button>
+                ) : null}
+              </article>
+            ) : (
+              <div className="flex flex-col gap-sm">
+                {dueReviews.map((review) => {
+                  const topic = topicMap.get(review.topicId);
+                  const subject = topic ? subjectMap.get(topic.subjectId) : undefined;
+                  const isDone = review.completedAt !== null;
+
+                  return (
+                    <div
+                      key={review.id}
+                      className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-md flex items-center gap-md"
+                    >
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={isDone}
+                        aria-label={`Marcar ${topic?.title ?? "revisão"} como revisado`}
+                        onClick={() => onToggleReview(review.id)}
+                        className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                          isDone
+                            ? "border-2 border-primary bg-primary"
+                            : "border-2 border-outline-dashed bg-surface-card hover:border-primary"
+                        }`}
+                      >
+                        {isDone ? (
+                          <Check
+                            className="w-3 h-3 text-on-primary"
+                            strokeWidth={2.5}
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                      </button>
+                      <div className="flex-1 flex flex-col gap-xs min-w-0">
+                        <h3
+                          className={`font-body text-body-medium truncate ${
+                            isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
+                          }`}
+                        >
+                          {topic?.title ?? "Tópico de estudo"}
+                        </h3>
+                        <div className="flex flex-wrap items-center gap-sm">
+                          <span className="font-label text-label-sm text-on-surface-secondary">
+                            {subject?.name ?? "Disciplina"}
+                          </span>
+                          <span className="inline-flex items-center px-sm py-xs rounded-full bg-warning-container text-warning font-label text-label-sm tabular-nums">
+                            Revisão {review.intervalDays}d
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Direita: Grid de Disciplinas */}
+          <section aria-labelledby="section-subjects" className="flex flex-col gap-sm">
+            <div className="flex items-center justify-between">
+              <h2 id="section-subjects" className="font-title text-title-md text-on-surface">
+                Disciplinas{semester ? ` · ${semester.shortName}` : ""}
+              </h2>
+              <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+                {subjects.length} ativas
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-md items-stretch">
+              {subjects.map((subject) => {
+                const count = topics.filter((t) => t.subjectId === subject.id).length;
+                const pct = Math.min(
+                  100,
+                  Math.round((count / Math.max(1, subject.targetTopicsCount)) * 100),
+                );
+                return (
+                  <button
+                    key={subject.id}
+                    type="button"
+                    onClick={() => onOpenSubjectModal(subject)}
+                    className="h-full text-left bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-md flex flex-col justify-between gap-md transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <div className="flex flex-col gap-xs lg:flex-row lg:items-start lg:justify-between">
+                      <h3 className="font-title text-title-md text-on-surface line-clamp-2">
+                        {subject.name}
+                      </h3>
+                      <span className="font-label text-label-sm text-on-surface-secondary tabular-nums shrink-0">
+                        <span className="lg:hidden">
+                          {count}/{subject.targetTopicsCount} temas
+                        </span>
+                        <span className="hidden lg:inline">
+                          {count}/{subject.targetTopicsCount}
+                        </span>
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 bg-surface-subtle rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-primary rounded-full"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+
+              {!isReadOnly ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenSubjectModal(null)}
+                  className="h-full min-h-[88px] lg:col-span-2 lg:min-h-[52px] lg:flex-row bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-md flex flex-col items-center justify-center gap-xs lg:gap-sm text-on-surface-secondary transition-colors duration-120 ease-out hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <Plus className="w-4 h-4 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="font-label text-label-md lg:text-body-medium">
+                    Nova disciplina
+                  </span>
+                </button>
+              ) : null}
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}

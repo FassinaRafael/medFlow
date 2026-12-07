@@ -1,0 +1,869 @@
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  BellRing,
+  Calendar,
+  Check,
+  Clock,
+  Cloud,
+  ListChecks,
+  Navigation,
+  Play,
+  User,
+} from "lucide-react";
+import type { User as AuthUser } from "@supabase/supabase-js";
+import type { CloudSyncState } from "../lib/cloudSync";
+import {
+  formatCompactDuration,
+  formatFullPtDate,
+  getIsoWeekday,
+  getWeekdayMediumName,
+  toDateKey,
+} from "../lib/dateUtils";
+import {
+  computeDayTimeline,
+  findNextPractice,
+  getClassesForDay,
+} from "../lib/scheduleEngine";
+import type {
+  ChecklistState,
+  ClassSession,
+  DayOfWeek,
+  PracticeLocation,
+  Semester,
+  SpacedReview,
+  StudyTopic,
+  Subject,
+  WeekParity,
+} from "../types/domain";
+
+interface TodayScreenProps {
+  semester: Semester | undefined;
+  weekParity: WeekParity;
+  onToggleWeekParity: () => void;
+  onSelectWeekParity: (parity: WeekParity) => void;
+  classes: ClassSession[];
+  subjects: Subject[];
+  locations: PracticeLocation[];
+  checklistStates: ChecklistState[];
+  dueReviews: SpacedReview[];
+  topics: StudyTopic[];
+  pendingReviewsCount: number;
+  selectedClassId: string | null;
+  previewMondayOnWeekend: boolean;
+  onTogglePreviewMonday: () => void;
+  onOpenClassDetail: (cls: ClassSession, dateKey: string) => void;
+  onToggleChecklistItem: (classId: string, dateKey: string, item: string) => void;
+  onToggleReview: (reviewId: string) => void;
+  onOpenFocusTimer: (label: string) => void;
+  onNavigateToStudies: () => void;
+  onNavigateToSettings: () => void;
+  user: AuthUser | null;
+  syncState: CloudSyncState;
+  onOpenAuth: () => void;
+}
+
+export function TodayScreen({
+  semester,
+  weekParity,
+  onToggleWeekParity,
+  onSelectWeekParity,
+  classes,
+  subjects,
+  locations,
+  checklistStates,
+  dueReviews,
+  topics,
+  pendingReviewsCount,
+  selectedClassId,
+  previewMondayOnWeekend,
+  onTogglePreviewMonday,
+  onOpenClassDetail,
+  onToggleChecklistItem,
+  onToggleReview,
+  onOpenFocusTimer,
+  onNavigateToStudies,
+  onNavigateToSettings,
+  user,
+  syncState,
+  onOpenAuth,
+}: TodayScreenProps) {
+  const now = new Date();
+  const todayKey = toDateKey(now);
+  const isoWeekday = getIsoWeekday(now);
+  const isWeekend = isoWeekday > 5;
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+
+  const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+  const locationMap = new Map(locations.map((l) => [l.id, l]));
+  const topicMap = new Map(topics.map((t) => [t.id, t]));
+
+  const nextPractice = findNextPractice(
+    classes,
+    isoWeekday,
+    isWeekend ? 0 : currentMinutes,
+    weekParity,
+  );
+
+  const effectiveDay: DayOfWeek | null = isWeekend
+    ? previewMondayOnWeekend
+      ? 1
+      : null
+    : (isoWeekday as DayOfWeek);
+
+  const dayClasses = effectiveDay ? getClassesForDay(classes, effectiveDay, weekParity) : [];
+  const fullTimeline = computeDayTimeline(dayClasses);
+  const mobileTimeline = fullTimeline.filter((block) => {
+    if (
+      block.kind === "class" &&
+      nextPractice &&
+      nextPractice.isToday &&
+      block.classSession?.id === nextPractice.classSession.id
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  const nextPracticeSubject = nextPractice
+    ? subjectMap.get(nextPractice.classSession.subjectId)
+    : undefined;
+  const nextPracticeLocation =
+    nextPractice && nextPractice.classSession.locationId
+      ? locationMap.get(nextPractice.classSession.locationId)
+      : undefined;
+
+  const nextChecklistItems = nextPracticeLocation?.defaultChecklist ?? [];
+  const nextChecklistTotal = nextChecklistItems.length;
+  const nextChecklistState = nextPractice
+    ? checklistStates.find(
+        (c) => c.classId === nextPractice.classSession.id && c.dateKey === todayKey,
+      )
+    : undefined;
+  const nextCheckedSet = new Set(nextChecklistState?.checkedItems ?? []);
+  const nextChecklistChecked = nextChecklistItems.filter((item) => nextCheckedSet.has(item)).length;
+
+  return (
+    <div className="flex flex-col min-h-screen">
+      <header className="px-page-margin pt-xl pb-md lg:px-xl lg:pt-xl lg:pb-lg flex items-end justify-between gap-md">
+        <div className="flex flex-col gap-xs min-w-0">
+          <p className="font-label text-label-md text-on-surface-secondary">
+            {formatFullPtDate(now)}
+            {semester ? (
+              <span className="hidden lg:inline">
+                {" "}
+                · Turma {semester.code} · {semester.subgroup}
+              </span>
+            ) : null}
+          </p>
+          <h1 className="font-headline text-headline-lg text-on-surface">Hoje</h1>
+        </div>
+
+        {/* Mobile: cloud sync + pílula Semana A/B */}
+        <div className="lg:hidden flex items-center gap-xs shrink-0">
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            aria-label={user ? "Conta e sincronização na nuvem" : "Entrar para sincronizar"}
+            className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-surface-card border border-outline shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-on-surface-secondary transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <Cloud
+              className={`w-3.5 h-3.5 ${
+                user
+                  ? syncState.status === "error"
+                    ? "text-error"
+                    : "text-primary"
+                  : ""
+              }`}
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleWeekParity}
+            aria-label="Alternar semana quinzenal"
+            className="inline-flex items-center gap-xs px-md py-xs rounded-full bg-surface-card border border-outline shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-on-surface-secondary transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <span className="font-label text-label-sm">
+              {weekParity === "week_a" ? "Semana A" : "Semana B"}
+            </span>
+            <ArrowLeftRight className="w-3.5 h-3.5 text-primary" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* iPad / Desktop: Segmented Control */}
+        <div
+          role="tablist"
+          aria-label="Alternar semana quinzenal"
+          className="hidden lg:inline-flex p-xs bg-surface-subtle border border-outline rounded-md gap-xs shrink-0"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={weekParity === "week_a"}
+            onClick={() => onSelectWeekParity("week_a")}
+            className={`px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+              weekParity === "week_a"
+                ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                : "text-on-surface-secondary hover:text-on-surface"
+            }`}
+          >
+            Semana A
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={weekParity === "week_b"}
+            onClick={() => onSelectWeekParity("week_b")}
+            className={`px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+              weekParity === "week_b"
+                ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                : "text-on-surface-secondary hover:text-on-surface"
+            }`}
+          >
+            Semana B
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 px-page-margin pb-24 lg:px-xl lg:pb-xl flex flex-col gap-lg">
+        {!semester ? (
+          <section className="bg-surface-card border border-outline rounded-lg p-page-margin flex flex-col gap-sm">
+            <h2 className="font-title text-title-md text-on-surface">Nenhum período ativo</h2>
+            <p className="font-body text-body-md text-on-surface-secondary">
+              Crie ou ative um período acadêmico em Ajustes para visualizar seu radar diário.
+            </p>
+            <button
+              type="button"
+              onClick={onNavigateToSettings}
+              className="self-start px-md py-sm bg-primary text-on-primary rounded-md font-label text-body-medium"
+            >
+              Abrir Ajustes
+            </button>
+          </section>
+        ) : (
+          <div className="flex flex-col gap-lg lg:grid lg:grid-cols-[1.85fr_1fr] lg:gap-xl lg:items-start">
+            {/* Mobile Hero: Próxima Prática (< lg) */}
+            <section aria-labelledby="section-next-practice" className="lg:hidden flex flex-col gap-sm">
+              <div className="flex items-center justify-between">
+                <h2
+                  id="section-next-practice"
+                  className="font-label text-label-sm text-on-surface-secondary uppercase tracking-wider"
+                >
+                  Próxima Prática
+                </h2>
+                <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+                  {semester.code} · {semester.subgroup}
+                </span>
+              </div>
+
+              {nextPractice ? (
+                <article className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex">
+                  <div className="w-[3px] shrink-0 bg-practice" aria-hidden="true" />
+                  <div className="p-page-margin flex-1 flex flex-col gap-md">
+                    <div className="flex flex-col gap-sm">
+                      <span
+                        role="status"
+                        className="self-start inline-flex items-center px-sm py-xs rounded-full bg-practice-container text-on-practice-container font-label text-label-sm uppercase tracking-wider"
+                      >
+                        {nextPractice.classSession.frequency === "weekly"
+                          ? "PRÁTICA SEMANAL"
+                          : "PRÁTICA QUINZENAL"}{" "}
+                        • {nextPractice.classSession.groupLabel}
+                      </span>
+
+                      <h3 className="font-title text-title-md text-on-surface">
+                        {nextPracticeSubject?.name ?? "Prática Clínica"}
+                      </h3>
+
+                      <div className="flex items-center gap-xs text-on-surface-secondary">
+                        <Clock className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                        <p className="font-body text-body-md text-on-surface-secondary tabular-nums">
+                          {!nextPractice.isToday
+                            ? `${getWeekdayMediumName(nextPractice.dayOfWeek)}, `
+                            : ""}
+                          {nextPractice.classSession.startTime} – {nextPractice.classSession.endTime} •{" "}
+                          {nextPracticeLocation?.name ?? nextPractice.classSession.roomOrObs}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-sm pt-xs">
+                      {nextPracticeLocation?.mapsUrl ? (
+                        <a
+                          href={nextPracticeLocation.mapsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-xs px-md py-sm bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 active:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        >
+                          <Navigation className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                          <span>Abrir no Maps</span>
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onOpenClassDetail(nextPractice.classSession, todayKey)}
+                          className="inline-flex items-center justify-center gap-xs px-md py-sm bg-primary text-on-primary rounded-md font-label text-body-medium"
+                        >
+                          <span>Ver detalhes</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => onOpenClassDetail(nextPractice.classSession, todayKey)}
+                        className="inline-flex items-center justify-center gap-xs px-md py-sm bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium tabular-nums transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        <ListChecks
+                          className="w-3.5 h-3.5 text-primary shrink-0"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                        <span>
+                          Checklist ({nextChecklistChecked}/{nextChecklistTotal})
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              ) : (
+                <article className="bg-surface-card border border-outline rounded-lg p-page-margin">
+                  <p className="font-body text-body-md text-on-surface-secondary">
+                    Nenhuma prática cadastrada para este período.
+                  </p>
+                </article>
+              )}
+            </section>
+
+            {/* Coluna Esquerda (65% no lg:): Linha do Tempo do Dia */}
+            <section aria-labelledby="section-timeline" className="flex flex-col gap-md">
+              <div className="flex items-center justify-between">
+                <h2 id="section-timeline" className="font-title text-title-md text-on-surface">
+                  {isWeekend && previewMondayOnWeekend
+                    ? "Prévia de Segunda-feira"
+                    : "Linha do Tempo do Dia"}
+                </h2>
+                <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+                  <span className="lg:hidden">
+                    {mobileTimeline.length} {mobileTimeline.length === 1 ? "bloco" : "blocos"}
+                  </span>
+                  <span className="hidden lg:inline">
+                    {fullTimeline.length} {fullTimeline.length === 1 ? "bloco" : "blocos"}
+                  </span>
+                </span>
+              </div>
+
+              {isWeekend && !previewMondayOnWeekend ? (
+                <article className="bg-surface-card border border-outline rounded-lg p-page-margin flex flex-col gap-sm">
+                  <div className="flex items-center gap-sm text-on-surface">
+                    <Calendar className="w-4 h-4 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                    <h3 className="font-title text-title-md text-on-surface">
+                      Fim de semana sem aulas regulares
+                    </h3>
+                  </div>
+                  <p className="font-body text-body-md text-on-surface-secondary">
+                    Aproveite para colocar as revisões espaçadas em dia ou visualizar a linha do
+                    tempo da próxima segunda-feira.
+                  </p>
+                  <div className="flex items-center gap-sm pt-xs">
+                    <button
+                      type="button"
+                      onClick={onTogglePreviewMonday}
+                      className="px-md py-sm bg-surface-subtle text-on-surface border border-outline rounded-md font-label text-body-medium hover:bg-outline/40"
+                    >
+                      Ver prévia de Segunda
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenFocusTimer("Estudo de fim de semana")}
+                      className="px-md py-sm bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
+                    >
+                      Iniciar foco
+                    </button>
+                  </div>
+                </article>
+              ) : (
+                <>
+                  {isWeekend && previewMondayOnWeekend ? (
+                    <button
+                      type="button"
+                      onClick={onTogglePreviewMonday}
+                      className="self-start font-label text-label-sm text-primary hover:underline"
+                    >
+                      Voltar para visão de fim de semana
+                    </button>
+                  ) : null}
+
+                  {/* Timeline Mobile (< lg) */}
+                  <div className="lg:hidden flex flex-col gap-md">
+                    {mobileTimeline.length === 0 ? (
+                      <article className="bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex flex-col gap-sm">
+                        <p className="font-body text-body-md text-on-surface-secondary">
+                          Nenhuma atividade restante agendada para hoje.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => onOpenFocusTimer("Sessão livre de estudos")}
+                          className="self-start inline-flex items-center gap-xs font-label text-label-md text-primary"
+                        >
+                          <Play className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                          <span>Iniciar bloco de foco</span>
+                        </button>
+                      </article>
+                    ) : (
+                      mobileTimeline.map((block) => {
+                        if (block.kind === "free") {
+                          return (
+                            <div key={block.id} className="grid grid-cols-[48px_1fr] gap-md items-start">
+                              <div className="pt-xs flex flex-col items-end tabular-nums">
+                                <span className="font-label text-label-md text-on-surface">
+                                  {block.startTime}
+                                </span>
+                                <span className="font-label text-label-sm text-on-surface-secondary">
+                                  {block.endTime}
+                                </span>
+                              </div>
+
+                              <article className="bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-md flex flex-col gap-sm">
+                                <div className="flex items-start justify-between gap-sm">
+                                  <span
+                                    role="status"
+                                    className="inline-flex items-center px-sm py-xs rounded-full bg-surface-card border border-outline text-on-surface-secondary font-label text-label-sm uppercase tracking-wider"
+                                  >
+                                    Janela Livre
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onOpenFocusTimer(
+                                        `${block.startTime} – ${block.endTime} • ${block.label ?? ""}`,
+                                      )
+                                    }
+                                    className="inline-flex items-center gap-xs font-label text-label-md text-primary transition-opacity duration-120 ease-out hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                  >
+                                    <Play className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                    <span>Iniciar foco</span>
+                                  </button>
+                                </div>
+                                <p className="font-body text-body-md text-on-surface text-pretty tabular-nums">
+                                  {block.label}
+                                </p>
+                              </article>
+                            </div>
+                          );
+                        }
+
+                        const cls = block.classSession!;
+                        const subject = subjectMap.get(cls.subjectId);
+                        const location = cls.locationId ? locationMap.get(cls.locationId) : undefined;
+                        const isPractice = cls.classType === "practice";
+                        const prof = cls.professorOverride || subject?.professor || "A definir";
+
+                        return (
+                          <div key={block.id} className="grid grid-cols-[48px_1fr] gap-md items-start">
+                            <div className="pt-xs flex flex-col items-end tabular-nums">
+                              <span className="font-label text-label-md text-on-surface">
+                                {cls.startTime}
+                              </span>
+                              <span className="font-label text-label-sm text-on-surface-secondary">
+                                {cls.endTime}
+                              </span>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => onOpenClassDetail(cls, todayKey)}
+                              className="w-full text-left bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            >
+                              <div
+                                className={`w-[3px] shrink-0 ${isPractice ? "bg-practice" : "bg-theory"}`}
+                                aria-hidden="true"
+                              />
+                              <div className="p-md flex-1 flex flex-col gap-xs min-w-0">
+                                <div className="flex items-start justify-between gap-sm">
+                                  <h3 className="font-title text-title-md text-on-surface truncate">
+                                    {subject?.name ?? "Disciplina"}
+                                  </h3>
+                                  <span
+                                    className={`shrink-0 inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${
+                                      isPractice
+                                        ? "bg-practice-container text-on-practice-container"
+                                        : "bg-theory-container text-theory"
+                                    }`}
+                                  >
+                                    {isPractice ? "Prática" : "Teórica"}
+                                  </span>
+                                </div>
+                                <p className="font-body text-body-md text-on-surface-secondary truncate">
+                                  {location?.name ?? cls.roomOrObs} • {cls.groupLabel}
+                                </p>
+                                <div className="flex items-center gap-xs pt-xs text-on-surface-secondary">
+                                  <User className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                  <span className="font-label text-label-md text-on-surface-secondary truncate">
+                                    Prof. {prof}
+                                  </span>
+                                </div>
+                              </div>
+                            </button>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {/* Timeline Completa iPad / Desktop (lg:) */}
+                  <div className="hidden lg:flex flex-col gap-md">
+                    {fullTimeline.length === 0 ? (
+                      <article className="bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex items-center justify-between gap-md">
+                        <p className="font-body text-body-md text-on-surface-secondary">
+                          Nenhuma aula agendada para este dia na semana selecionada.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => onOpenFocusTimer("Sessão livre de estudos")}
+                          className="shrink-0 inline-flex items-center gap-xs px-md py-sm bg-surface-card text-primary border border-outline rounded-md font-label text-body-medium hover:bg-surface-subtle"
+                        >
+                          <Play className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                          <span>Iniciar foco</span>
+                        </button>
+                      </article>
+                    ) : (
+                      fullTimeline.map((block) => {
+                        if (block.kind === "free") {
+                          return (
+                            <div key={block.id} className="grid grid-cols-[96px_1fr] gap-md items-start">
+                              <div className="pt-md flex flex-col items-end tabular-nums">
+                                <span className="font-label text-label-md text-on-surface">
+                                  {block.startTime} – {block.endTime}
+                                </span>
+                                <span className="font-label text-label-sm text-on-surface-secondary">
+                                  {formatCompactDuration(block.durationMinutes)}
+                                </span>
+                              </div>
+
+                              <article className="bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex items-center justify-between gap-md">
+                                <div className="flex flex-col gap-xs">
+                                  <span
+                                    role="status"
+                                    className="self-start inline-flex items-center px-sm py-xs rounded-full bg-surface-card border border-outline text-on-surface-secondary font-label text-label-sm uppercase tracking-wider"
+                                  >
+                                    Janela Livre
+                                  </span>
+                                  <p className="font-body text-body-md text-on-surface tabular-nums">
+                                    {block.label}
+                                  </p>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onOpenFocusTimer(
+                                      `${block.startTime} – ${block.endTime} • ${block.label ?? ""}`,
+                                    )
+                                  }
+                                  className="shrink-0 inline-flex items-center gap-xs px-md py-sm bg-surface-card text-primary border border-outline rounded-md font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                >
+                                  <Play className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                  <span>Iniciar foco</span>
+                                </button>
+                              </article>
+                            </div>
+                          );
+                        }
+
+                        const cls = block.classSession!;
+                        const subject = subjectMap.get(cls.subjectId);
+                        const location = cls.locationId ? locationMap.get(cls.locationId) : undefined;
+                        const isPractice = cls.classType === "practice";
+                        const prof = cls.professorOverride || subject?.professor || "A definir";
+                        const isSelected = selectedClassId === cls.id;
+                        const freqBadge = isPractice
+                          ? cls.frequency === "weekly"
+                            ? "Prática Semanal"
+                            : "Prática Quinzenal"
+                          : "Teórica";
+
+                        return (
+                          <div key={block.id} className="grid grid-cols-[96px_1fr] gap-md items-start">
+                            <div className="pt-md flex flex-col items-end tabular-nums">
+                              <span className="font-label text-label-md text-on-surface">
+                                {cls.startTime} – {cls.endTime}
+                              </span>
+                              <span className="font-label text-label-sm text-on-surface-secondary">
+                                {formatCompactDuration(block.durationMinutes)}
+                              </span>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => onOpenClassDetail(cls, todayKey)}
+                              className={`w-full text-left bg-surface-card rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                                isSelected ? "border-2 border-primary" : "border border-outline"
+                              }`}
+                            >
+                              <div
+                                className={`w-[3px] shrink-0 ${isPractice ? "bg-practice" : "bg-theory"}`}
+                                aria-hidden="true"
+                              />
+                              <div className="p-page-margin flex-1 flex flex-col gap-xs min-w-0">
+                                <div className="flex items-center justify-between gap-sm">
+                                  <h3 className="font-title text-title-md text-on-surface truncate">
+                                    {subject?.name ?? "Disciplina"}
+                                  </h3>
+                                  <span
+                                    className={`shrink-0 inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${
+                                      isPractice
+                                        ? "bg-practice-container text-on-practice-container"
+                                        : "bg-theory-container text-theory"
+                                    }`}
+                                  >
+                                    {freqBadge}
+                                  </span>
+                                </div>
+                                <p className="font-body text-body-md text-on-surface-secondary truncate">
+                                  {location?.name ?? cls.roomOrObs} • {cls.groupLabel}
+                                </p>
+                                <div className="flex items-center gap-xs pt-xs text-on-surface-secondary">
+                                  <User className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                  <span className="font-label text-label-md text-on-surface-secondary truncate">
+                                    Prof. {prof}
+                                  </span>
+                                </div>
+                              </div>
+                            </button>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </>
+              )}
+            </section>
+
+            {/* Mobile Footer Card: Revisões de Hoje (< lg) */}
+            <section aria-labelledby="section-reviews" className="lg:hidden">
+              <h2 id="section-reviews" className="sr-only">
+                Revisões de Hoje
+              </h2>
+              <button
+                type="button"
+                onClick={onNavigateToStudies}
+                className="w-full text-left bg-warning-container border border-outline rounded-lg px-page-margin py-md flex items-center justify-between gap-md transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <div className="flex items-center gap-md">
+                  <div className="w-8 h-8 rounded-md bg-surface-card border border-outline flex items-center justify-center text-warning shrink-0">
+                    <BellRing className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                  </div>
+                  <div className="flex flex-col">
+                    <span className="font-label text-label-sm text-warning uppercase tracking-wider">
+                      Revisões de Hoje
+                    </span>
+                    <span className="font-body text-body-medium text-on-surface tabular-nums">
+                      {pendingReviewsCount === 0
+                        ? "Nenhuma revisão espaçada pendente"
+                        : pendingReviewsCount === 1
+                          ? "1 revisão espaçada pendente"
+                          : `${pendingReviewsCount} revisões espaçadas pendentes`}
+                    </span>
+                  </div>
+                </div>
+                <ArrowRight className="w-4 h-4 text-warning shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </section>
+
+            {/* Coluna Direita (35% no lg:): Painel Lateral Fixo de Ação */}
+            <aside
+              aria-label="Ações e revisões do dia"
+              className="hidden lg:flex flex-col gap-md sticky top-6"
+            >
+              {/* Card 1: Próxima Prática & Checklist Expandido */}
+              <article className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col">
+                <div className="w-full h-[3px] bg-practice" aria-hidden="true" />
+                {nextPractice ? (
+                  <div className="p-page-margin flex flex-col gap-md">
+                    <div className="flex flex-col gap-xs">
+                      <span className="font-label text-label-sm text-on-practice-container uppercase tracking-wider">
+                        Próxima Prática & Checklist
+                      </span>
+                      <h2 className="font-title text-title-md text-on-surface">
+                        {nextPracticeSubject?.name ?? "Prática Clínica"} •{" "}
+                        {nextPracticeLocation?.name ?? nextPractice.classSession.roomOrObs}
+                      </h2>
+                      <p className="font-label text-label-md text-on-surface-secondary tabular-nums">
+                        {!nextPractice.isToday
+                          ? `${getWeekdayMediumName(nextPractice.dayOfWeek)}, `
+                          : "Hoje, "}
+                        {nextPractice.classSession.startTime} – {nextPractice.classSession.endTime}
+                      </p>
+                    </div>
+
+                    {nextPracticeLocation?.mapsUrl ? (
+                      <a
+                        href={nextPracticeLocation.mapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full inline-flex items-center justify-center gap-xs px-page-margin py-sm bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        <Navigation className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                        <span>Abrir no Maps</span>
+                      </a>
+                    ) : null}
+
+                    {nextChecklistItems.length > 0 ? (
+                      <div className="pt-sm border-t border-outline flex flex-col gap-sm">
+                        <div className="flex items-center justify-between">
+                          <span className="font-label text-label-sm text-on-surface-secondary uppercase tracking-wider">
+                            Checklist
+                          </span>
+                          <span className="font-label text-label-sm text-primary tabular-nums">
+                            {nextChecklistChecked}/{nextChecklistTotal}
+                          </span>
+                        </div>
+
+                        <ul className="flex flex-col gap-xs">
+                          {nextChecklistItems.map((item) => {
+                            const checked = nextCheckedSet.has(item);
+                            return (
+                              <li key={item}>
+                                <button
+                                  type="button"
+                                  role="checkbox"
+                                  aria-checked={checked}
+                                  onClick={() =>
+                                    onToggleChecklistItem(
+                                      nextPractice.classSession.id,
+                                      todayKey,
+                                      item,
+                                    )
+                                  }
+                                  className="w-full flex items-center gap-sm py-xs text-left rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                >
+                                  <span
+                                    className={`w-4 h-4 rounded-sm flex items-center justify-center shrink-0 transition-colors duration-120 ease-out ${
+                                      checked
+                                        ? "bg-primary border border-primary"
+                                        : "bg-surface-card border border-outline-dashed"
+                                    }`}
+                                  >
+                                    {checked ? (
+                                      <Check
+                                        className="w-3 h-3 text-on-primary"
+                                        strokeWidth={2.5}
+                                        aria-hidden="true"
+                                      />
+                                    ) : null}
+                                  </span>
+                                  <span
+                                    className={`font-body text-body-md ${
+                                      checked
+                                        ? "text-on-surface-secondary line-through"
+                                        : "text-on-surface"
+                                    }`}
+                                  >
+                                    {item}
+                                  </span>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="p-page-margin">
+                    <p className="font-body text-body-md text-on-surface-secondary">
+                      Nenhuma prática cadastrada para este período.
+                    </p>
+                  </div>
+                )}
+              </article>
+
+              {/* Card 2: Revisões de Hoje Acionáveis */}
+              <article className="bg-warning-container border border-outline rounded-lg p-page-margin flex flex-col gap-sm">
+                <div className="flex items-center justify-between gap-sm">
+                  <div className="flex items-center gap-xs">
+                    <BellRing className="w-4 h-4 text-warning shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                    <h2 className="font-title text-title-md text-on-surface">Revisões de Hoje</h2>
+                  </div>
+                  <span className="font-label text-label-sm text-warning tabular-nums">
+                    {pendingReviewsCount}{" "}
+                    {pendingReviewsCount === 1 ? "pendente" : "pendentes"}
+                  </span>
+                </div>
+
+                {dueReviews.length === 0 ? (
+                  <div className="flex items-center justify-between gap-sm pt-xs">
+                    <p className="font-body text-body-md text-on-surface-secondary">
+                      Nenhuma revisão pendente para hoje.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onNavigateToStudies}
+                      className="font-label text-label-sm text-primary hover:underline shrink-0"
+                    >
+                      Ver estudos
+                    </button>
+                  </div>
+                ) : (
+                  <ul className="flex flex-col gap-xs">
+                    {dueReviews.map((review) => {
+                      const topic = topicMap.get(review.topicId);
+                      const subject = topic ? subjectMap.get(topic.subjectId) : undefined;
+                      const isDone = review.completedAt !== null;
+
+                      return (
+                        <li key={review.id}>
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={isDone}
+                            aria-label={`Marcar ${topic?.title ?? "revisão"} como revisado`}
+                            onClick={() => onToggleReview(review.id)}
+                            className="w-full bg-surface-card border border-outline rounded-md p-sm flex items-center gap-sm text-left transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          >
+                            <span
+                              className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors duration-120 ease-out ${
+                                isDone
+                                  ? "bg-primary border-primary"
+                                  : "border-outline-dashed bg-surface-card"
+                              }`}
+                            >
+                              {isDone ? (
+                                <Check
+                                  className="w-2.5 h-2.5 text-on-primary"
+                                  strokeWidth={2.5}
+                                  aria-hidden="true"
+                                />
+                              ) : null}
+                            </span>
+                            <div className="flex-1 min-w-0">
+                              <p
+                                className={`font-body text-body-medium truncate ${
+                                  isDone
+                                    ? "line-through text-on-surface-secondary"
+                                    : "text-on-surface"
+                                }`}
+                              >
+                                {topic?.title ?? "Tema de estudo"}
+                              </p>
+                              <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+                                {subject?.name ?? "Disciplina"} • {review.intervalDays}d
+                              </span>
+                            </div>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </article>
+            </aside>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

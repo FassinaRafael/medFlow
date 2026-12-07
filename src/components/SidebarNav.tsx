@@ -1,0 +1,205 @@
+import { useState } from "react";
+import type { User } from "@supabase/supabase-js";
+import {
+  Activity,
+  BookOpen,
+  CalendarCheck,
+  CalendarDays,
+  ChevronDown,
+  Cloud,
+  Settings,
+  Stethoscope,
+} from "lucide-react";
+import type { CloudSyncState } from "../lib/cloudSync";
+import type { AppOverlayView, AppTab, Semester, WeekParity } from "../types/domain";
+
+interface SidebarNavProps {
+  semesters: Semester[];
+  selectedSemester: Semester | undefined;
+  onSelectSemester: (semesterId: string) => void;
+  activeTab: AppTab;
+  overlay: AppOverlayView;
+  onSelectTab: (tab: AppTab) => void;
+  onOpenSettings: () => void;
+  onOpenAuth: () => void;
+  user: User | null;
+  syncState: CloudSyncState;
+  weekParity: WeekParity;
+  onToggleWeekParity: () => void;
+  pendingReviewsCount: number;
+}
+
+const NAV_ITEMS: Array<{
+  id: AppTab;
+  label: string;
+  Icon: typeof CalendarCheck;
+}> = [
+  { id: "hoje", label: "Hoje", Icon: CalendarCheck },
+  { id: "grade", label: "Grade", Icon: CalendarDays },
+  { id: "estudos", label: "Estudos", Icon: BookOpen },
+  { id: "pratica", label: "Prática", Icon: Stethoscope },
+];
+
+export function SidebarNav({
+  semesters,
+  selectedSemester,
+  onSelectSemester,
+  activeTab,
+  overlay,
+  onSelectTab,
+  onOpenSettings,
+  onOpenAuth,
+  user,
+  syncState,
+  weekParity,
+  onToggleWeekParity,
+  pendingReviewsCount,
+}: SidebarNavProps) {
+  const [semesterMenuOpen, setSemesterMenuOpen] = useState(false);
+  const isSettingsActive = overlay === "settings" || overlay === "import";
+
+  return (
+    <aside
+      aria-label="Navegação lateral"
+      className="hidden lg:flex w-[220px] shrink-0 sticky top-0 h-screen bg-surface-card border-r border-outline p-page-margin flex-col justify-between z-30"
+    >
+      <div className="flex flex-col gap-xl">
+        {/* Topo: Logo + Seletor de Período */}
+        <div className="flex flex-col gap-md relative">
+          <div className="flex items-center gap-sm">
+            <div className="w-7 h-7 rounded-md bg-primary text-on-primary flex items-center justify-center shrink-0">
+              <Activity className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+            </div>
+            <span className="font-title text-title-md text-on-surface">MedFlow</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSemesterMenuOpen((o) => !o)}
+            aria-label="Selecionar período acadêmico"
+            aria-expanded={semesterMenuOpen}
+            className="w-full flex items-center justify-between px-md py-sm bg-surface border border-outline rounded-md text-on-surface font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <span className="truncate">{selectedSemester?.shortName ?? "Selecionar"}</span>
+            <ChevronDown
+              className="w-4 h-4 text-on-surface-secondary shrink-0"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+          </button>
+
+          {semesterMenuOpen ? (
+            <div
+              role="menu"
+              className="absolute left-0 top-[78px] z-40 w-full bg-surface-card border border-outline rounded-lg shadow-[0_8px_24px_rgba(15,23,42,0.12)] py-xs"
+            >
+              {semesters.map((sem) => (
+                <button
+                  key={sem.id}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    onSelectSemester(sem.id);
+                    setSemesterMenuOpen(false);
+                  }}
+                  className={`w-full text-left px-md py-sm flex items-center justify-between gap-xs font-body text-body-md hover:bg-surface-subtle ${
+                    sem.id === selectedSemester?.id ? "text-primary font-medium" : "text-on-surface"
+                  }`}
+                >
+                  <span className="truncate">{sem.shortName}</span>
+                  {sem.isArchived ? (
+                    <span className="font-label text-label-sm text-on-surface-muted">Arquivo</span>
+                  ) : sem.isActive ? (
+                    <span className="font-label text-label-sm text-on-practice-container">Ativo</span>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        {/* Menu Principal */}
+        <nav aria-label="Navegação principal" className="flex flex-col gap-xs">
+          {NAV_ITEMS.map(({ id, label, Icon }) => {
+            const isActive = !isSettingsActive && activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onSelectTab(id)}
+                aria-current={isActive ? "page" : undefined}
+                className={`w-full flex items-center justify-between gap-md px-md py-sm rounded-md font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  isActive
+                    ? "bg-primary-container text-on-primary-container"
+                    : "text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
+                }`}
+              >
+                <span className="flex items-center gap-md">
+                  <Icon className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{label}</span>
+                </span>
+                {id === "estudos" && pendingReviewsCount > 0 ? (
+                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-xs rounded-full bg-warning-container text-warning font-label text-label-sm tabular-nums">
+                    {pendingReviewsCount}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Rodapé da Sidebar */}
+      <div className="pt-page-margin border-t border-outline flex flex-col gap-sm">
+        <button
+          type="button"
+          onClick={onToggleWeekParity}
+          aria-label="Alternar ciclo Semana A ou Semana B"
+          className="w-full flex items-center justify-between px-sm py-xs rounded-md transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <span className="font-label text-label-sm text-on-surface-secondary">Ciclo ativo</span>
+          <span className="inline-flex items-center px-sm py-xs rounded-full bg-practice-container text-on-practice-container font-label text-label-sm">
+            {weekParity === "week_a" ? "Semana A" : "Semana B"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenAuth}
+          className="w-full flex items-center justify-between gap-sm px-md py-sm rounded-md text-on-surface-secondary font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <span className="flex items-center gap-md min-w-0">
+            <Cloud
+              className={`w-4 h-4 shrink-0 ${
+                user
+                  ? syncState.status === "error"
+                    ? "text-error"
+                    : "text-primary"
+                  : ""
+              }`}
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <span className="truncate">
+              {user ? user.email?.split("@")[0] || "Conectado" : "Entrar para sincronizar"}
+            </span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          aria-current={isSettingsActive ? "page" : undefined}
+          className={`w-full flex items-center gap-md px-md py-sm rounded-md font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+            isSettingsActive
+              ? "bg-primary-container text-on-primary-container"
+              : "text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
+          }`}
+        >
+          <Settings className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+          <span>Ajustes e Gestão</span>
+        </button>
+      </div>
+    </aside>
+  );
+}

@@ -1,0 +1,136 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { toDateKey } from "../lib/dateUtils";
+import type { StudyTopic, Subject } from "../types/domain";
+import { ModalSheet } from "./ModalSheet";
+
+interface StudyTopicModalProps {
+  open: boolean;
+  semesterId: string;
+  defaultSubjectId?: string;
+  subjects: Subject[];
+  onClose: () => void;
+  onSave: (payload: Omit<StudyTopic, "id">) => Promise<void>;
+}
+
+export function StudyTopicModal({
+  open,
+  semesterId,
+  defaultSubjectId,
+  subjects,
+  onClose,
+  onSave,
+}: StudyTopicModalProps) {
+  const [subjectId, setSubjectId] = useState("");
+  const [title, setTitle] = useState("");
+  const [studiedAt, setStudiedAt] = useState(toDateKey(new Date()));
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setSubjectId(defaultSubjectId || subjects[0]?.id || "");
+    setTitle("");
+    setStudiedAt(toDateKey(new Date()));
+    setError(null);
+  }, [open, defaultSubjectId, subjects]);
+
+  const handleSubmit = async (e: FormEvent): Promise<void> => {
+    e.preventDefault();
+    setError(null);
+    if (!subjectId) {
+      setError("Cadastre ou selecione uma disciplina.");
+      return;
+    }
+    if (title.trim().length < 2) {
+      setError("Informe o tema estudado.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await onSave({
+        semesterId,
+        subjectId,
+        title: title.trim(),
+        studiedAt,
+      });
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao registrar tema.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <ModalSheet
+      open={open}
+      onClose={onClose}
+      title="Registrar tema estudado"
+      subtitle="Gera automaticamente revisões espaçadas em D+1, D+7 e D+15"
+    >
+      <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-md">
+        {error ? (
+          <p role="alert" className="px-md py-sm rounded-md bg-error-container text-error font-body text-body-md">
+            {error}
+          </p>
+        ) : null}
+
+        <div className="flex flex-col gap-xs">
+          <label htmlFor="topic-subject" className="font-label text-label-md text-on-surface">
+            Disciplina
+          </label>
+          <select
+            id="topic-subject"
+            value={subjectId}
+            onChange={(e) => setSubjectId(e.target.value)}
+            className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+          >
+            {subjects.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-xs">
+          <label htmlFor="topic-title" className="font-label text-label-md text-on-surface">
+            Tema / Conteúdo
+          </label>
+          <input
+            id="topic-title"
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Ex.: Abdome Agudo Perfurativo"
+            required
+            className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+          />
+        </div>
+
+        <div className="flex flex-col gap-xs">
+          <label htmlFor="topic-date" className="font-label text-label-md text-on-surface">
+            Data do estudo inicial
+          </label>
+          <input
+            id="topic-date"
+            type="date"
+            value={studiedAt}
+            onChange={(e) => setStudiedAt(e.target.value)}
+            required
+            className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface tabular-nums focus:border-primary focus:outline-none"
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={submitting}
+          className="w-full inline-flex items-center justify-center px-page-margin py-sm bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+        >
+          {submitting ? "Gerando revisões..." : "Salvar e agendar revisões"}
+        </button>
+      </form>
+    </ModalSheet>
+  );
+}

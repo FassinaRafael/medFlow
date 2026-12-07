@@ -1,0 +1,240 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { formatShortPtDate } from "../lib/dateUtils";
+import type { ColorToken, StudyTopic, Subject } from "../types/domain";
+import { ModalSheet } from "./ModalSheet";
+
+interface SubjectModalProps {
+  open: boolean;
+  semesterId: string;
+  initialSubject: Subject | null;
+  topics: StudyTopic[];
+  isReadOnly: boolean;
+  onClose: () => void;
+  onSave: (payload: Omit<Subject, "id"> & { id?: string }) => Promise<void>;
+  onDelete?: (subjectId: string) => Promise<void>;
+  onQuickAddTopic?: (subjectId: string) => void;
+  onDeleteTopic?: (topicId: string) => Promise<void>;
+}
+
+export function SubjectModal({
+  open,
+  semesterId,
+  initialSubject,
+  topics,
+  isReadOnly,
+  onClose,
+  onSave,
+  onDelete,
+  onQuickAddTopic,
+  onDeleteTopic,
+}: SubjectModalProps) {
+  const [name, setName] = useState("");
+  const [professor, setProfessor] = useState("");
+  const [colorToken, setColorToken] = useState<ColorToken>("theory");
+  const [targetTopicsCount, setTargetTopicsCount] = useState(10);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    if (initialSubject) {
+      setName(initialSubject.name);
+      setProfessor(initialSubject.professor);
+      setColorToken(initialSubject.colorToken);
+      setTargetTopicsCount(initialSubject.targetTopicsCount);
+    } else {
+      setName("");
+      setProfessor("");
+      setColorToken("theory");
+      setTargetTopicsCount(10);
+    }
+    setError(null);
+  }, [open, initialSubject]);
+
+  const handleSubmit = async (e: FormEvent): Promise<void> => {
+    e.preventDefault();
+    setError(null);
+    if (name.trim().length < 2) {
+      setError("Informe o nome da disciplina.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await onSave({
+        id: initialSubject?.id,
+        semesterId,
+        name: name.trim(),
+        professor: professor.trim() || "A definir",
+        colorToken,
+        targetTopicsCount: Math.max(1, Number(targetTopicsCount) || 10),
+      });
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao salvar disciplina.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <ModalSheet
+      open={open}
+      onClose={onClose}
+      title={initialSubject ? initialSubject.name : "Nova disciplina"}
+      subtitle={
+        initialSubject
+          ? `${topics.length}/${initialSubject.targetTopicsCount} temas estudados`
+          : "Vincular disciplina ao período ativo"
+      }
+    >
+      <div className="flex flex-col gap-lg">
+        {initialSubject ? (
+          <section className="flex flex-col gap-sm">
+            <div className="flex items-center justify-between">
+              <h3 className="font-title text-title-md text-on-surface">Temas estudados</h3>
+              {!isReadOnly && onQuickAddTopic ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onQuickAddTopic(initialSubject.id);
+                  }}
+                  className="inline-flex items-center gap-xs px-sm py-xs bg-primary-container text-primary rounded-md font-label text-label-sm hover:opacity-85"
+                >
+                  <Plus className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Novo tema</span>
+                </button>
+              ) : null}
+            </div>
+
+            {topics.length === 0 ? (
+              <p className="font-body text-body-md text-on-surface-secondary bg-surface border border-outline rounded-md p-md">
+                Nenhum tema registrado nesta disciplina ainda.
+              </p>
+            ) : (
+              <ul className="flex flex-col gap-xs max-h-44 overflow-y-auto">
+                {topics.map((topic) => (
+                  <li
+                    key={topic.id}
+                    className="bg-surface border border-outline rounded-md px-md py-sm flex items-center justify-between gap-sm"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-body text-body-medium text-on-surface truncate">
+                        {topic.title}
+                      </p>
+                      <p className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+                        Estudado em {formatShortPtDate(topic.studiedAt)}
+                      </p>
+                    </div>
+                    {!isReadOnly && onDeleteTopic ? (
+                      <button
+                        type="button"
+                        onClick={() => void onDeleteTopic(topic.id)}
+                        aria-label={`Remover tema ${topic.title}`}
+                        className="w-8 h-8 inline-flex items-center justify-center rounded-md text-on-surface-secondary hover:bg-error-container hover:text-error shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        ) : null}
+
+        {!isReadOnly ? (
+          <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-md">
+            {error ? (
+              <p role="alert" className="px-md py-sm rounded-md bg-error-container text-error font-body text-body-md">
+                {error}
+              </p>
+            ) : null}
+
+            <div className="flex flex-col gap-xs">
+              <label htmlFor="sub-name" className="font-label text-label-md text-on-surface">
+                Nome da disciplina
+              </label>
+              <input
+                id="sub-name"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Ex.: Clínica Médica II"
+                required
+                className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-col gap-xs">
+              <label htmlFor="sub-prof" className="font-label text-label-md text-on-surface">
+                Professor(a) principal
+              </label>
+              <input
+                id="sub-prof"
+                type="text"
+                value={professor}
+                onChange={(e) => setProfessor(e.target.value)}
+                placeholder="Ex.: Prof. Marina Broschetti"
+                className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-sm">
+              <div className="flex flex-col gap-xs">
+                <label htmlFor="sub-color" className="font-label text-label-md text-on-surface">
+                  Categoria visual
+                </label>
+                <select
+                  id="sub-color"
+                  value={colorToken}
+                  onChange={(e) => setColorToken(e.target.value as ColorToken)}
+                  className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+                >
+                  <option value="theory">Teórica (Índigo)</option>
+                  <option value="practice">Prática (Esmeralda)</option>
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-xs">
+                <label htmlFor="sub-target" className="font-label text-label-md text-on-surface">
+                  Meta de temas
+                </label>
+                <input
+                  id="sub-target"
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={targetTopicsCount}
+                  onChange={(e) => setTargetTopicsCount(Number(e.target.value))}
+                  className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface tabular-nums focus:border-primary focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-sm pt-xs">
+              {initialSubject && onDelete ? (
+                <button
+                  type="button"
+                  onClick={() => void onDelete(initialSubject.id).then(onClose)}
+                  className="inline-flex items-center justify-center gap-xs px-md py-sm bg-error-container text-error rounded-md font-label text-body-medium"
+                >
+                  <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Excluir</span>
+                </button>
+              ) : null}
+              <button
+                type="submit"
+                disabled={submitting}
+                className="flex-1 inline-flex items-center justify-center px-page-margin py-sm bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+              >
+                {submitting ? "Salvando..." : initialSubject ? "Atualizar disciplina" : "Criar disciplina"}
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </div>
+    </ModalSheet>
+  );
+}
