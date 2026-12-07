@@ -47,11 +47,11 @@ export function ClassDetailSheet({
       labelledBy="class-sheet-title"
       contentClassName="gap-lg"
     >
-      <header className="flex flex-col gap-sm">
-        <div className="flex items-center justify-between gap-sm">
+      <header className="flex flex-col gap-sm shrink-0">
+        <div className="flex items-center justify-between gap-sm min-w-0">
           <span
             role="status"
-            className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm uppercase tracking-wider ${
+            className={`inline-flex items-center min-w-0 truncate px-sm py-xs rounded-full font-label text-label-sm uppercase tracking-wider ${
               isPractice
                 ? "bg-practice-container text-on-practice-container"
                 : "bg-theory-container text-theory"
@@ -101,6 +101,7 @@ export function ClassDetailSheet({
         </div>
       </header>
 
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain -mx-1 px-1 flex flex-col gap-lg">
       <div className="bg-surface border border-outline rounded-lg p-md flex flex-col gap-md">
         <div className="flex flex-col gap-xs">
           <div className="flex items-center gap-xs text-on-surface">
@@ -177,7 +178,7 @@ export function ClassDetailSheet({
                       {isChecked ? (
                         <Check
                           className="w-3.5 h-3.5 text-on-primary"
-                          strokeWidth={2.5}
+                          strokeWidth={1.75}
                           aria-hidden="true"
                         />
                       ) : null}
@@ -199,9 +200,12 @@ export function ClassDetailSheet({
         </section>
       ) : (
         <p className="font-body text-body-md text-on-surface-secondary">
-          Observação: {classSession.roomOrObs || "Aula teórica em sala padrão."}
+          Observação:{" "}
+          {classSession.roomOrObs ||
+            (isPractice ? "Local de prática não definido." : "Aula teórica em sala padrão.")}
         </p>
       )}
+      </div>
     </AdaptivePanel>
   );
 }

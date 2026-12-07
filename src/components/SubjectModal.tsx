@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import { formatShortPtDate } from "../lib/dateUtils";
+import { formatDayMonthNumeric, formatShortPtDate } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
-import type { ColorToken, StudyTopic, Subject } from "../types/domain";
+import type { ColorToken, SpacedReview, StudyTopic, Subject } from "../types/domain";
 import { ModalSheet } from "./ModalSheet";
 
 interface SubjectModalProps {
@@ -10,6 +10,7 @@ interface SubjectModalProps {
   semesterId: string;
   initialSubject: Subject | null;
   topics: StudyTopic[];
+  reviews?: SpacedReview[];
   isReadOnly: boolean;
   onClose: () => void;
   onSave: (payload: Omit<Subject, "id"> & { id?: string }) => Promise<void>;
@@ -23,6 +24,7 @@ export function SubjectModal({
   semesterId,
   initialSubject,
   topics,
+  reviews = [],
   isReadOnly,
   onClose,
   onSave,
@@ -146,44 +148,66 @@ export function SubjectModal({
                 Nenhum tema registrado nesta disciplina ainda.
               </p>
             ) : (
-              <ul className="flex flex-col gap-xs max-h-44 overflow-y-auto">
-                {topics.map((topic) => (
-                  <li
-                    key={topic.id}
-                    className="bg-surface border border-outline rounded-md px-md py-sm flex items-center justify-between gap-sm"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-body text-body-medium text-on-surface truncate">
-                        {topic.title}
-                      </p>
-                      <p className="font-label text-label-sm text-on-surface-secondary tabular-nums">
-                        Estudado em {formatShortPtDate(topic.studiedAt)}
-                      </p>
-                    </div>
-                    {!isReadOnly && onDeleteTopic ? (
-                      confirmDeleteTopicId === topic.id ? (
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => void handleDeleteTopic(topic.id)}
-                          className="px-sm py-xs min-h-[40px] inline-flex items-center justify-center rounded-md bg-error text-on-error font-label text-label-sm shrink-0 hover:opacity-90 disabled:opacity-45"
-                        >
-                          Confirmar
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => setConfirmDeleteTopicId(topic.id)}
-                          aria-label={`Remover tema ${topic.title}`}
-                          className="w-10 h-10 inline-flex items-center justify-center rounded-md text-on-surface-secondary hover:bg-error-container hover:text-error shrink-0 disabled:opacity-45"
-                        >
-                          <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                        </button>
-                      )
-                    ) : null}
-                  </li>
-                ))}
+              <ul className="flex flex-col gap-xs lg:max-h-44 lg:overflow-y-auto">
+                {topics.map((topic) => {
+                  const topicReviews = reviews
+                    .filter((r) => r.topicId === topic.id)
+                    .sort((a, b) => a.intervalDays - b.intervalDays);
+
+                  return (
+                    <li
+                      key={topic.id}
+                      className="bg-surface border border-outline rounded-md px-md py-sm flex items-center justify-between gap-sm"
+                    >
+                      <div className="min-w-0 flex flex-col gap-xs">
+                        <p className="font-body text-body-medium text-on-surface truncate">
+                          {topic.title}
+                        </p>
+                        <p className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+                          Estudado em {formatShortPtDate(topic.studiedAt)}
+                        </p>
+                        {topicReviews.length > 0 ? (
+                          <div className="flex flex-wrap items-center gap-xs">
+                            {topicReviews.map((rev) => (
+                              <span
+                                key={rev.id}
+                                className={`inline-flex items-center px-xs py-0.5 rounded-sm font-label text-label-sm tabular-nums ${
+                                  rev.completedAt
+                                    ? "bg-practice-container text-on-practice-container"
+                                    : "bg-surface-subtle text-on-surface-secondary"
+                                }`}
+                              >
+                                D+{rev.intervalDays} · {formatDayMonthNumeric(rev.dueDate)}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                      {!isReadOnly && onDeleteTopic ? (
+                        confirmDeleteTopicId === topic.id ? (
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => void handleDeleteTopic(topic.id)}
+                            className="px-sm py-xs min-h-[40px] inline-flex items-center justify-center rounded-md bg-error text-on-error font-label text-label-sm shrink-0 hover:opacity-90 disabled:opacity-45"
+                          >
+                            Confirmar
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => setConfirmDeleteTopicId(topic.id)}
+                            aria-label={`Remover tema ${topic.title}`}
+                            className="w-10 h-10 inline-flex items-center justify-center rounded-md text-on-surface-secondary hover:bg-error-container hover:text-error shrink-0 disabled:opacity-45"
+                          >
+                            <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                          </button>
+                        )
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
@@ -250,7 +274,7 @@ export function SubjectModal({
                   id="sub-target"
                   type="number"
                   min={1}
-                  max={100}
+                  max={200}
                   value={targetTopicsCount}
                   onChange={(e) => setTargetTopicsCount(Number(e.target.value))}
                   className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface tabular-nums focus:border-primary focus:outline-none"

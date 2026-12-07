@@ -140,6 +140,12 @@ export function ClassFormModal({
           </p>
         ) : null}
 
+        {subjects.length === 0 ? (
+          <p role="status" className="px-md py-sm rounded-md bg-warning-container border border-outline text-warning font-body text-body-md">
+            Cadastre ao menos uma disciplina na aba Estudos antes de criar uma aula.
+          </p>
+        ) : null}
+
         <div className="flex flex-col gap-xs">
           <label htmlFor="cls-subject" className="font-label text-label-md text-on-surface">
             Disciplina
@@ -147,14 +153,19 @@ export function ClassFormModal({
           <select
             id="cls-subject"
             value={subjectId}
+            disabled={subjects.length === 0}
             onChange={(e) => setSubjectId(e.target.value)}
-            className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+            className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none disabled:opacity-50"
           >
-            {subjects.map((sub) => (
-              <option key={sub.id} value={sub.id}>
-                {sub.name}
-              </option>
-            ))}
+            {subjects.length === 0 ? (
+              <option value="">Nenhuma disciplina cadastrada</option>
+            ) : (
+              subjects.map((sub) => (
+                <option key={sub.id} value={sub.id}>
+                  {sub.name}
+                </option>
+              ))
+            )}
           </select>
         </div>
 
@@ -268,13 +279,23 @@ export function ClassFormModal({
           <select
             id="cls-location"
             value={locationId}
+            disabled={classType === "theory"}
             onChange={(e) => {
               const nextId = e.target.value;
+              const prevLocName = locations.find((l) => l.id === locationId)?.name;
               setLocationId(nextId);
               const found = locations.find((l) => l.id === nextId);
-              if (found) setRoomOrObs(found.name);
+              const trimmedObs = roomOrObs.trim();
+              if (
+                found &&
+                (trimmedObs.length === 0 ||
+                  trimmedObs === "Sala de aula" ||
+                  (prevLocName && trimmedObs === prevLocName))
+              ) {
+                setRoomOrObs(found.name);
+              }
             }}
-            className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+            className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none disabled:opacity-50"
           >
             <option value="">Nenhum (usar sala de aula / observação)</option>
             {locations.map((loc) => (
@@ -341,7 +362,7 @@ export function ClassFormModal({
           ) : null}
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || subjects.length === 0}
             className="flex-1 inline-flex items-center justify-center px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 disabled:opacity-45"
           >
             {submitting ? "Salvando..." : initialClass ? "Salvar alterações" : "Adicionar aula"}

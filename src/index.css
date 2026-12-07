@@ -25,7 +25,7 @@
   --color-study-window-container: #f1f5f9;
   --color-warning: #ae5f05;
   --color-warning-container: #fffbeb;
-  --color-error: #dc2626;
+  --color-error: #b91c1c;
   --color-on-error: #ffffff;
   --color-error-container: #fef2f2;
 
@@ -70,6 +70,18 @@
   select,
   textarea {
     touch-action: manipulation;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  select:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  [role="button"]:focus-visible,
+  [role="checkbox"]:focus-visible,
+  [role="tab"]:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
   }
 }
 

@@ -6,6 +6,7 @@ interface AdaptivePanelProps {
   labelledBy: string;
   children: ReactNode;
   contentClassName?: string;
+  variant?: "drawer" | "dialog";
 }
 
 const FOCUSABLE_SELECTOR = [
@@ -29,6 +30,7 @@ export function AdaptivePanel({
   labelledBy,
   children,
   contentClassName = "gap-md",
+  variant = "drawer",
 }: AdaptivePanelProps) {
   const panelRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -99,9 +101,15 @@ export function AdaptivePanel({
 
   if (!open) return null;
 
+  const isDialog = variant === "dialog";
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-on-surface/40 backdrop-blur-[2px] flex flex-col justify-end lg:flex-row lg:justify-end lg:items-stretch animate-fade-in"
+      className={`fixed inset-0 z-50 bg-on-surface/40 backdrop-blur-[2px] flex flex-col justify-end animate-fade-in ${
+        isDialog
+          ? "lg:items-center lg:justify-center lg:p-xl"
+          : "lg:flex-row lg:justify-end lg:items-stretch"
+      }`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -112,7 +120,11 @@ export function AdaptivePanel({
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
-        className={`w-full max-w-[520px] mx-auto bg-surface-card border-t border-outline shadow-[0_-8px_24px_rgba(15,23,42,0.12)] px-page-margin pt-sm pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] flex flex-col max-h-[90vh] overflow-y-auto overscroll-contain outline-none animate-sheet-up rounded-t-[20px] lg:w-[360px] lg:max-w-none lg:mx-0 lg:h-screen lg:max-h-screen lg:rounded-none lg:border-t-0 lg:border-l lg:border-outline lg:shadow-[-8px_0_24px_rgba(15,23,42,0.10)] lg:p-lg lg:pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] lg:animate-drawer-in ${contentClassName}`}
+        className={`w-full max-w-[520px] mx-auto bg-surface-card border-t border-outline shadow-[0_-8px_24px_rgba(15,23,42,0.12)] px-page-margin pt-sm pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] flex flex-col max-h-[90vh] overflow-hidden overscroll-contain outline-none animate-sheet-up rounded-t-[20px] ${
+          isDialog
+            ? "lg:w-full lg:max-w-[520px] lg:h-auto lg:max-h-[85vh] lg:rounded-lg lg:border lg:border-outline lg:shadow-[0_16px_40px_rgba(15,23,42,0.16)] lg:mx-auto lg:p-lg lg:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] lg:animate-fade-in"
+            : "lg:w-[360px] lg:max-w-none lg:mx-0 lg:h-screen lg:max-h-screen lg:rounded-none lg:border-t-0 lg:border-l lg:border-outline lg:shadow-[-8px_0_24px_rgba(15,23,42,0.10)] lg:p-lg lg:pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] lg:animate-drawer-in"
+        } ${contentClassName}`}
       >
         <div
           className="w-10 h-1 bg-outline-dashed rounded-full mx-auto shrink-0 lg:hidden"

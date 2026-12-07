@@ -35,7 +35,7 @@ export function PracticeNotesScreen({
   const closeSemesterMenu = useCallback(() => setSemesterMenuOpen(false), []);
   const semesterMenuRef = useDismissable<HTMLDivElement>(semesterMenuOpen, closeSemesterMenu);
   const [searchQuery, setSearchQuery] = useState("");
-  const [locationFilter, setLocationFilter] = useState<string>("Todos");
+  const [locationFilter, setLocationFilter] = useState<string>("all");
 
   // Split View state (lg:)
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
@@ -45,7 +45,7 @@ export function PracticeNotesScreen({
   const [draftLocationId, setDraftLocationId] = useState<string>("");
   const [draftSemesterId, setDraftSemesterId] = useState<string>(activeSemesterId);
   const [draftResearchLater, setDraftResearchLater] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "short_title">("idle");
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -67,8 +67,8 @@ export function PracticeNotesScreen({
 
   const currentPeriodLabel =
     selectedSemesterId === "all"
-      ? "Todos os períodos"
-      : semesterMap.get(selectedSemesterId)?.shortName ?? "Todos os períodos";
+      ? "Períodos"
+      : semesterMap.get(selectedSemesterId)?.shortName ?? "Períodos";
 
   const filteredNotes = notes
     .filter((note) => {
@@ -76,11 +76,11 @@ export function PracticeNotesScreen({
         return false;
       }
 
-      if (locationFilter === "#pesquisar") {
+      if (locationFilter === "pesquisar") {
         if (!note.researchLater && !note.tags.includes("pesquisar")) return false;
-      } else if (locationFilter !== "Todos") {
-        const locName = note.locationId ? locationMap.get(note.locationId)?.name : "";
-        if (locName !== locationFilter) return false;
+      } else if (locationFilter.startsWith("loc:")) {
+        const targetLocationId = locationFilter.slice(4);
+        if (note.locationId !== targetLocationId) return false;
       }
 
       const q = searchQuery.trim().toLowerCase();
@@ -118,15 +118,22 @@ export function PracticeNotesScreen({
     pendingNoteRef.current = activeNote;
   }, [activeNote?.id]);
 
+  const flushPendingInlineSave = (): void => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (pendingNoteRef.current && pendingDraftRef.current) {
+      const targetNote = pendingNoteRef.current;
+      const targetDraft = pendingDraftRef.current;
+      pendingDraftRef.current = null;
+      void commitInlineSave(targetNote, targetDraft);
+    }
+  };
+
   useEffect(() => {
     return () => {
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-        if (pendingNoteRef.current && pendingDraftRef.current) {
-          void commitInlineSave(pendingNoteRef.current, pendingDraftRef.current);
-        }
-      }
+      flushPendingInlineSave();
     };
   }, []);
 
@@ -156,7 +163,10 @@ export function PracticeNotesScreen({
     },
   ): Promise<void> => {
     const cleanTitle = next.title.trim();
-    if (cleanTitle.length < 2) return;
+    if (cleanTitle.length < 2) {
+      setSaveStatus("short_title");
+      return;
+    }
     setSaveStatus("saving");
     try {
       await onSaveNote({
@@ -198,6 +208,7 @@ export function PracticeNotesScreen({
   };
 
   const handleCreateInlineNote = async (): Promise<void> => {
+    flushPendingInlineSave();
     setActionError(null);
     const targetSem =
       selectedSemesterId !== "all"
@@ -208,10 +219,9 @@ export function PracticeNotesScreen({
       return;
     }
 
-    const defaultLoc =
-      locationFilter !== "Todos" && locationFilter !== "#pesquisar"
-        ? locations.find((l) => l.name === locationFilter)?.id ?? null
-        : locations[0]?.id ?? null;
+    const defaultLoc = locationFilter.startsWith("loc:")
+      ? locationFilter.slice(4)
+      : locations[0]?.id ?? null;
 
     try {
       const created = await onSaveNote({
@@ -230,7 +240,11 @@ export function PracticeNotesScreen({
     }
   };
 
-  const pillFilters = ["Todos", ...locations.map((l) => l.name), "#pesquisar"];
+  const pillFilters: Array<{ id: string; label: string }> = [
+    { id: "all", label: "Todos" },
+    ...locations.map((l) => ({ id: `loc:${l.id}`, label: l.name })),
+    { id: "pesquisar", label: "#pesquisar" },
+  ];
 
   const activeLocation = activeNote?.locationId
     ? locationMap.get(activeNote.locationId)
@@ -241,7 +255,7 @@ export function PracticeNotesScreen({
     <div className="flex flex-col min-h-screen relative lg:grid lg:grid-cols-[38fr_62fr] lg:h-screen lg:overflow-hidden">
       {/* Coluna Esquerda (Mobile: tela cheia | lg: 38% Lista e Filtros) */}
       <div className="flex flex-col min-h-screen lg:min-h-0 lg:h-full lg:overflow-y-auto lg:bg-surface lg:border-r lg:border-outline">
-        <header className="px-page-margin pt-xl pb-md lg:px-lg lg:pt-lg lg:pb-md flex items-center justify-between gap-sm relative">
+        <header className="px-page-margin pt-xl pb-md lg:px-lg lg:pt-lg lg:pb-md flex flex-wrap items-center justify-between gap-sm relative">
           <h1 className="font-headline text-headline-lg text-on-surface">Caderno de Prática</h1>
 
           <div ref={semesterMenuRef} className="relative">
@@ -250,9 +264,9 @@ export function PracticeNotesScreen({
               onClick={() => setSemesterMenuOpen((o) => !o)}
               aria-label="Filtrar por período"
               aria-expanded={semesterMenuOpen}
-              className="shrink-0 inline-flex items-center gap-xs px-md py-xs rounded-full bg-surface-card border border-outline shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-on-surface-secondary font-label text-label-sm transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="shrink-0 inline-flex items-center gap-xs px-md py-2 min-h-[40px] lg:min-h-0 lg:py-xs rounded-full bg-surface-card border border-outline shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-on-surface-secondary font-label text-label-sm transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <span>{currentPeriodLabel}</span>
+              <span className="truncate max-w-[140px]">{currentPeriodLabel}</span>
               <ChevronDown className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             </button>
 
@@ -372,21 +386,21 @@ export function PracticeNotesScreen({
             className="flex items-center gap-sm overflow-x-auto pb-xs -mx-page-margin px-page-margin no-scrollbar lg:flex-wrap lg:overflow-visible lg:mx-0 lg:px-0 lg:pb-0 lg:gap-xs"
           >
             {pillFilters.map((filter) => {
-              const active = locationFilter === filter;
+              const active = locationFilter === filter.id;
               return (
                 <button
-                  key={filter}
+                  key={filter.id}
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setLocationFilter(filter)}
-                  className={`shrink-0 px-md lg:px-sm py-xs rounded-full font-label text-label-sm transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  onClick={() => setLocationFilter(filter.id)}
+                  className={`shrink-0 px-md lg:px-sm py-2 lg:py-xs min-h-[40px] lg:min-h-0 inline-flex items-center rounded-full font-label text-label-sm transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                     active
                       ? "bg-primary text-on-primary"
                       : "bg-surface-card border border-outline text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
                   }`}
                 >
-                  {filter}
+                  {filter.label}
                 </button>
               );
             })}
@@ -424,8 +438,9 @@ export function PracticeNotesScreen({
                   <button
                     key={note.id}
                     type="button"
-                    onClick={() => {
+                      onClick={() => {
                       if (window.matchMedia("(min-width: 1024px)").matches) {
+                        flushPendingInlineSave();
                         setSelectedNoteId(note.id);
                       } else {
                         onOpenNoteModal(note);
@@ -437,19 +452,21 @@ export function PracticeNotesScreen({
                         : "bg-surface-card border border-outline hover:bg-surface-subtle"
                     }`}
                   >
-                    <div className="w-full flex items-center justify-between gap-sm">
+                    <div className="w-full flex items-center justify-between gap-sm min-w-0">
                       <span
                         role="status"
-                        className="inline-flex items-center px-sm py-xs lg:px-0 lg:py-0 rounded-full bg-practice-container lg:bg-transparent text-on-practice-container font-label text-label-sm"
+                        className="inline-flex items-center max-w-[180px] truncate px-sm py-xs lg:px-0 lg:py-0 rounded-full bg-practice-container lg:bg-transparent text-on-practice-container font-label text-label-sm"
                       >
                         {loc?.name ?? "Prática Geral"}
                       </span>
-                      <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+                      <span className="shrink-0 font-label text-label-sm text-on-surface-secondary tabular-nums">
                         {formatShortPtDate(dateKey)} • {sem?.code ?? "P"}
                       </span>
                     </div>
 
-                    <h2 className="font-title text-title-md text-on-surface">{note.title}</h2>
+                    <h2 className="font-title text-title-md text-on-surface line-clamp-2 break-words">
+                      {note.title}
+                    </h2>
 
                     {note.content ? (
                       <p className="font-body text-body-md text-on-surface-secondary line-clamp-2 text-pretty">
@@ -691,12 +708,18 @@ export function PracticeNotesScreen({
                 </label>
               </div>
 
-              <span className="font-label text-label-sm text-on-surface-secondary">
+              <span
+                className={`font-label text-label-sm ${
+                  saveStatus === "short_title" ? "text-warning" : "text-on-surface-secondary"
+                }`}
+              >
                 {saveStatus === "saving"
                   ? "Salvando..."
                   : saveStatus === "saved"
                     ? "Salvo automaticamente"
-                    : "Editável por teclado ou Apple Pencil"}
+                    : saveStatus === "short_title"
+                      ? "Título precisa ter ao menos 2 caracteres"
+                      : "Edição automática ativada"}
               </span>
             </footer>
           </>

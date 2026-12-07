@@ -7,6 +7,7 @@ import {
   createStudyTopicWithReviews,
   importSemesterBatch,
   resetLocalToSeedOnly,
+  savePracticeLocation,
   seedIfEmpty,
   toggleChecklistItem,
   toggleReviewCompleted,
@@ -150,5 +151,30 @@ describe("repository & Dexie integration", () => {
     await expect(archiveSemester("sem-p6-2026-2", testDb)).rejects.toThrow(
       "Não é possível arquivar o único período ativo",
     );
+  });
+
+  it("enforces http/https protocol when mapsUrl is provided on practice locations", async () => {
+    await expect(
+      savePracticeLocation(
+        {
+          name: "Hospital Teste",
+          address: "Rua A, 100",
+          mapsUrl: "javascript:alert(1)",
+          defaultChecklist: ["Jaleco branco"],
+        },
+        testDb,
+      ),
+    ).rejects.toThrow("https://");
+
+    const saved = await savePracticeLocation(
+      {
+        name: "Hospital Teste",
+        address: "Rua A, 100",
+        mapsUrl: "",
+        defaultChecklist: ["Jaleco branco"],
+      },
+      testDb,
+    );
+    expect(saved.mapsUrl).toMatch(/^https:\/\//);
   });
 });

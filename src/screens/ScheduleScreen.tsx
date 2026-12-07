@@ -123,6 +123,12 @@ export function ScheduleScreen({
   const dayClasses = getClassesForDay(classes, selectedDay, weekParity);
   const shiftGroups = computeShiftBlocks(dayClasses);
   const summary = computeWeeklySummary(classes, weekParity);
+  const hasAnyNightClass = DAYS.some((d) =>
+    getClassesForDay(classes, d, weekParity).some((c) => getShiftForClass(c) === "NOITE"),
+  );
+  const visibleDesktopShifts = hasAnyNightClass
+    ? SHIFTS
+    : SHIFTS.filter((s) => s.id !== "NOITE");
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -134,7 +140,7 @@ export function ScheduleScreen({
             onClick={() => setSemesterMenuOpen((o) => !o)}
             aria-label="Selecionar período acadêmico"
             aria-expanded={semesterMenuOpen}
-            className="inline-flex items-center gap-xs font-headline text-headline-lg text-on-surface rounded-md transition-opacity duration-120 ease-out hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="inline-flex items-center gap-xs min-h-[40px] font-headline text-headline-lg text-on-surface rounded-md transition-opacity duration-120 ease-out hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <span>{selectedSemester?.shortName ?? "Selecionar"}</span>
             <ChevronDown
@@ -202,7 +208,7 @@ export function ScheduleScreen({
         <div className="flex flex-col gap-xs">
           <h1 className="font-headline text-headline-lg text-on-surface">Grade Semanal</h1>
           {selectedSemester ? (
-            <p className="font-label text-label-md text-on-surface-secondary">
+            <p className="font-label text-label-md text-on-surface-secondary tabular-nums">
               Turma {selectedSemester.code} · {selectedSemester.subgroup}
             </p>
           ) : null}
@@ -319,7 +325,7 @@ export function ScheduleScreen({
               role="tab"
               aria-selected={weekParity === "week_a"}
               onClick={() => onSelectWeekParity("week_a")}
-              className={`py-xs px-md rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+              className={`py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                 weekParity === "week_a"
                   ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
                   : "text-on-surface-secondary hover:text-on-surface"
@@ -332,7 +338,7 @@ export function ScheduleScreen({
               role="tab"
               aria-selected={weekParity === "week_b"}
               onClick={() => onSelectWeekParity("week_b")}
-              className={`py-xs px-md rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+              className={`py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                 weekParity === "week_b"
                   ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
                   : "text-on-surface-secondary hover:text-on-surface"
@@ -352,7 +358,7 @@ export function ScheduleScreen({
                   role="tab"
                   aria-selected={selected}
                   onClick={() => onSelectDay(day)}
-                  className={`py-sm rounded-full font-label text-label-sm uppercase tracking-wider transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  className={`py-sm min-h-[40px] rounded-full font-label text-label-sm uppercase tracking-wider transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                     selected
                       ? "bg-primary text-on-primary shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
                       : "bg-surface-card border border-outline text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
@@ -372,7 +378,7 @@ export function ScheduleScreen({
               {getWeekdayName(selectedDay)}
             </h2>
             {selectedSemester ? (
-              <span className="font-label text-label-sm text-on-surface-secondary">
+              <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
                 {selectedSemester.code} · {selectedSemester.subgroup}
               </span>
             ) : null}
@@ -472,11 +478,11 @@ export function ScheduleScreen({
                           </span>
                         </div>
 
-                        <div className="flex flex-col gap-xs">
-                          <h3 className="font-title text-title-md text-on-surface">
+                        <div className="flex flex-col gap-xs min-w-0">
+                          <h3 className="font-title text-title-md text-on-surface line-clamp-2 break-words">
                             {subject?.name ?? "Disciplina"}
                           </h3>
-                          <p className="font-label text-label-sm text-on-surface-secondary uppercase tracking-wider">
+                          <p className="font-label text-label-sm text-on-surface-secondary uppercase tracking-wider truncate">
                             {cls.groupLabel} • {freqLabel}
                             {weekSuffix}
                           </p>
@@ -535,8 +541,8 @@ export function ScheduleScreen({
             })}
           </div>
 
-          {/* Linhas de Turnos: MANHÃ / TARDE / NOITE */}
-          {SHIFTS.map((shiftDef) => (
+          {/* Linhas de Turnos: MANHÃ / TARDE (e NOITE quando houver aula noturna) */}
+          {visibleDesktopShifts.map((shiftDef) => (
             <div
               key={shiftDef.id}
               className="grid grid-cols-[56px_repeat(5,minmax(0,1fr))] gap-sm items-stretch"
@@ -602,6 +608,14 @@ export function ScheduleScreen({
                         : undefined;
                       const isPractice = cls.classType === "practice";
                       const isSelected = selectedClassId === cls.id;
+                      const badgeHint =
+                        cls.frequency === "week_a"
+                          ? "Sem A"
+                          : cls.frequency === "week_b"
+                            ? "Sem B"
+                            : cls.groupLabel !== "TODOS"
+                              ? cls.groupLabel
+                              : null;
 
                       return (
                         <button
@@ -609,7 +623,7 @@ export function ScheduleScreen({
                           type="button"
                           onClick={() => onOpenClassDetail(cls, getDateKeyForDay(cls.dayOfWeek))}
                           className={`flex-1 w-full text-left bg-surface-card rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                            isSelected ? "border-2 border-primary" : "border border-outline"
+                            isSelected ? "border border-primary ring-1 ring-primary" : "border border-outline"
                           } ${dayList.length === 1 ? shiftDef.minHeightClass : "min-h-[84px]"}`}
                         >
                           <div
@@ -618,13 +632,20 @@ export function ScheduleScreen({
                           />
                           <div className="p-sm flex-1 flex flex-col justify-between gap-xs min-w-0">
                             <div>
-                              <span
-                                className={`font-label text-label-sm tabular-nums ${
-                                  isSelected ? "text-primary" : "text-on-surface-secondary"
-                                }`}
-                              >
-                                {cls.startTime} – {cls.endTime}
-                              </span>
+                              <div className="flex items-center justify-between gap-xs">
+                                <span
+                                  className={`font-label text-label-sm tabular-nums ${
+                                    isSelected ? "text-primary" : "text-on-surface-secondary"
+                                  }`}
+                                >
+                                  {cls.startTime} – {cls.endTime}
+                                </span>
+                                {badgeHint ? (
+                                  <span className="font-label text-label-sm text-on-surface-secondary truncate max-w-[68px]">
+                                    {badgeHint}
+                                  </span>
+                                ) : null}
+                              </div>
                               <h3 className="font-title text-title-md text-on-surface mt-xs line-clamp-2 break-words">
                                 {subject?.name ?? "Disciplina"}
                               </h3>

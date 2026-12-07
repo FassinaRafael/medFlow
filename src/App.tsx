@@ -48,6 +48,7 @@ import {
   syncOnSignIn,
   type CloudSyncState,
 } from "./lib/cloudSync";
+import { formatErrorMessage } from "./lib/errorUtils";
 import { getIsoWeekday, toDateKey } from "./lib/dateUtils";
 import { computeWeekParity, invertWeekParity } from "./lib/scheduleEngine";
 import { getDueReviewsForDate, getPendingReviewsCount } from "./lib/studyEngine";
@@ -106,6 +107,7 @@ export function App() {
   const [seeded, setSeeded] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>("hoje");
   const [overlay, setOverlay] = useState<AppOverlayView>("none");
+  const [importReturnOverlay, setImportReturnOverlay] = useState<"none" | "settings">("settings");
   const [previewMondayOnWeekend, setPreviewMondayOnWeekend] = useState(false);
 
   const [authUser, setAuthUser] = useState<User | null>(null);
@@ -369,6 +371,11 @@ export function App() {
     clearWeekParityOverrides();
   };
 
+  const openImportFrom = (origin: "none" | "settings"): void => {
+    setImportReturnOverlay(origin);
+    setOverlay("import");
+  };
+
   const handleCompleteOnboarding = (): void => {
     setOnboardingOpen(false);
     try {
@@ -437,7 +444,7 @@ export function App() {
         {overlay === "import" ? (
           <ImportScheduleScreen
             geminiApiKey={geminiApiKey}
-            onClose={() => setOverlay("settings")}
+            onClose={() => setOverlay(importReturnOverlay)}
             onConfirmImport={async (payload) => {
               const res = await importSemesterBatch(payload);
               setSelectedSemesterId(res.semester.id);
@@ -458,7 +465,7 @@ export function App() {
             onSyncNow={handleSyncNow}
             onSaveGeminiApiKey={handleSaveGeminiKey}
             onBack={() => setOverlay("none")}
-            onStartImport={() => setOverlay("import")}
+            onStartImport={() => openImportFrom("settings")}
             onOpenSemesterModal={(semester) =>
               setSemesterModalState({ open: true, semester })
             }
@@ -510,16 +517,20 @@ export function App() {
                 onOpenClassDetail={(cls, dateKey) => setDetailTarget({ cls, dateKey })}
                 onToggleChecklistItem={(classId, dateKey, item) => {
                   if (currentSemester?.isArchived) return;
-                  void toggleChecklistItem(classId, dateKey, item);
+                  void toggleChecklistItem(classId, dateKey, item).catch((err) => {
+                    console.error(formatErrorMessage(err, "Erro ao atualizar checklist."));
+                  });
                 }}
                 onToggleReview={(reviewId) => {
                   if (currentSemester?.isArchived) return;
-                  void toggleReviewCompleted(reviewId);
+                  void toggleReviewCompleted(reviewId).catch((err) => {
+                    console.error(formatErrorMessage(err, "Erro ao atualizar revisão."));
+                  });
                 }}
                 onOpenFocusTimer={(label) => setFocusLabel(label)}
                 onNavigateToStudies={() => setActiveTab("estudos")}
                 onNavigateToSettings={() => setOverlay("settings")}
-                onStartImport={() => setOverlay("import")}
+                onStartImport={() => openImportFrom("none")}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 onLoadP6ATemplate={async () => {
                   await resetToSeed();
@@ -559,7 +570,7 @@ export function App() {
                 onOpenSettings={() => setOverlay("settings")}
                 onOpenFocusTimer={(label) => setFocusLabel(label)}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
-                onStartImport={() => setOverlay("import")}
+                onStartImport={() => openImportFrom("none")}
               />
             ) : null}
 
@@ -579,10 +590,12 @@ export function App() {
                 }
                 onToggleReview={(reviewId) => {
                   if (currentSemester?.isArchived) return;
-                  void toggleReviewCompleted(reviewId);
+                  void toggleReviewCompleted(reviewId).catch((err) => {
+                    console.error(formatErrorMessage(err, "Erro ao atualizar revisão."));
+                  });
                 }}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
-                onStartImport={() => setOverlay("import")}
+                onStartImport={() => openImportFrom("none")}
               />
             ) : null}
 
@@ -596,7 +609,7 @@ export function App() {
                 onSaveNote={(payload) => saveFieldNote(payload)}
                 onDeleteNote={(id) => deleteFieldNote(id)}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
-                onStartImport={() => setOverlay("import")}
+                onStartImport={() => openImportFrom("none")}
               />
             ) : null}
 
@@ -680,6 +693,7 @@ export function App() {
             ? currentTopics.filter((t) => t.subjectId === subjectModalState.subject?.id)
             : []
         }
+        reviews={subjectModalState.subject ? currentReviews : []}
         isReadOnly={currentSemester?.isArchived ?? false}
         onClose={() => setSubjectModalState({ open: false, subject: null })}
         onSave={async (payload) => {

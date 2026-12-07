@@ -204,7 +204,7 @@ export function SidebarNav({
               <span className="font-label text-body-medium leading-tight">
                 Entrar / Criar conta
               </span>
-              <span className="font-label text-label-sm text-on-primary/80 leading-tight">
+              <span className="font-label text-label-sm text-primary-container leading-tight">
                 Salvar na nuvem
               </span>
             </span>

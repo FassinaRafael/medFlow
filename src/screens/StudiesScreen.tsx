@@ -50,7 +50,7 @@ export function StudiesScreen({
     <div className="flex flex-col min-h-screen">
       <header className="px-page-margin pt-xl pb-md lg:px-xl lg:pt-xl lg:pb-lg flex items-center justify-between gap-md">
         <div className="flex flex-col gap-xs">
-          <p className="font-label text-label-md text-on-surface-secondary">
+          <p className="font-label text-label-md text-on-surface-secondary tabular-nums">
             {semester?.shortName ?? "Sem período"}
             {semester ? <span className="hidden lg:inline"> · Turma {semester.code}</span> : null}
           </p>
@@ -83,7 +83,7 @@ export function StudiesScreen({
         ) : null}
       </header>
 
-      <main className="flex-1 px-page-margin pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:px-xl lg:pb-xl flex flex-col gap-lg">
+      <main className="flex-1 overflow-x-clip px-page-margin pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:px-xl lg:pb-xl flex flex-col gap-lg">
         {!semester ? (
           <section
             aria-label="Nenhum período cadastrado"
@@ -190,8 +190,9 @@ export function StudiesScreen({
                     <h3 className="font-title text-title-md text-on-surface truncate">
                       {exam.title}
                     </h3>
-                    <p className="lg:hidden font-body text-body-md text-on-surface-secondary tabular-nums truncate">
-                      {exam.examTime} • {exam.room}
+                    <p className="font-body text-body-md text-on-surface-secondary tabular-nums truncate">
+                      <span className="lg:hidden">{exam.examTime} • </span>
+                      {exam.room}
                     </p>
                   </div>
                 </button>
@@ -221,7 +222,11 @@ export function StudiesScreen({
               </h2>
               <span
                 role="status"
-                className="inline-flex items-center justify-center min-w-[20px] h-5 px-xs rounded-full bg-warning-container text-warning font-label text-label-sm tabular-nums"
+                className={`inline-flex items-center justify-center min-w-[20px] h-5 px-xs rounded-full font-label text-label-sm tabular-nums ${
+                  pendingCount === 0
+                    ? "bg-practice-container text-on-practice-container"
+                    : "bg-warning-container text-warning"
+                }`}
               >
                 {pendingCount}
               </span>
@@ -276,7 +281,7 @@ export function StudiesScreen({
                         {isDone ? (
                           <Check
                             className="w-3 h-3 text-on-primary"
-                            strokeWidth={2.5}
+                            strokeWidth={1.75}
                             aria-hidden="true"
                           />
                         ) : null}

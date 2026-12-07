@@ -31,6 +31,7 @@ import {
   computeDayTimeline,
   findNextPractice,
   getClassesForDay,
+  invertWeekParity,
 } from "../lib/scheduleEngine";
 import type {
   ChecklistState,
@@ -145,7 +146,13 @@ export function TodayScreen({
       : null
     : (isoWeekday as DayOfWeek);
 
-  const dayClasses = effectiveDay ? getClassesForDay(classes, effectiveDay, weekParity) : [];
+  const dayClasses = effectiveDay
+    ? getClassesForDay(
+        classes,
+        effectiveDay,
+        isWeekend && previewMondayOnWeekend ? invertWeekParity(weekParity) : weekParity,
+      )
+    : [];
   const fullTimeline = computeDayTimeline(dayClasses);
   const mobileTimeline = fullTimeline.filter((block) => {
     if (
@@ -187,7 +194,7 @@ export function TodayScreen({
     <div className="flex flex-col min-h-screen">
       <header className="px-page-margin pt-xl pb-md lg:px-xl lg:pt-xl lg:pb-lg flex items-end justify-between gap-md">
         <div className="flex flex-col gap-xs min-w-0">
-          <p className="font-label text-label-md text-on-surface-secondary">
+          <p className="font-label text-label-md text-on-surface-secondary tabular-nums">
             {formatFullPtDate(now)}
             {semester ? (
               <span className="hidden lg:inline">
@@ -221,7 +228,7 @@ export function TodayScreen({
               type="button"
               onClick={onOpenAuth}
               aria-label="Entrar ou criar conta para sincronizar"
-              className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-primary-container border border-primary/25 text-on-primary-container font-label text-label-sm transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="inline-flex items-center gap-xs px-sm py-2 min-h-[40px] rounded-full bg-primary-container border border-primary/25 text-on-primary-container font-label text-label-sm transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <LogIn className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
               <span>Entrar</span>
@@ -232,7 +239,7 @@ export function TodayScreen({
             type="button"
             onClick={onToggleWeekParity}
             aria-label="Alternar semana quinzenal"
-            className="inline-flex items-center gap-xs px-md py-xs rounded-full bg-surface-card border border-outline shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-on-surface-secondary transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="inline-flex items-center gap-xs px-md py-2 min-h-[40px] rounded-full bg-surface-card border border-outline shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-on-surface-secondary transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <span className="font-label text-label-sm">
               {weekParity === "week_a" ? "Semana A" : "Semana B"}
@@ -300,7 +307,7 @@ export function TodayScreen({
               <button
                 type="button"
                 onClick={onOpenAuth}
-                className="inline-flex items-center gap-xs px-md py-xs rounded-md bg-primary text-on-primary font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 active:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="inline-flex items-center gap-xs px-md py-2 min-h-[40px] rounded-md bg-primary text-on-primary font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 active:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <LogIn className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                 <span>Entrar</span>
@@ -357,7 +364,7 @@ export function TodayScreen({
             <div className="pt-sm border-t border-outline flex flex-wrap items-center justify-between gap-sm">
               <button
                 type="button"
-                onClick={() => void onLoadP6ATemplate()}
+                onClick={() => void onLoadP6ATemplate().catch((err) => console.error(err))}
                 className="inline-flex items-center gap-xs font-label text-label-md text-on-surface-secondary transition-colors duration-120 ease-out hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <RotateCcw className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
@@ -392,11 +399,11 @@ export function TodayScreen({
               {nextPractice ? (
                 <article className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex">
                   <div className="w-[3px] shrink-0 bg-practice" aria-hidden="true" />
-                  <div className="p-page-margin flex-1 flex flex-col gap-md">
+                  <div className="p-page-margin flex-1 min-w-0 flex flex-col gap-md">
                     <div className="flex flex-col gap-sm">
                       <span
                         role="status"
-                        className="self-start inline-flex items-center px-sm py-xs rounded-full bg-practice-container text-on-practice-container font-label text-label-sm uppercase tracking-wider"
+                        className="self-start inline-flex items-center max-w-full truncate px-sm py-xs rounded-full bg-practice-container text-on-practice-container font-label text-label-sm uppercase tracking-wider"
                       >
                         {nextPractice.classSession.frequency === "weekly"
                           ? "PRÁTICA SEMANAL"
@@ -404,13 +411,13 @@ export function TodayScreen({
                         • {nextPractice.classSession.groupLabel}
                       </span>
 
-                      <h3 className="font-title text-title-md text-on-surface">
+                      <h3 className="font-title text-title-md text-on-surface line-clamp-2">
                         {nextPracticeSubject?.name ?? "Prática Clínica"}
                       </h3>
 
-                      <div className="flex items-center gap-xs text-on-surface-secondary">
+                      <div className="flex items-center gap-xs text-on-surface-secondary min-w-0">
                         <Clock className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                        <p className="font-body text-body-md text-on-surface-secondary tabular-nums">
+                        <p className="font-body text-body-md text-on-surface-secondary tabular-nums truncate">
                           {!nextPractice.isToday
                             ? `${getWeekdayMediumName(nextPractice.dayOfWeek)}, `
                             : ""}
@@ -426,7 +433,7 @@ export function TodayScreen({
                           href={nextPracticeLocation.mapsUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center justify-center gap-xs px-md py-sm bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 active:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 active:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                         >
                           <Navigation className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                           <span>Abrir no Maps</span>
@@ -734,7 +741,7 @@ export function TodayScreen({
                               type="button"
                               onClick={() => onOpenClassDetail(cls, timelineDateKey)}
                               className={`w-full text-left bg-surface-card rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                                isSelected ? "border-2 border-primary" : "border border-outline"
+                                isSelected ? "border border-primary ring-1 ring-primary" : "border border-outline"
                               }`}
                             >
                               <div
@@ -810,10 +817,10 @@ export function TodayScreen({
             {/* Coluna Direita (35% no lg:): Painel Lateral Fixo de Ação */}
             <aside
               aria-label="Ações e revisões do dia"
-              className="hidden lg:flex flex-col gap-md sticky top-6"
+              className="hidden lg:flex flex-col gap-md sticky top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto"
             >
               {/* Card 1: Próxima Prática & Checklist Expandido */}
-              <article className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col">
+              <article className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col shrink-0">
                 <div className="w-full h-[3px] bg-practice" aria-hidden="true" />
                 {nextPractice ? (
                   <div className="p-page-margin flex flex-col gap-md">
@@ -821,7 +828,7 @@ export function TodayScreen({
                       <span className="font-label text-label-sm text-on-practice-container uppercase tracking-wider">
                         Próxima Prática & Checklist
                       </span>
-                      <h2 className="font-title text-title-md text-on-surface">
+                      <h2 className="font-title text-title-md text-on-surface line-clamp-2">
                         {nextPracticeSubject?.name ?? "Prática Clínica"} •{" "}
                         {nextPracticeLocation?.name ?? nextPractice.classSession.roomOrObs}
                       </h2>
@@ -889,7 +896,7 @@ export function TodayScreen({
                                     {checked ? (
                                       <Check
                                         className="w-3 h-3 text-on-primary"
-                                        strokeWidth={2.5}
+                                        strokeWidth={1.75}
                                         aria-hidden="true"
                                       />
                                     ) : null}
@@ -980,7 +987,7 @@ export function TodayScreen({
                               {isDone ? (
                                 <Check
                                   className="w-2.5 h-2.5 text-on-primary"
-                                  strokeWidth={2.5}
+                                  strokeWidth={1.75}
                                   aria-hidden="true"
                                 />
                               ) : null}

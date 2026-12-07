@@ -441,7 +441,7 @@ export function ImportScheduleScreen({
                             {draft.selected ? (
                               <Check
                                 className="w-3.5 h-3.5 text-on-primary"
-                                strokeWidth={2.5}
+                                strokeWidth={1.75}
                                 aria-hidden="true"
                               />
                             ) : null}

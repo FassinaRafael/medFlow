@@ -12,9 +12,11 @@ import {
   RotateCcw,
   ScanLine,
   Trash2,
+  X,
 } from "lucide-react";
 import type { CloudSyncState } from "../lib/cloudSync";
 import { formatDayMonthNumeric } from "../lib/dateUtils";
+import { formatErrorMessage } from "../lib/errorUtils";
 import type { PracticeLocation, Semester } from "../types/domain";
 
 interface SettingsScreenProps {
@@ -55,13 +57,41 @@ export function SettingsScreen({
   onClearAllData,
 }: SettingsScreenProps) {
   const [apiKeyDraft, setApiKeyDraft] = useState(geminiApiKey);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    kind: "success" | "error";
+    message: string;
+  } | null>(null);
+  const [busyAction, setBusyAction] = useState<
+    "sync" | "export" | "reset" | "clear" | null
+  >(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   const handleSaveKey = (): void => {
     onSaveGeminiApiKey(apiKeyDraft.trim());
-    setStatusMessage("Chave Gemini salva localmente neste dispositivo.");
+    setFeedback({
+      kind: "success",
+      message: "Chave Gemini salva localmente neste dispositivo.",
+    });
+  };
+
+  const runAction = async (
+    kind: "sync" | "export" | "reset" | "clear",
+    task: () => Promise<void>,
+    successMessage: string,
+  ): Promise<void> => {
+    setBusyAction(kind);
+    try {
+      await task();
+      setFeedback({ kind: "success", message: successMessage });
+    } catch (err) {
+      setFeedback({
+        kind: "error",
+        message: formatErrorMessage(err, "Erro ao executar ação."),
+      });
+    } finally {
+      setBusyAction(null);
+    }
   };
 
   return (
@@ -70,23 +100,15 @@ export function SettingsScreen({
         <button
           type="button"
           onClick={onBack}
-          aria-label="Voltar para Grade"
-          className="inline-flex items-center justify-center w-9 h-9 bg-surface-card text-on-surface-secondary border border-outline rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          aria-label="Voltar"
+          className="inline-flex items-center justify-center w-10 h-10 lg:w-9 lg:h-9 bg-surface-card text-on-surface-secondary border border-outline rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <ArrowLeft className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
         </button>
         <h1 className="font-headline text-headline-lg text-on-surface">Ajustes e Gestão</h1>
       </header>
 
-      <main className="flex-1 px-page-margin pb-xl lg:px-xl flex flex-col gap-lg">
-        {statusMessage ? (
-          <div
-            role="status"
-            className="bg-practice-container border border-practice/25 rounded-lg p-md font-body text-body-medium text-on-practice-container"
-          >
-            {statusMessage}
-          </div>
-        ) : null}
+      <main className="flex-1 px-page-margin pb-24 lg:px-xl flex flex-col gap-lg">
 
         {/* Seção: Conta e Sincronização na Nuvem */}
         <section aria-labelledby="section-cloud-sync" className="flex flex-col gap-sm">
@@ -119,12 +141,15 @@ export function SettingsScreen({
               {user ? (
                 <button
                   type="button"
-                  onClick={() => void onSyncNow()}
+                  disabled={busyAction !== null || syncState.status === "syncing"}
+                  onClick={() =>
+                    void runAction("sync", onSyncNow, "Sincronização concluída.")
+                  }
                   aria-label="Sincronizar agora"
-                  className="inline-flex items-center justify-center w-9 h-9 bg-surface-card text-on-surface-secondary border border-outline rounded-md hover:bg-surface-subtle hover:text-on-surface"
+                  className="inline-flex items-center justify-center w-10 h-10 lg:w-9 lg:h-9 bg-surface-card text-on-surface-secondary border border-outline rounded-md hover:bg-surface-subtle hover:text-on-surface disabled:opacity-45"
                 >
                   <RefreshCw
-                    className={`w-4 h-4 ${syncState.status === "syncing" ? "animate-spin text-primary" : ""}`}
+                    className={`w-4 h-4 ${syncState.status === "syncing" || busyAction === "sync" ? "animate-spin text-primary" : ""}`}
                     strokeWidth={1.75}
                     aria-hidden="true"
                   />
@@ -308,22 +333,22 @@ export function SettingsScreen({
             <div className="grid grid-cols-2 gap-sm pt-xs border-t border-outline">
               <button
                 type="button"
+                disabled={busyAction !== null}
                 onClick={() =>
-                  void onExportBackup().then(() =>
-                    setStatusMessage("Backup JSON exportado."),
-                  )
+                  void runAction("export", onExportBackup, "Backup JSON exportado.")
                 }
-                className="inline-flex items-center justify-center gap-xs px-md py-sm bg-surface-card border border-outline rounded-md font-label text-body-medium text-on-surface hover:bg-surface-subtle"
+                className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-label text-body-medium text-on-surface hover:bg-surface-subtle disabled:opacity-45"
               >
                 <Download className="w-4 h-4 text-primary" strokeWidth={1.75} aria-hidden="true" />
-                <span>Exportar JSON</span>
+                <span>{busyAction === "export" ? "Exportando..." : "Exportar JSON"}</span>
               </button>
 
               {!confirmReset ? (
                 <button
                   type="button"
+                  disabled={busyAction !== null}
                   onClick={() => setConfirmReset(true)}
-                  className="inline-flex items-center justify-center gap-xs px-md py-sm bg-surface-card border border-outline rounded-md font-label text-body-medium text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
+                  className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-label text-body-medium text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface disabled:opacity-45"
                 >
                   <RotateCcw className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
                   <span>Carregar modelo P6A</span>
@@ -331,15 +356,20 @@ export function SettingsScreen({
               ) : (
                 <button
                   type="button"
-                  onClick={() => {
-                    void onResetSeed().then(() => {
-                      setConfirmReset(false);
-                      setStatusMessage("Modelo de exemplo P6A carregado.");
-                    });
-                  }}
-                  className="inline-flex items-center justify-center gap-xs px-md py-sm bg-primary text-on-primary rounded-md font-label text-body-medium"
+                  disabled={busyAction !== null}
+                  onClick={() =>
+                    void runAction(
+                      "reset",
+                      async () => {
+                        await onResetSeed();
+                        setConfirmReset(false);
+                      },
+                      "Modelo de exemplo P6A carregado.",
+                    )
+                  }
+                  className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium disabled:opacity-45"
                 >
-                  <span>Confirmar modelo</span>
+                  <span>{busyAction === "reset" ? "Carregando..." : "Confirmar modelo"}</span>
                 </button>
               )}
             </div>
@@ -348,8 +378,9 @@ export function SettingsScreen({
               {!confirmClearAll ? (
                 <button
                   type="button"
+                  disabled={busyAction !== null}
                   onClick={() => setConfirmClearAll(true)}
-                  className="w-full inline-flex items-center justify-center gap-xs px-md py-sm bg-surface-card border border-outline rounded-md font-label text-body-medium text-error hover:bg-error-container"
+                  className="w-full inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-label text-body-medium text-error hover:bg-error-container disabled:opacity-45"
                 >
                   <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
                   <span>Limpar todos os dados</span>
@@ -358,23 +389,29 @@ export function SettingsScreen({
                 <div className="grid grid-cols-2 gap-sm">
                   <button
                     type="button"
+                    disabled={busyAction !== null}
                     onClick={() => setConfirmClearAll(false)}
-                    className="inline-flex items-center justify-center px-md py-sm bg-surface-card border border-outline rounded-md font-label text-body-medium text-on-surface hover:bg-surface-subtle"
+                    className="inline-flex items-center justify-center px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-label text-body-medium text-on-surface hover:bg-surface-subtle disabled:opacity-45"
                   >
                     Cancelar
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      void onClearAllData().then(() => {
-                        setConfirmClearAll(false);
-                        setStatusMessage("Todos os dados foram limpos.");
-                      });
-                    }}
-                    className="inline-flex items-center justify-center gap-xs px-md py-sm bg-error text-on-error rounded-md font-label text-body-medium hover:opacity-90"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      void runAction(
+                        "clear",
+                        async () => {
+                          await onClearAllData();
+                          setConfirmClearAll(false);
+                        },
+                        "Todos os dados foram limpos.",
+                      )
+                    }
+                    className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-error text-on-error rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
                   >
                     <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Confirmar limpeza total</span>
+                    <span>{busyAction === "clear" ? "Limpando..." : "Confirmar limpeza total"}</span>
                   </button>
                 </div>
               )}
@@ -414,6 +451,27 @@ export function SettingsScreen({
           </button>
         </section>
       </main>
+
+      {feedback ? (
+        <div
+          role={feedback.kind === "error" ? "alert" : "status"}
+          className={`fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] left-4 right-4 lg:left-[244px] lg:right-6 z-40 max-w-2xl mx-auto rounded-lg border px-md py-sm shadow-[0_8px_24px_rgba(15,23,42,0.12)] flex items-center justify-between gap-sm ${
+            feedback.kind === "error"
+              ? "bg-error-container border-error/30 text-error"
+              : "bg-practice-container border-practice/30 text-on-practice-container"
+          }`}
+        >
+          <span className="font-body text-body-medium">{feedback.message}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            aria-label="Fechar aviso"
+            className="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-surface-card/60 shrink-0"
+          >
+            <X className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -128,7 +128,14 @@ export const semesterInputSchema = z.object({
 export const practiceLocationInputSchema = z.object({
   name: z.string().trim().min(2, "Informe o nome do local."),
   address: z.string().trim().default(""),
-  mapsUrl: z.string().trim().default(""),
+  mapsUrl: z
+    .string()
+    .trim()
+    .refine(
+      (val) => val.length === 0 || /^https?:\/\//i.test(val),
+      "Informe uma URL válida começando com https:// ou http://.",
+    )
+    .default(""),
   defaultChecklist: z.array(z.string().trim().min(1)).default([]),
 });
 

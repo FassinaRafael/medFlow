@@ -15,9 +15,12 @@ export function ModalSheet({ open, onClose, title, subtitle, children }: ModalSh
 
   return (
     <AdaptivePanel open={open} onClose={onClose} labelledBy={titleId} contentClassName="gap-md">
-      <header className="flex items-start justify-between gap-sm">
+      <header className="flex items-start justify-between gap-sm shrink-0">
         <div className="flex flex-col gap-xs min-w-0">
-          <h2 id={titleId} className="font-headline text-headline-lg text-on-surface text-balance">
+          <h2
+            id={titleId}
+            className="font-headline text-headline-lg text-on-surface text-balance line-clamp-2 break-words"
+          >
             {title}
           </h2>
           {subtitle ? (
@@ -36,7 +39,9 @@ export function ModalSheet({ open, onClose, title, subtitle, children }: ModalSh
         </button>
       </header>
 
-      {children}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain -mx-1 px-1">
+        {children}
+      </div>
     </AdaptivePanel>
   );
 }

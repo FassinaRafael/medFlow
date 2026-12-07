@@ -16,8 +16,11 @@ export function FocusTimerModal({ open, windowLabel, onClose }: FocusTimerModalP
   useEffect(() => {
     if (!open) {
       setRunning(false);
+    } else {
+      setRunning(false);
+      setSecondsLeft(presetMinutes * 60);
     }
-  }, [open]);
+  }, [open, windowLabel]);
 
   useEffect(() => {
     if (!running) return;
@@ -58,7 +61,7 @@ export function FocusTimerModal({ open, windowLabel, onClose }: FocusTimerModalP
               role="tab"
               aria-selected={presetMinutes === m}
               onClick={() => handleSelectPreset(m)}
-              className={`px-md py-xs rounded-sm font-label text-body-medium tabular-nums transition-colors duration-120 ease-out ${
+              className={`px-md py-xs min-h-[40px] inline-flex items-center rounded-sm font-label text-body-medium tabular-nums transition-colors duration-120 ease-out ${
                 presetMinutes === m
                   ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
                   : "text-on-surface-secondary hover:text-on-surface"
@@ -76,8 +79,15 @@ export function FocusTimerModal({ open, windowLabel, onClose }: FocusTimerModalP
         <div className="flex items-center gap-sm w-full">
           <button
             type="button"
-            onClick={() => setRunning((r) => !r)}
-            className="flex-1 inline-flex items-center justify-center gap-xs px-page-margin py-sm bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90"
+            onClick={() => {
+              if (secondsLeft === 0) {
+                setSecondsLeft(presetMinutes * 60);
+                setRunning(true);
+              } else {
+                setRunning((r) => !r);
+              }
+            }}
+            className="flex-1 inline-flex items-center justify-center gap-xs px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90"
           >
             {running ? (
               <>
@@ -87,7 +97,7 @@ export function FocusTimerModal({ open, windowLabel, onClose }: FocusTimerModalP
             ) : (
               <>
                 <Play className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                <span>{secondsLeft === 0 ? "Concluído" : "Iniciar"}</span>
+                <span>{secondsLeft === 0 ? "Reiniciar" : "Iniciar"}</span>
               </>
             )}
           </button>

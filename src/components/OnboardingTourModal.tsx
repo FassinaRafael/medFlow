@@ -52,8 +52,9 @@ export function OnboardingTourModal({
       onClose={onComplete}
       labelledBy="onboarding-title"
       contentClassName="gap-lg"
+      variant="dialog"
     >
-      <header className="flex items-start justify-between gap-sm">
+      <header className="flex items-start justify-between gap-sm shrink-0">
         <div className="flex items-center gap-sm">
           <div className="w-9 h-9 rounded-md bg-primary-container text-primary flex items-center justify-center shrink-0">
             <Compass className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
@@ -72,7 +73,7 @@ export function OnboardingTourModal({
           <button
             type="button"
             onClick={onComplete}
-            className="px-sm py-xs rounded-md font-label text-label-md text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface transition-colors duration-120 ease-out"
+            className="px-sm py-xs min-h-[40px] inline-flex items-center rounded-md font-label text-label-md text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface transition-colors duration-120 ease-out"
           >
             Pular
           </button>
@@ -88,7 +89,7 @@ export function OnboardingTourModal({
       </header>
 
       {/* Progress Indicator */}
-      <div className="grid grid-cols-4 gap-xs" aria-hidden="true">
+      <div className="grid grid-cols-4 gap-xs shrink-0" aria-hidden="true">
         {[0, 1, 2, 3].map((idx) => (
           <div
             key={idx}
@@ -100,6 +101,7 @@ export function OnboardingTourModal({
       </div>
 
       {/* Step Content */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain -mx-1 px-1">
       {step === 0 ? (
         <div className="flex flex-col gap-md">
           <div className="flex items-center gap-xs text-primary">
@@ -256,7 +258,7 @@ export function OnboardingTourModal({
               <span className="font-body text-body-medium text-on-surface">
                 {isSignedIn
                   ? "Sua conta já está conectada e sincronizada na nuvem."
-                  : "Sincronize entre iPhone e iPad quando quiser"}
+                  : "Sincronize entre celular e iPad quando quiser"}
               </span>
             </div>
             <p className="font-body text-body-md text-on-surface-secondary">
@@ -271,7 +273,7 @@ export function OnboardingTourModal({
                   onComplete();
                   onOpenAuth();
                 }}
-                className="self-start px-md py-xs bg-primary-container text-primary rounded-md font-label text-label-md hover:opacity-85"
+                className="self-start inline-flex items-center px-md py-sm min-h-[40px] bg-primary-container text-primary rounded-md font-label text-label-md hover:opacity-85"
               >
                 Entrar ou criar conta agora
               </button>
@@ -279,14 +281,15 @@ export function OnboardingTourModal({
           </div>
         </div>
       ) : null}
+      </div>
 
       {/* Footer Navigation */}
-      <footer className="flex items-center justify-between gap-sm pt-sm border-t border-outline">
+      <footer className="flex items-center justify-between gap-sm pt-sm border-t border-outline shrink-0">
         <button
           type="button"
           disabled={step === 0}
           onClick={() => setStep((s) => Math.max(0, s - 1))}
-          className="inline-flex items-center gap-xs px-md py-sm bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium disabled:opacity-40 hover:bg-surface-subtle"
+          className="inline-flex items-center gap-xs px-md py-sm min-h-[40px] bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium disabled:opacity-40 hover:bg-surface-subtle"
         >
           <ArrowLeft className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
           <span>Anterior</span>
@@ -295,7 +298,7 @@ export function OnboardingTourModal({
         <button
           type="button"
           onClick={handleNext}
-          className="inline-flex items-center gap-xs px-page-margin py-sm bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
+          className="inline-flex items-center gap-xs px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
         >
           <span>{step === TOTAL_STEPS - 1 ? "Começar a usar" : "Próximo"}</span>
           {step < TOTAL_STEPS - 1 ? (
