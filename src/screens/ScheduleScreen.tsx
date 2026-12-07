@@ -26,6 +26,7 @@ import {
   toDateKey,
 } from "../lib/dateUtils";
 import {
+  buildMobileShiftTimeline,
   computeDesktopTimeGrid,
   computeWindowOccupancy,
   formatMinutesBrief,
@@ -33,10 +34,8 @@ import {
   isBlockCompletedOnDate,
 } from "../lib/freeWindowEngine";
 import {
-  computeShiftBlocks,
   computeWeekParity,
   computeWeeklySummary,
-  getClassesForDay,
 } from "../lib/scheduleEngine";
 import type {
   ClassSession,
@@ -119,10 +118,9 @@ export function ScheduleScreen({
   const subjectMap = new Map(subjects.map((s) => [s.id, s]));
   const locationMap = new Map(locations.map((l) => [l.id, l]));
 
-  const dayClasses = getClassesForDay(classes, selectedDay, weekParity);
-  const shiftGroups = computeShiftBlocks(dayClasses);
   const summary = computeWeeklySummary(classes, weekParity);
   const desktopGrid = computeDesktopTimeGrid(classes, weekParity);
+  const mobileShiftSections = buildMobileShiftTimeline(desktopGrid.days[selectedDay]);
   const gridStartMin = desktopGrid.gridStartHour * 60;
   const gridTotalHeight =
     (desktopGrid.gridEndHour - desktopGrid.gridStartHour) * DESKTOP_PIXELS_PER_HOUR;
@@ -372,205 +370,210 @@ export function ScheduleScreen({
             ) : null}
           </div>
 
-          {shiftGroups.map((group) => (
-            <div key={group.shift} className="flex flex-col gap-sm">
+          {mobileShiftSections.map((section) => (
+            <div key={section.shift} className="flex flex-col gap-sm">
               <span className="font-label text-label-sm text-on-surface-secondary uppercase tracking-wider">
-                {group.shift}
+                {section.shift}
               </span>
 
-              {group.freeWindow ? (() => {
-                const mobileDateKey = getDateKeyForDay(selectedDay);
-                const plannedBlocks = selectedSemester
-                  ? getBlocksForWindow(freeWindowBlocks, {
-                      semesterId: selectedSemester.id,
-                      dayOfWeek: selectedDay,
-                      weekParity,
-                      dateKey: mobileDateKey,
-                      windowStart: group.freeWindow.startTime,
-                      windowEnd: group.freeWindow.endTime,
-                    })
-                  : [];
-                const occupancy = computeWindowOccupancy(
-                  group.freeWindow.startTime,
-                  group.freeWindow.endTime,
-                  plannedBlocks,
-                );
-
-                return (
-                <article className="bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex flex-col gap-md">
-                  <div className="flex items-start justify-between gap-sm">
-                    <div className="flex flex-col gap-xs">
-                      <span className="font-label text-label-md text-on-surface-secondary tabular-nums">
-                        {group.freeWindow.startTime} – {group.freeWindow.endTime}
-                      </span>
-                      <h3 className="font-title text-title-md text-on-surface">
-                        Janela Livre
-                      </h3>
-                    </div>
-                    <span
-                      role="status"
-                      className="shrink-0 inline-flex items-center px-sm py-xs rounded-full bg-surface-card border border-outline text-on-surface-secondary font-label text-label-sm tabular-nums"
-                    >
-                      {plannedBlocks.length > 0
-                        ? occupancy.freeMinutes > 0
-                          ? `${formatMinutesBrief(occupancy.freeMinutes)} livres`
-                          : "Turno planejado"
-                        : group.freeWindow.durationLabel}
-                    </span>
-                  </div>
-
-                  {plannedBlocks.length > 0 ? (
-                    <ul className="flex flex-col gap-xs">
-                      {plannedBlocks.map((b) => {
-                        const isDone = isBlockCompletedOnDate(b, mobileDateKey);
-                        return (
-                          <li
-                            key={b.id}
-                            className="bg-surface-card border border-outline rounded-md px-sm py-xs flex items-center justify-between gap-sm"
-                          >
-                            <div className="flex items-center gap-xs min-w-0">
-                              <FreeBlockCategoryIcon
-                                category={b.category}
-                                className="w-3.5 h-3.5 text-primary shrink-0"
-                              />
-                              <span className="font-label text-label-sm text-on-surface-secondary tabular-nums shrink-0">
-                                {b.startTime} – {b.endTime}
-                              </span>
-                              <span
-                                className={`font-body text-body-md truncate ${
-                                  isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
-                                }`}
-                              >
-                                {b.title}
-                              </span>
-                            </div>
-                            {isDone ? (
-                              <Check className="w-3.5 h-3.5 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                            ) : null}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : (
-                    <p className="font-body text-body-md text-on-surface-secondary text-pretty">
-                      {group.freeWindow.description}
-                    </p>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenWindowPlanner({
+              {section.items.map((item) => {
+                if (item.kind === "free") {
+                  const slot = item.slot;
+                  const mobileDateKey = getDateKeyForDay(selectedDay);
+                  const plannedBlocks = selectedSemester
+                    ? getBlocksForWindow(freeWindowBlocks, {
+                        semesterId: selectedSemester.id,
                         dayOfWeek: selectedDay,
-                        dateKey: mobileDateKey,
                         weekParity,
-                        startTime: group.freeWindow!.startTime,
-                        endTime: group.freeWindow!.endTime,
-                        shiftLabel: group.shift,
+                        dateKey: mobileDateKey,
+                        windowStart: slot.startTime,
+                        windowEnd: slot.endTime,
                       })
-                    }
-                    className="w-full inline-flex items-center justify-center gap-xs px-page-margin py-sm min-h-[40px] bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
-                    <CalendarPlus
-                      className="w-4 h-4 text-primary shrink-0"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {plannedBlocks.length > 0 ? "Gerenciar blocos da janela" : "Planejar janela"}
-                    </span>
-                  </button>
-                </article>
-                );
-              })() : (
-                group.classes.map((cls) => {
-                  const subject = subjectMap.get(cls.subjectId);
-                  const location = cls.locationId ? locationMap.get(cls.locationId) : undefined;
-                  const isPractice = cls.classType === "practice";
-                  const isFortnightly = isFortnightlyClass(cls.frequency);
-                  const prof = cls.professorOverride || subject?.professor || "A definir";
-                  const freqLabel =
-                    cls.frequency === "weekly"
-                      ? isPractice
-                        ? "Prática Semanal"
-                        : "Teórica Semanal"
-                      : isPractice
-                        ? "Prática Quinzenal"
-                        : "Teórica Quinzenal";
-                  const weekSuffix =
-                    cls.frequency === "week_a"
-                      ? " (Semana A)"
-                      : cls.frequency === "week_b"
-                        ? " (Semana B)"
-                        : "";
+                    : [];
+                  const occupancy = computeWindowOccupancy(
+                    slot.startTime,
+                    slot.endTime,
+                    plannedBlocks,
+                  );
 
                   return (
-                    <button
-                      key={cls.id}
-                      type="button"
-                      onClick={() => onOpenClassDetail(cls, getDateKeyForDay(cls.dayOfWeek))}
-                      className={`w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
-                        { isPractice, isFortnightly },
-                      )}`}
+                    <article
+                      key={slot.id}
+                      className="bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex flex-col gap-md"
                     >
-                      {!isFortnightly ? (
-                        <div
-                          className={`w-[3px] shrink-0 ${isPractice ? "bg-practice" : "bg-theory"}`}
+                      <div className="flex items-start justify-between gap-sm">
+                        <div className="flex flex-col gap-xs">
+                          <span className="font-label text-label-md text-on-surface-secondary tabular-nums">
+                            {slot.startTime} – {slot.endTime}
+                          </span>
+                          <h3 className="font-title text-title-md text-on-surface">
+                            Janela Livre
+                          </h3>
+                        </div>
+                        <span
+                          role="status"
+                          className="shrink-0 inline-flex items-center px-sm py-xs rounded-full bg-surface-card border border-outline text-on-surface-secondary font-label text-label-sm tabular-nums"
+                        >
+                          {plannedBlocks.length > 0
+                            ? occupancy.freeMinutes > 0
+                              ? `${formatMinutesBrief(occupancy.freeMinutes)} livres`
+                              : "Turno planejado"
+                            : `${formatMinutesBrief(slot.durationMinutes)} livres`}
+                        </span>
+                      </div>
+
+                      {plannedBlocks.length > 0 ? (
+                        <ul className="flex flex-col gap-xs">
+                          {plannedBlocks.map((b) => {
+                            const isDone = isBlockCompletedOnDate(b, mobileDateKey);
+                            return (
+                              <li
+                                key={b.id}
+                                className="bg-surface-card border border-outline rounded-md px-sm py-xs flex items-center justify-between gap-sm"
+                              >
+                                <div className="flex items-center gap-xs min-w-0">
+                                  <FreeBlockCategoryIcon
+                                    category={b.category}
+                                    className="w-3.5 h-3.5 text-primary shrink-0"
+                                  />
+                                  <span className="font-label text-label-sm text-on-surface-secondary tabular-nums shrink-0">
+                                    {b.startTime} – {b.endTime}
+                                  </span>
+                                  <span
+                                    className={`font-body text-body-md truncate ${
+                                      isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
+                                    }`}
+                                  >
+                                    {b.title}
+                                  </span>
+                                </div>
+                                {isDone ? (
+                                  <Check className="w-3.5 h-3.5 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                ) : null}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      ) : (
+                        <p className="font-body text-body-md text-on-surface-secondary text-pretty">
+                          Horário livre para estudo, revisões ou atividades pessoais.
+                        </p>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenWindowPlanner({
+                            dayOfWeek: selectedDay,
+                            dateKey: mobileDateKey,
+                            weekParity,
+                            startTime: slot.startTime,
+                            endTime: slot.endTime,
+                            shiftLabel: slot.shiftLabel,
+                          })
+                        }
+                        className="w-full inline-flex items-center justify-center gap-xs px-page-margin py-sm min-h-[40px] bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        <CalendarPlus
+                          className="w-4 h-4 text-primary shrink-0"
+                          strokeWidth={1.75}
                           aria-hidden="true"
                         />
-                      ) : null}
-                      <div className="p-page-margin flex-1 flex flex-col gap-sm min-w-0">
-                        <div className="flex items-center justify-between gap-sm">
-                          <span className="font-label text-label-md text-on-surface-secondary tabular-nums">
-                            {cls.startTime} – {cls.endTime}
-                          </span>
-                          <span
-                            className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${getClassBadgeClasses(
-                              isPractice,
-                              isFortnightly,
-                            )}`}
-                          >
-                            {freqLabel}
+                        <span>
+                          {plannedBlocks.length > 0 ? "Gerenciar blocos da janela" : "Planejar janela"}
+                        </span>
+                      </button>
+                    </article>
+                  );
+                }
+
+                const cls = item.classSession;
+                const subject = subjectMap.get(cls.subjectId);
+                const location = cls.locationId ? locationMap.get(cls.locationId) : undefined;
+                const isPractice = cls.classType === "practice";
+                const isFortnightly = isFortnightlyClass(cls.frequency);
+                const prof = cls.professorOverride || subject?.professor || "A definir";
+                const freqLabel =
+                  cls.frequency === "weekly"
+                    ? isPractice
+                      ? "Prática Semanal"
+                      : "Teórica Semanal"
+                    : isPractice
+                      ? "Prática Quinzenal"
+                      : "Teórica Quinzenal";
+                const weekSuffix =
+                  cls.frequency === "week_a"
+                    ? " (Semana A)"
+                    : cls.frequency === "week_b"
+                      ? " (Semana B)"
+                      : "";
+
+                return (
+                  <button
+                    key={cls.id}
+                    type="button"
+                    onClick={() => onOpenClassDetail(cls, getDateKeyForDay(cls.dayOfWeek))}
+                    className={`w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
+                      { isPractice, isFortnightly },
+                    )}`}
+                  >
+                    {!isFortnightly ? (
+                      <div
+                        className={`w-[3px] shrink-0 ${isPractice ? "bg-practice" : "bg-theory"}`}
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    <div className="p-page-margin flex-1 flex flex-col gap-sm min-w-0">
+                      <div className="flex items-center justify-between gap-sm">
+                        <span className="font-label text-label-md text-on-surface-secondary tabular-nums">
+                          {cls.startTime} – {cls.endTime}
+                        </span>
+                        <span
+                          className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${getClassBadgeClasses(
+                            isPractice,
+                            isFortnightly,
+                          )}`}
+                        >
+                          {freqLabel}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col gap-xs min-w-0">
+                        <h3 className="font-title text-title-md text-on-surface line-clamp-2 break-words">
+                          {subject?.name ?? "Disciplina"}
+                        </h3>
+                        <p className="font-label text-label-sm text-on-surface-secondary uppercase tracking-wider truncate">
+                          {cls.groupLabel} • {freqLabel}
+                          {weekSuffix}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-col gap-xs pt-xs border-t border-outline">
+                        <div className="flex items-center gap-xs text-on-surface-secondary">
+                          <MapPin
+                            className="w-3.5 h-3.5 shrink-0"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                          <span className="font-body text-body-md text-on-surface-secondary truncate">
+                            {location?.name ?? cls.roomOrObs}
                           </span>
                         </div>
-
-                        <div className="flex flex-col gap-xs min-w-0">
-                          <h3 className="font-title text-title-md text-on-surface line-clamp-2 break-words">
-                            {subject?.name ?? "Disciplina"}
-                          </h3>
-                          <p className="font-label text-label-sm text-on-surface-secondary uppercase tracking-wider truncate">
-                            {cls.groupLabel} • {freqLabel}
-                            {weekSuffix}
-                          </p>
-                        </div>
-
-                        <div className="flex flex-col gap-xs pt-xs border-t border-outline">
-                          <div className="flex items-center gap-xs text-on-surface-secondary">
-                            <MapPin
-                              className="w-3.5 h-3.5 shrink-0"
-                              strokeWidth={1.75}
-                              aria-hidden="true"
-                            />
-                            <span className="font-body text-body-md text-on-surface-secondary truncate">
-                              {location?.name ?? cls.roomOrObs}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-xs text-on-surface-secondary">
-                            <User
-                              className="w-3.5 h-3.5 shrink-0"
-                              strokeWidth={1.75}
-                              aria-hidden="true"
-                            />
-                            <span className="font-body text-body-md text-on-surface-secondary truncate">
-                              Prof. {prof}
-                            </span>
-                          </div>
+                        <div className="flex items-center gap-xs text-on-surface-secondary">
+                          <User
+                            className="w-3.5 h-3.5 shrink-0"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                          <span className="font-body text-body-md text-on-surface-secondary truncate">
+                            Prof. {prof}
+                          </span>
                         </div>
                       </div>
-                    </button>
-                  );
-                })
-              )}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           ))}
         </section>

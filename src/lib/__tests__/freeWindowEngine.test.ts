@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildMobileShiftTimeline,
   computeDesktopTimeGrid,
+  computeEnrichedDayTimeline,
   computeWindowOccupancy,
   formatMinutesBrief,
   getBlocksForWindow,
@@ -162,6 +164,33 @@ describe("freeWindowEngine", () => {
     expect(gridB.days[2].freeWindows.map((w) => `${w.startTime}-${w.endTime}`)).toEqual([
       "08:00-12:00",
       "13:00-17:30",
+    ]);
+
+    // Mobile shift timeline surfaces the same free windows chronologically
+    const tueMobileB = buildMobileShiftTimeline(gridB.days[2]);
+    expect(tueMobileB.map((s) => s.shift)).toEqual(["MANHÃ", "TARDE", "NOITE"]);
+    expect(tueMobileB[0].items.map((i) => i.kind)).toEqual(["free"]);
+    expect(tueMobileB[1].items.map((i) => i.kind)).toEqual(["free", "class"]);
+
+    // Enriched daily timeline emits morning + afternoon leading gap + classes on Terça Week B
+    const tueTimelineB = computeEnrichedDayTimeline(gridB.days[2].classes, true);
+    expect(
+      tueTimelineB.map((b) => `${b.kind}:${b.startTime}-${b.endTime}`),
+    ).toEqual([
+      "free:08:00-12:00",
+      "free:13:00-17:30",
+      "class:17:30-18:30",
+      "class:18:30-20:30",
+    ]);
+
+    // Empty weekday emits all free windows cleanly without overlaps
+    const emptyTimeline = computeEnrichedDayTimeline([], true);
+    expect(
+      emptyTimeline.map((b) => `${b.kind}:${b.startTime}-${b.endTime}`),
+    ).toEqual([
+      "free:08:00-12:00",
+      "free:13:00-18:00",
+      "free:18:30-20:30",
     ]);
   });
 });

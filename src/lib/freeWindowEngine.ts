@@ -1,5 +1,5 @@
-import { minutesToTime, timeToMinutes } from "./dateUtils";
-import { getClassesForDay, getNightConflictClass } from "./scheduleEngine";
+import { formatDurationPt, minutesToTime, timeToMinutes } from "./dateUtils";
+import { getClassesForDay, getNightConflictClass, type TimelineBlock } from "./scheduleEngine";
 import type {
   ClassSession,
   DayOfWeek,
@@ -332,4 +332,202 @@ export function computeDesktopTimeGrid(
     hasAnyNightClass,
     days,
   };
+}
+
+export type MobileShiftItem =
+  | { kind: "class"; startTime: string; classSession: ClassSession }
+  | { kind: "free"; startTime: string; slot: DesktopFreeWindowSlot };
+
+export interface MobileShiftSection {
+  shift: "MANHÃ" | "TARDE" | "NOITE";
+  items: MobileShiftItem[];
+}
+
+export function buildMobileShiftTimeline(daySchedule: DesktopDaySchedule): MobileShiftSection[] {
+  const buckets: Record<"MANHÃ" | "TARDE" | "NOITE", MobileShiftItem[]> = {
+    MANHÃ: [],
+    TARDE: [],
+    NOITE: [],
+  };
+
+  for (const cls of daySchedule.classes) {
+    const startMin = timeToMinutes(cls.startTime);
+    const shift: "MANHÃ" | "TARDE" | "NOITE" =
+      startMin < timeToMinutes("12:00")
+        ? "MANHÃ"
+        : startMin < timeToMinutes("18:00")
+          ? "TARDE"
+          : "NOITE";
+    buckets[shift].push({ kind: "class", startTime: cls.startTime, classSession: cls });
+  }
+
+  for (const slot of daySchedule.freeWindows) {
+    buckets[slot.shiftLabel].push({ kind: "free", startTime: slot.startTime, slot });
+  }
+
+  const order: Array<"MANHÃ" | "TARDE" | "NOITE"> = ["MANHÃ", "TARDE", "NOITE"];
+  const sections: MobileShiftSection[] = [];
+
+  for (const shift of order) {
+    const items = buckets[shift];
+    if (items.length === 0) continue;
+    items.sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
+    sections.push({ shift, items });
+  }
+
+  return sections;
+}
+
+export function computeEnrichedDayTimeline(
+  dayClasses: ClassSession[],
+  hasAnyNightClass: boolean,
+): TimelineBlock[] {
+  const sorted = dayClasses
+    .slice()
+    .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
+
+  if (sorted.length === 0) {
+    const emptyBlocks: TimelineBlock[] = [
+      {
+        kind: "free",
+        id: "free-morning",
+        startTime: "08:00",
+        endTime: "12:00",
+        durationMinutes: 240,
+        label: `Manhã livre para estudos • ${formatDurationPt(240)}`,
+      },
+      {
+        kind: "free",
+        id: "free-afternoon",
+        startTime: "13:00",
+        endTime: "18:00",
+        durationMinutes: 300,
+        label: `Tarde livre para estudos • ${formatDurationPt(300)}`,
+      },
+    ];
+    if (hasAnyNightClass) {
+      emptyBlocks.push({
+        kind: "free",
+        id: "free-night",
+        startTime: "18:30",
+        endTime: "20:30",
+        durationMinutes: 120,
+        label: `Noite livre para estudos • ${formatDurationPt(120)}`,
+      });
+    }
+    return emptyBlocks;
+  }
+
+  const blocks: TimelineBlock[] = [];
+  const firstStart = timeToMinutes(sorted[0].startTime);
+  const afternoonStartMin = timeToMinutes("13:00");
+  const afternoonEndMin = timeToMinutes("18:00");
+
+  if (firstStart >= timeToMinutes("12:00")) {
+    blocks.push({
+      kind: "free",
+      id: "free-morning",
+      startTime: "08:00",
+      endTime: "12:00",
+      durationMinutes: 240,
+      label: `Manhã livre para estudos • ${formatDurationPt(240)}`,
+    });
+
+    const leadEnd = Math.min(firstStart, afternoonEndMin);
+    if (leadEnd - afternoonStartMin >= 90) {
+      const leadDuration = leadEnd - afternoonStartMin;
+      blocks.push({
+        kind: "free",
+        id: "free-afternoon-lead",
+        startTime: "13:00",
+        endTime: minutesToTime(leadEnd),
+        durationMinutes: leadDuration,
+        label: `Tarde livre para estudos • ${formatDurationPt(leadDuration)}`,
+      });
+    }
+  } else if (firstStart >= timeToMinutes("09:30")) {
+    const leadDuration = firstStart - timeToMinutes("08:00");
+    blocks.push({
+      kind: "free",
+      id: "free-morning-lead",
+      startTime: "08:00",
+      endTime: sorted[0].startTime,
+      durationMinutes: leadDuration,
+      label: `Manhã livre para estudos • ${formatDurationPt(leadDuration)}`,
+    });
+  }
+
+  for (let i = 0; i < sorted.length; i += 1) {
+    const current = sorted[i];
+    const startMin = timeToMinutes(current.startTime);
+    const endMin = timeToMinutes(current.endTime);
+
+    blocks.push({
+      kind: "class",
+      id: current.id,
+      startTime: current.startTime,
+      endTime: current.endTime,
+      durationMinutes: endMin - startMin,
+      classSession: current,
+    });
+
+    const next = sorted[i + 1];
+    if (next) {
+      const nextStartMin = timeToMinutes(next.startTime);
+      const gap = nextStartMin - endMin;
+      if (gap > 60) {
+        const overlapsLunch =
+          endMin >= timeToMinutes("10:30") && endMin <= timeToMinutes("13:00");
+        const prefix = overlapsLunch
+          ? "Almoço e Revisão Rápida"
+          : "Janela livre de estudo";
+        blocks.push({
+          kind: "free",
+          id: `free-${current.id}-${next.id}`,
+          startTime: current.endTime,
+          endTime: next.startTime,
+          durationMinutes: gap,
+          label: `${prefix} • ${formatDurationPt(gap)}`,
+        });
+      }
+    }
+  }
+
+  const daytimeClasses = sorted.filter((c) => timeToMinutes(c.startTime) < afternoonEndMin);
+  const hasNightClassToday = sorted.some(
+    (c) => timeToMinutes(c.startTime) >= afternoonEndMin,
+  );
+  const lastDaytimeEnd = daytimeClasses.reduce(
+    (max, c) => Math.max(max, timeToMinutes(c.endTime)),
+    0,
+  );
+
+  if (!hasNightClassToday && daytimeClasses.length > 0) {
+    const trailStart = Math.max(afternoonStartMin, lastDaytimeEnd);
+    const trailDuration = afternoonEndMin - trailStart;
+    if (trailDuration >= 90) {
+      blocks.push({
+        kind: "free",
+        id: "free-afternoon-trail",
+        startTime: minutesToTime(trailStart),
+        endTime: "18:00",
+        durationMinutes: trailDuration,
+        label: `Tarde livre para estudos • ${formatDurationPt(trailDuration)}`,
+      });
+    }
+  }
+
+  const nightConflict = getNightConflictClass(sorted);
+  if (hasAnyNightClass && !hasNightClassToday && !nightConflict) {
+    blocks.push({
+      kind: "free",
+      id: "free-night",
+      startTime: "18:30",
+      endTime: "20:30",
+      durationMinutes: 120,
+      label: `Noite livre para estudos • ${formatDurationPt(120)}`,
+    });
+  }
+
+  return blocks.sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
 }

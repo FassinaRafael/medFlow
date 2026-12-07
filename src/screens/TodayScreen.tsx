@@ -35,13 +35,13 @@ import {
   toDateKey,
 } from "../lib/dateUtils";
 import {
+  computeEnrichedDayTimeline,
   computeWindowOccupancy,
   formatMinutesBrief,
   getBlocksForWindow,
   isBlockCompletedOnDate,
 } from "../lib/freeWindowEngine";
 import {
-  computeDayTimeline,
   findNextPractice,
   getClassesForDay,
   invertWeekParity,
@@ -178,7 +178,14 @@ export function TodayScreen({
   const dayClasses = effectiveDay
     ? getClassesForDay(classes, effectiveDay, effectiveParity)
     : [];
-  const fullTimeline = computeDayTimeline(dayClasses);
+  const hasAnyNightClass = ([1, 2, 3, 4, 5] as DayOfWeek[]).some((d) =>
+    getClassesForDay(classes, d, effectiveParity).some(
+      (c) => timeToMinutes(c.startTime) >= timeToMinutes("18:00"),
+    ),
+  );
+  const fullTimeline = effectiveDay
+    ? computeEnrichedDayTimeline(dayClasses, hasAnyNightClass)
+    : [];
   const mobileTimeline = fullTimeline.filter((block) => {
     if (
       block.kind === "class" &&
