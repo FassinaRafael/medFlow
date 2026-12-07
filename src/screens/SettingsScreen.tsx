@@ -29,6 +29,7 @@ interface SettingsScreenProps {
   onOpenSemesterModal: (semester: Semester | null) => void;
   onOpenLocationModal: (location: PracticeLocation | null) => void;
   onClearAllData: () => Promise<void>;
+  onNotify?: (message: string, kind?: "success" | "error") => void;
 }
 
 export function SettingsScreen({
@@ -44,6 +45,7 @@ export function SettingsScreen({
   onOpenSemesterModal,
   onOpenLocationModal,
   onClearAllData,
+  onNotify,
 }: SettingsScreenProps) {
   const [feedback, setFeedback] = useState<{
     kind: "success" | "error";
@@ -60,12 +62,18 @@ export function SettingsScreen({
     setBusyAction(kind);
     try {
       await task();
-      setFeedback({ kind: "success", message: successMessage });
+      if (onNotify) {
+        onNotify(successMessage, "success");
+      } else {
+        setFeedback({ kind: "success", message: successMessage });
+      }
     } catch (err) {
-      setFeedback({
-        kind: "error",
-        message: formatErrorMessage(err, "Erro ao executar ação."),
-      });
+      const errorMessage = formatErrorMessage(err, "Erro ao executar ação.");
+      if (onNotify) {
+        onNotify(errorMessage, "error");
+      } else {
+        setFeedback({ kind: "error", message: errorMessage });
+      }
     } finally {
       setBusyAction(null);
     }

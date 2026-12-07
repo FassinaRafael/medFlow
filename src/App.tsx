@@ -14,6 +14,7 @@ import { SemesterModal } from "./components/SemesterModal";
 import { SidebarNav } from "./components/SidebarNav";
 import { StudyTopicModal } from "./components/StudyTopicModal";
 import { SubjectModal } from "./components/SubjectModal";
+import { ToastBanner, type ToastMessage } from "./components/ToastBanner";
 import { db } from "./db/medflowDb";
 import {
   activateSemester,
@@ -117,6 +118,27 @@ export function App() {
     lastSyncedAt: null,
   });
   const syncedUserIdRef = useRef<string | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = (message: string, kind: "success" | "error" = "success"): void => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast({ id: Date.now(), kind, message });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 3500);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   const now = new Date();
   const todayKey = toDateKey(now);
@@ -330,7 +352,29 @@ export function App() {
 
   const handleSyncNow = async (): Promise<void> => {
     if (!authUser) return;
-    await pullCloudToLocal(authUser.id);
+    try {
+      await pullCloudToLocal(authUser.id);
+      showToast("Dados sincronizados com a nuvem.");
+    } catch (err) {
+      showToast(formatErrorMessage(err, "Erro ao sincronizar com a nuvem."), "error");
+    }
+  };
+
+  const handleToggleReview = (reviewId: string): void => {
+    if (currentSemester?.isArchived) return;
+    const targetReview = reviews.find((r) => r.id === reviewId);
+    const willComplete = targetReview ? targetReview.completedAt === null : true;
+    void toggleReviewCompleted(reviewId)
+      .then(() => {
+        showToast(
+          willComplete ? "Revisão marcada como concluída." : "Revisão reaberta.",
+        );
+      })
+      .catch((err) => {
+        const msg = formatErrorMessage(err, "Erro ao atualizar revisão.");
+        console.error(msg);
+        showToast(msg, "error");
+      });
   };
 
   const handleSignedOut = async (): Promise<void> => {
@@ -416,6 +460,7 @@ export function App() {
             semesters={semesters}
             activeSemesterId={currentSemesterId || activeSemesterId}
             onClose={() => setOverlay(importReturnOverlay)}
+            onNotify={showToast}
             onConfirmImport={async (payload) => {
               const res = await importSemesterBatch(payload);
               setSelectedSemesterId(res.semester.id);
@@ -424,6 +469,13 @@ export function App() {
               }
               setOverlay("none");
               setActiveTab("grade");
+              const locSuffix =
+                res.locationsCreated > 0
+                  ? ` e ${res.locationsCreated} ${res.locationsCreated === 1 ? "local de prática criado" : "locais de prática criados"}`
+                  : "";
+              showToast(
+                `${res.classesCreated} ${res.classesCreated === 1 ? "aula importada" : "aulas importadas"}${locSuffix}.`,
+              );
             }}
           />
         ) : overlay === "settings" ? (
@@ -448,6 +500,7 @@ export function App() {
               setSelectedSemesterId(null);
               clearWeekParityOverrides();
             }}
+            onNotify={showToast}
           />
         ) : (
           <>
@@ -486,21 +539,24 @@ export function App() {
                     console.error(formatErrorMessage(err, "Erro ao atualizar checklist."));
                   });
                 }}
-                onToggleReview={(reviewId) => {
-                  if (currentSemester?.isArchived) return;
-                  void toggleReviewCompleted(reviewId).catch((err) => {
-                    console.error(formatErrorMessage(err, "Erro ao atualizar revisão."));
-                  });
-                }}
+                onToggleReview={handleToggleReview}
                 onOpenFocusTimer={(label) => setFocusLabel(label)}
                 onNavigateToStudies={() => setActiveTab("estudos")}
                 onNavigateToSettings={() => setOverlay("settings")}
                 onStartImport={() => openImportFrom("none")}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 onLoadP6ATemplate={async () => {
-                  await resetToSeed();
-                  setSelectedSemesterId(null);
-                  clearWeekParityOverrides();
+                  try {
+                    await resetToSeed();
+                    setSelectedSemesterId(null);
+                    clearWeekParityOverrides();
+                    showToast("Modelo P6 A carregado com sucesso.");
+                  } catch (err) {
+                    showToast(
+                      formatErrorMessage(err, "Erro ao carregar modelo P6 A."),
+                      "error",
+                    );
+                  }
                 }}
                 user={authUser}
                 syncState={syncState}
@@ -553,12 +609,7 @@ export function App() {
                 onOpenSubjectModal={(subject) =>
                   setSubjectModalState({ open: true, subject })
                 }
-                onToggleReview={(reviewId) => {
-                  if (currentSemester?.isArchived) return;
-                  void toggleReviewCompleted(reviewId).catch((err) => {
-                    console.error(formatErrorMessage(err, "Erro ao atualizar revisão."));
-                  });
-                }}
+                onToggleReview={handleToggleReview}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 onStartImport={() => openImportFrom("none")}
               />
@@ -571,8 +622,17 @@ export function App() {
                 locations={locations}
                 activeSemesterId={activeSemesterId}
                 onOpenNoteModal={(note) => setNoteModalState({ open: true, note })}
-                onSaveNote={(payload) => saveFieldNote(payload)}
-                onDeleteNote={(id) => deleteFieldNote(id)}
+                onSaveNote={async (payload) => {
+                  const saved = await saveFieldNote(payload);
+                  showToast(
+                    payload.id ? "Anotação atualizada." : "Anotação salva no caderno.",
+                  );
+                  return saved;
+                }}
+                onDeleteNote={async (id) => {
+                  await deleteFieldNote(id);
+                  showToast("Anotação excluída.");
+                }}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 onStartImport={() => openImportFrom("none")}
               />
@@ -617,6 +677,7 @@ export function App() {
         onClose={() => setAuthModalOpen(false)}
         onSyncNow={handleSyncNow}
         onSignedOut={handleSignedOut}
+        onNotify={showToast}
       />
 
       <OnboardingTourModal
@@ -636,10 +697,13 @@ export function App() {
         locations={locations}
         onClose={() => setClassModalOpen(false)}
         onSave={async (payload) => {
+          const isEdit = Boolean(editingClass);
           await saveClassSession(payload);
+          showToast(isEdit ? "Aula atualizada." : "Aula adicionada.");
         }}
         onDelete={async (id) => {
           await deleteClassSession(id);
+          showToast("Aula excluída.");
         }}
       />
 
@@ -662,16 +726,20 @@ export function App() {
         isReadOnly={currentSemester?.isArchived ?? false}
         onClose={() => setSubjectModalState({ open: false, subject: null })}
         onSave={async (payload) => {
+          const isEdit = Boolean(subjectModalState.subject);
           await saveSubject(payload);
+          showToast(isEdit ? "Disciplina atualizada." : "Disciplina adicionada.");
         }}
         onDelete={async (id) => {
           await deleteSubject(id);
+          showToast("Disciplina excluída.");
         }}
         onQuickAddTopic={(subjId) =>
           setTopicModalState({ open: true, defaultSubjectId: subjId })
         }
         onDeleteTopic={async (topicId) => {
           await deleteStudyTopic(topicId);
+          showToast("Tema de estudo excluído.");
         }}
       />
 
@@ -682,10 +750,13 @@ export function App() {
         subjects={currentSubjects}
         onClose={() => setExamModalState({ open: false, exam: null })}
         onSave={async (payload) => {
+          const isEdit = Boolean(examModalState.exam);
           await saveExam(payload);
+          showToast(isEdit ? "Prova atualizada." : "Prova cadastrada.");
         }}
         onDelete={async (id) => {
           await deleteExam(id);
+          showToast("Prova excluída.");
         }}
       />
 
@@ -697,6 +768,7 @@ export function App() {
         onClose={() => setTopicModalState({ open: false })}
         onSave={async (payload) => {
           await createStudyTopicWithReviews(payload);
+          showToast("Tema criado com revisões agendadas.");
         }}
       />
 
@@ -709,10 +781,13 @@ export function App() {
         subjects={subjects}
         onClose={() => setNoteModalState({ open: false, note: null })}
         onSave={async (payload) => {
+          const isEdit = Boolean(noteModalState.note);
           await saveFieldNote(payload);
+          showToast(isEdit ? "Anotação atualizada." : "Anotação criada.");
         }}
         onDelete={async (id) => {
           await deleteFieldNote(id);
+          showToast("Anotação excluída.");
         }}
       />
 
@@ -731,16 +806,20 @@ export function App() {
           const sem = await createSemester(payload);
           setSelectedSemesterId(sem.id);
           setWeekParityForSemester(sem.id, null);
+          showToast("Período criado e ativado.");
         }}
         onUpdate={async (id, updates) => {
           await updateSemester(id, updates);
+          showToast("Período atualizado.");
         }}
         onActivate={async (id) => {
           await activateSemester(id);
           setSelectedSemesterId(id);
+          showToast("Período ativado.");
         }}
         onArchive={async (id) => {
           await archiveSemester(id);
+          showToast("Período arquivado.");
         }}
       />
 
@@ -749,11 +828,20 @@ export function App() {
         initialLocation={locationModalState.location}
         onClose={() => setLocationModalState({ open: false, location: null })}
         onSave={async (payload) => {
+          const isEdit = Boolean(locationModalState.location);
           await savePracticeLocation(payload);
+          showToast(isEdit ? "Local atualizado." : "Local de prática adicionado.");
         }}
         onDelete={async (id) => {
           await deletePracticeLocation(id);
+          showToast("Local de prática excluído.");
         }}
+      />
+
+      <ToastBanner
+        toast={toast}
+        onDismiss={() => setToast(null)}
+        hasBottomTabBar={overlay === "none"}
       />
     </div>
   );

@@ -622,9 +622,9 @@ export function ScheduleScreen({
                           key={cls.id}
                           type="button"
                           onClick={() => onOpenClassDetail(cls, getDateKeyForDay(cls.dayOfWeek))}
-                          className={`flex-1 w-full text-left bg-surface-card rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                          className={`w-full text-left bg-surface-card rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                             isSelected ? "border border-primary ring-1 ring-primary" : "border border-outline"
-                          } ${dayList.length === 1 ? shiftDef.minHeightClass : "min-h-[84px]"}`}
+                          } ${dayList.length === 1 ? `flex-1 ${shiftDef.minHeightClass}` : "shrink-0 min-h-[88px]"}`}
                         >
                           <div
                             className={`w-[3px] shrink-0 ${isPractice ? "bg-practice" : "bg-theory"}`}

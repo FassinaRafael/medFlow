@@ -632,11 +632,32 @@ export type ImportSemesterBatchInput =
       drafts: DetectedClassDraft[];
     };
 
+export function shouldCreatePracticeLocation(locationName: string): boolean {
+  const normalized = locationName
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  if (normalized.length === 0) return false;
+  return (
+    normalized !== "sala de aula" &&
+    normalized !== "nao informado" &&
+    normalized !== "a definir" &&
+    normalized !== "-" &&
+    normalized !== "sem local"
+  );
+}
+
 // --- Batch Import (Screen 7) ---
 export async function importSemesterBatch(
   input: ImportSemesterBatchInput,
   database: MedFlowDatabase = db,
-): Promise<{ semester: Semester; classesCreated: number; subjectsCreated: number }> {
+): Promise<{
+  semester: Semester;
+  classesCreated: number;
+  subjectsCreated: number;
+  locationsCreated: number;
+}> {
   const selectedDrafts = input.drafts
     .filter((d) => d.selected)
     .map((d) => detectedClassDraftSchema.parse(d));
@@ -648,6 +669,7 @@ export async function importSemesterBatch(
   let targetSemester: Semester;
   let subjectsCreated = 0;
   let classesCreated = 0;
+  let locationsCreated = 0;
   let replacedClassIds: string[] = [];
 
   if (input.mode === "existing") {
@@ -724,12 +746,7 @@ export async function importSemesterBatch(
 
           let locationId: string | null = null;
           const locName = draft.locationName.trim();
-          if (
-            draft.classType === "practice" &&
-            locName.length > 0 &&
-            locName.toLowerCase() !== "sala de aula" &&
-            locName.toLowerCase() !== "não informado"
-          ) {
+          if (draft.classType === "practice" && shouldCreatePracticeLocation(locName)) {
             const existingLoc = locationByName.get(locName.toLowerCase());
             if (existingLoc) {
               locationId = existingLoc.id;
@@ -744,6 +761,7 @@ export async function importSemesterBatch(
               await database.practiceLocations.add(newLoc);
               locationByName.set(locName.toLowerCase(), newLoc);
               locationId = newLoc.id;
+              locationsCreated += 1;
             }
           }
 
@@ -828,12 +846,7 @@ export async function importSemesterBatch(
 
           let locationId: string | null = null;
           const locName = draft.locationName.trim();
-          if (
-            draft.classType === "practice" &&
-            locName.length > 0 &&
-            locName.toLowerCase() !== "sala de aula" &&
-            locName.toLowerCase() !== "não informado"
-          ) {
+          if (draft.classType === "practice" && shouldCreatePracticeLocation(locName)) {
             const existingLoc = locationByName.get(locName.toLowerCase());
             if (existingLoc) {
               locationId = existingLoc.id;
@@ -848,6 +861,7 @@ export async function importSemesterBatch(
               await database.practiceLocations.add(newLoc);
               locationByName.set(locName.toLowerCase(), newLoc);
               locationId = newLoc.id;
+              locationsCreated += 1;
             }
           }
 
@@ -880,7 +894,7 @@ export async function importSemesterBatch(
     await queueCloudOperation({ type: "push_snapshot", snapshot: snap }, database);
   }
 
-  return { semester: targetSemester, classesCreated, subjectsCreated };
+  return { semester: targetSemester, classesCreated, subjectsCreated, locationsCreated };
 }
 
 export async function exportBackupJson(database: MedFlowDatabase = db): Promise<string> {

@@ -222,4 +222,49 @@ describe("repository & Dexie integration", () => {
     expect(replacedRes.classesCreated).toBe(2);
     expect(await testDb.classes.where("semesterId").equals(p6Id).count()).toBe(2);
   });
+
+  it("creates basic PracticeLocation cards for accented Prática classes and skips Teórica or Sala de aula", async () => {
+    const drafts = parseScheduleFromTextOrJson(
+      [
+        "SEG | 07:00-11:00 | Cirurgia Geral | Prática | SUBGRUPO 3 | CME Aprígio | Sem A | Dr. Silva",
+        "TER | 07:00-11:00 | Trauma | Prática | SUBGRUPO 3 | CME Aprígio | Sem B | Dra. Lima",
+        "QUI | 08:00-12:00 | APS VI | Prática | SUBGRUPO 3 | UBS Maria Ortiz | Sem A | Dra. Ana",
+        "QUA | 14:00-16:00 | Simulação | Prática | SUBGRUPO 3 | Sala de aula | Semanal | Dr. Bruno",
+        "SEX | 13:30-15:30 | Otorrinolaringologia | Teórica | TODOS | Auditório Central | Semanal | Dra. Carla",
+      ].join("\n"),
+      "Subgrupo 3",
+    );
+
+    const res = await importSemesterBatch(
+      {
+        semesterName: "7º Período (2027/1)",
+        shortName: "7º Período",
+        code: "P7",
+        subgroup: "Subgrupo 3",
+        weekAStartDate: "2027-02-08",
+        archivePrevious: true,
+        drafts,
+      },
+      testDb,
+    );
+
+    expect(res.classesCreated).toBe(5);
+    expect(res.locationsCreated).toBe(2);
+
+    const locs = await testDb.practiceLocations.toArray();
+    const locNames = locs.map((l) => l.name).sort();
+    expect(locNames).toEqual(["CME Aprígio", "UBS Maria Ortiz"]);
+
+    const cme = locs.find((l) => l.name === "CME Aprígio");
+    expect(cme?.mapsUrl).toContain("https://www.google.com/maps/search/");
+    expect(cme?.defaultChecklist.length).toBeGreaterThan(0);
+
+    const importedClasses = await testDb.classes
+      .where("semesterId")
+      .equals(res.semester.id)
+      .toArray();
+    const cmeClasses = importedClasses.filter((c) => c.locationId === cme?.id);
+    expect(cmeClasses).toHaveLength(2);
+    expect(cmeClasses.every((c) => c.classType === "practice")).toBe(true);
+  });
 });

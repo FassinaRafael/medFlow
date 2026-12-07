@@ -32,6 +32,7 @@ interface ImportScheduleScreenProps {
   activeSemesterId?: string;
   onClose: () => void;
   onConfirmImport: (payload: ImportSemesterBatchInput) => Promise<void>;
+  onNotify?: (message: string, kind?: "success" | "error") => void;
 }
 
 const FREQ_LABEL: Record<ClassFrequency, string> = {
@@ -68,6 +69,7 @@ export function ImportScheduleScreen({
   activeSemesterId,
   onClose,
   onConfirmImport,
+  onNotify,
 }: ImportScheduleScreenProps) {
   const availableSemesters = semesters.filter((s) => !s.isArchived);
   const initialExistingId =
@@ -141,6 +143,7 @@ export function ImportScheduleScreen({
     }
     if (copied) {
       setCopiedPrompt(true);
+      onNotify?.("Prompt copiado para a área de transferência.");
     } else {
       setError("Não foi possível copiar automaticamente. Selecione e copie o prompt acima.");
     }
@@ -217,6 +220,21 @@ export function ImportScheduleScreen({
     value: DetectedClassDraft[K],
   ): void => {
     setDrafts((prev) => prev.map((d) => (d.tempId === tempId ? { ...d, [key]: value } : d)));
+  };
+
+  const updateLocationDraft = (tempId: string, nextLocation: string): void => {
+    setDrafts((prev) =>
+      prev.map((d) => {
+        if (d.tempId !== tempId) return d;
+        const shouldSyncRoom =
+          !d.roomOrObs.trim() || d.roomOrObs.trim() === d.locationName.trim();
+        return {
+          ...d,
+          locationName: nextLocation,
+          roomOrObs: shouldSyncRoom ? nextLocation : d.roomOrObs,
+        };
+      }),
+    );
   };
 
   const removeDraft = (tempId: string): void => {
@@ -640,10 +658,21 @@ export function ImportScheduleScreen({
                         </button>
 
                         <div className="flex-1 flex flex-col gap-xs min-w-0">
-                          <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
-                            {getWeekdayShortLabel(draft.dayOfWeek)} • {draft.startTime} –{" "}
-                            {draft.endTime}
-                          </span>
+                          <div className="flex items-center gap-xs flex-wrap">
+                            <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+                              {getWeekdayShortLabel(draft.dayOfWeek)} • {draft.startTime} –{" "}
+                              {draft.endTime}
+                            </span>
+                            <span
+                              className={`inline-flex items-center px-xs py-[1px] rounded font-label text-label-sm ${
+                                isPractice
+                                  ? "bg-practice-container text-on-practice-container"
+                                  : "bg-theory-container text-theory"
+                              }`}
+                            >
+                              {isPractice ? "Prática" : "Teórica"}
+                            </span>
+                          </div>
                           <h3 className="font-title text-title-md text-on-surface truncate">
                             {draft.subjectName}
                             {isPractice && draft.locationName ? ` · ${draft.locationName}` : ""}
@@ -779,7 +808,7 @@ export function ImportScheduleScreen({
                             aria-label="Local"
                             value={draft.locationName}
                             onChange={(e) =>
-                              updateDraftField(draft.tempId, "locationName", e.target.value)
+                              updateLocationDraft(draft.tempId, e.target.value)
                             }
                             placeholder="Local"
                             className="px-md py-sm min-h-[40px] bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"

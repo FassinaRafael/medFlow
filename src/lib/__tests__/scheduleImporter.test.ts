@@ -4,6 +4,7 @@ import { classInputSchema, detectedClassDraftSchema } from "../../types/domain";
 import { formatErrorMessage } from "../errorUtils";
 import {
   buildScheduleAiPrompt,
+  normalizeClassType,
   normalizeFrequency,
   parseScheduleFromTextOrJson,
 } from "../scheduleImporter";
@@ -125,8 +126,20 @@ describe("scheduleImporter & domain validation", () => {
     const drafts = parseScheduleFromTextOrJson(aiResponse, "Subgrupo 4");
     expect(drafts).toHaveLength(2);
     expect(drafts[0].subjectName).toBe("Cirurgia Geral");
+    expect(drafts[0].classType).toBe("practice");
     expect(drafts[0].frequency).toBe("week_a");
     expect(drafts[1].dayOfWeek).toBe(3);
     expect(drafts[1].subjectName).toBe("Pediatria");
+    expect(drafts[1].classType).toBe("theory");
+  });
+
+  it("normalizes accented Prática and clinical synonyms to practice", () => {
+    expect(normalizeClassType("Prática")).toBe("practice");
+    expect(normalizeClassType("pratica")).toBe("practice");
+    expect(normalizeClassType("Estágio Clínico")).toBe("practice");
+    expect(normalizeClassType("Ambulatório")).toBe("practice");
+    expect(normalizeClassType("Laboratório")).toBe("practice");
+    expect(normalizeClassType("Teórica")).toBe("theory");
+    expect(normalizeClassType("Aula expositiva")).toBe("theory");
   });
 });

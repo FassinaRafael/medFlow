@@ -70,9 +70,21 @@ export function normalizeFrequency(raw: string): ClassFrequency {
   return "weekly";
 }
 
-function normalizeClassType(raw: string): ClassType {
-  const clean = raw.trim().toLowerCase();
-  if (clean.includes("prat") || clean === "practice") return "practice";
+export function normalizeClassType(raw: string): ClassType {
+  const clean = raw
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  if (
+    clean.includes("prat") ||
+    clean === "practice" ||
+    clean.includes("estag") ||
+    clean.includes("ambulator") ||
+    clean.includes("lab")
+  ) {
+    return "practice";
+  }
   return "theory";
 }
 

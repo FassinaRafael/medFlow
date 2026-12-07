@@ -12,6 +12,7 @@ interface AuthModalProps {
   onClose: () => void;
   onSyncNow: () => Promise<void>;
   onSignedOut: () => Promise<void>;
+  onNotify?: (message: string, kind?: "success" | "error") => void;
 }
 
 function translateAuthError(message: string): string {
@@ -41,6 +42,7 @@ export function AuthModal({
   onClose,
   onSyncNow,
   onSignedOut,
+  onNotify,
 }: AuthModalProps) {
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
@@ -69,6 +71,7 @@ export function AuthModal({
           password,
         });
         if (signInErr) throw signInErr;
+        onNotify?.("Sessão iniciada. Sincronizando dados...");
         onClose();
       } else {
         const { data, error: signUpErr } = await supabase.auth.signUp({
@@ -77,11 +80,13 @@ export function AuthModal({
         });
         if (signUpErr) throw signUpErr;
         if (data.session) {
+          onNotify?.("Conta criada e autenticada.");
           onClose();
         } else {
           setNotice(
             "Conta criada. Verifique sua caixa de entrada para confirmar o e-mail e depois entre no app.",
           );
+          onNotify?.("Conta criada. Verifique seu e-mail para confirmar.");
           setMode("login");
         }
       }
@@ -100,6 +105,7 @@ export function AuthModal({
     try {
       await supabase.auth.signOut();
       await onSignedOut();
+      onNotify?.("Você saiu da conta.");
       onClose();
     } finally {
       setSubmitting(false);
