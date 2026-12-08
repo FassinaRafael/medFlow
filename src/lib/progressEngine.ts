@@ -10,6 +10,7 @@ import type {
 } from "../types/domain";
 
 export const DAILY_FOCUS_GOAL_MINUTES = 60;
+export const DAILY_FOCUS_GOAL_PRESETS = [45, 60, 90, 120] as const;
 
 const WEEKDAY_LABELS_SHORT = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"] as const;
 
@@ -126,8 +127,21 @@ export function computeWeeklyProgress(params: {
   topics: StudyTopic[];
   subjects: Subject[];
   todayKey: string;
+  dailyGoalMinutes?: number;
 }): WeeklyProgressSummary {
-  const { blocks, reviews, exams, topics, subjects, todayKey } = params;
+  const {
+    blocks,
+    reviews,
+    exams,
+    topics,
+    subjects,
+    todayKey,
+    dailyGoalMinutes: rawDailyGoalMinutes,
+  } = params;
+  const resolvedDailyGoal = Math.max(
+    15,
+    Math.min(480, Math.round(rawDailyGoalMinutes ?? DAILY_FOCUS_GOAL_MINUTES)),
+  );
 
   const weekDates = getWeekDatesFromDateKey(todayKey);
   const weekSet = new Set(weekDates);
@@ -236,7 +250,7 @@ export function computeWeeklyProgress(params: {
     totalWeekMinutes,
     previousWeekMinutes,
     deltaMinutes,
-    dailyGoalMinutes: DAILY_FOCUS_GOAL_MINUTES,
+    dailyGoalMinutes: resolvedDailyGoal,
     dailyBars,
     formatBreakdown,
     reviewsOnTrack: {

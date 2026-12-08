@@ -27,6 +27,8 @@ interface StudiesScreenProps {
   subjects: Subject[];
   classAttendance?: ClassAttendance[];
   freeWindowBlocks?: FreeWindowBlock[];
+  dailyGoalMinutes?: number;
+  onChangeDailyGoalMinutes?: (minutes: number) => void;
   onOpenAddTopic: (defaultSubjectId?: string) => void;
   onOpenExamModal: (exam: Exam | null) => void;
   onOpenSubjectModal: (subject: Subject | null) => void;
@@ -47,6 +49,8 @@ export function StudiesScreen({
   subjects,
   classAttendance = [],
   freeWindowBlocks = [],
+  dailyGoalMinutes,
+  onChangeDailyGoalMinutes,
   onOpenAddTopic,
   onOpenExamModal,
   onOpenSubjectModal,
@@ -189,6 +193,8 @@ export function StudiesScreen({
             subjects={subjects}
             todayKey={todayKey}
             isReadOnly={isReadOnly}
+            dailyGoalMinutes={dailyGoalMinutes}
+            onChangeDailyGoalMinutes={onChangeDailyGoalMinutes}
             onPlanExamPrep={(exam) => {
               if (onPlanExamPrep) {
                 onPlanExamPrep(exam);

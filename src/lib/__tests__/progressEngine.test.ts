@@ -177,5 +177,16 @@ describe("progressEngine", () => {
       percent: 50,
       urgencyVariant: "warning",
     });
+
+    const customGoal = computeWeeklyProgress({
+      blocks,
+      reviews,
+      exams,
+      topics,
+      subjects,
+      todayKey: "2026-08-19",
+      dailyGoalMinutes: 90,
+    });
+    expect(customGoal.dailyGoalMinutes).toBe(90);
   });
 });

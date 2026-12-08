@@ -2,6 +2,8 @@ import { BarChart3, CalendarClock, CheckCircle2, Flame, Sparkles } from "lucide-
 import { formatShortPtDate } from "../lib/dateUtils";
 import {
   computeWeeklyProgress,
+  DAILY_FOCUS_GOAL_MINUTES,
+  DAILY_FOCUS_GOAL_PRESETS,
   formatMinutesDelta,
   formatMinutesReadable,
 } from "../lib/progressEngine";
@@ -22,6 +24,8 @@ interface StudiesProgressViewProps {
   subjects: Subject[];
   todayKey: string;
   isReadOnly: boolean;
+  dailyGoalMinutes?: number;
+  onChangeDailyGoalMinutes?: (minutes: number) => void;
   onPlanExamPrep: (exam: Exam) => void;
   onOpenExamModal: (exam: Exam) => void;
 }
@@ -41,6 +45,8 @@ export function StudiesProgressView({
   subjects,
   todayKey,
   isReadOnly,
+  dailyGoalMinutes = DAILY_FOCUS_GOAL_MINUTES,
+  onChangeDailyGoalMinutes,
   onPlanExamPrep,
   onOpenExamModal,
 }: StudiesProgressViewProps) {
@@ -51,6 +57,7 @@ export function StudiesProgressView({
     topics,
     subjects,
     todayKey,
+    dailyGoalMinutes,
   });
 
   const maxBarMinutes = Math.max(
@@ -133,9 +140,37 @@ export function StudiesProgressView({
                   Constância semanal
                 </h2>
               </div>
-              <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
-                Meta {summary.dailyGoalMinutes}min/dia
-              </span>
+              {onChangeDailyGoalMinutes ? (
+                <div
+                  role="radiogroup"
+                  aria-label="Meta diária de foco"
+                  className="inline-flex items-center p-[2px] bg-surface-subtle border border-outline rounded-md gap-[2px]"
+                >
+                  {DAILY_FOCUS_GOAL_PRESETS.map((preset) => {
+                    const active = summary.dailyGoalMinutes === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => onChangeDailyGoalMinutes(preset)}
+                        className={`px-sm py-xxs rounded-sm font-label text-label-sm tabular-nums transition-colors duration-120 ease-out ${
+                          active
+                            ? "bg-surface-card text-primary shadow-[0_1px_2px_rgba(15,23,42,0.04)] font-semibold"
+                            : "text-on-surface-secondary hover:text-on-surface"
+                        }`}
+                      >
+                        {preset}m
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+                  Meta {summary.dailyGoalMinutes}min/dia
+                </span>
+              )}
             </div>
 
             <div className="relative pt-lg pb-xs">

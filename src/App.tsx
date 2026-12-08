@@ -72,6 +72,7 @@ import {
   toDateKey,
 } from "./lib/dateUtils";
 import { suggestNextFreeBlockForReview } from "./lib/examPrepEngine";
+import { DAILY_FOCUS_GOAL_MINUTES } from "./lib/progressEngine";
 import { computeWeekParity, invertWeekParity } from "./lib/scheduleEngine";
 import { getDueReviewsForDate, getPendingReviewsCount } from "./lib/studyEngine";
 import { supabase } from "./lib/supabaseClient";
@@ -99,6 +100,20 @@ import type {
 const ONBOARDING_STORAGE_KEY = "medflow_onboarding_completed_v1";
 const SELECTED_SEMESTER_STORAGE_KEY = "medflow_selected_semester_v1";
 const WEEK_PARITY_OVERRIDES_STORAGE_KEY = "medflow_week_parity_overrides_v1";
+const DAILY_FOCUS_GOAL_STORAGE_KEY = "medflow_daily_focus_goal_minutes_v1";
+
+function readStoredDailyFocusGoal(): number {
+  try {
+    const raw = window.localStorage.getItem(DAILY_FOCUS_GOAL_STORAGE_KEY);
+    const parsed = raw ? Number.parseInt(raw, 10) : Number.NaN;
+    if (Number.isFinite(parsed) && parsed >= 15 && parsed <= 480) {
+      return parsed;
+    }
+    return DAILY_FOCUS_GOAL_MINUTES;
+  } catch {
+    return DAILY_FOCUS_GOAL_MINUTES;
+  }
+}
 
 function readStoredSelectedSemesterId(): string | null {
   try {
@@ -128,6 +143,7 @@ function readStoredWeekParityOverrides(): Record<string, WeekParity> {
 
 export function App() {
   const [seeded, setSeeded] = useState(false);
+  const [dailyGoalMinutes, setDailyGoalMinutes] = useState<number>(readStoredDailyFocusGoal);
   const [activeTab, setActiveTab] = useState<AppTab>("hoje");
   const [overlay, setOverlay] = useState<AppOverlayView>("none");
   const [importReturnOverlay, setImportReturnOverlay] = useState<"none" | "settings">("settings");
@@ -489,6 +505,16 @@ export function App() {
     });
   };
 
+  const handleChangeDailyGoalMinutes = (minutes: number): void => {
+    setDailyGoalMinutes(minutes);
+    try {
+      window.localStorage.setItem(DAILY_FOCUS_GOAL_STORAGE_KEY, String(minutes));
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+    showToast(`Meta diária ajustada para ${minutes} min.`);
+  };
+
   const detailClassLive = detailTarget
     ? classes.find((c) => c.id === detailTarget.cls.id) ?? detailTarget.cls
     : null;
@@ -726,6 +752,8 @@ export function App() {
                 subjects={currentSubjects}
                 classAttendance={currentAttendance}
                 freeWindowBlocks={currentFreeBlocks}
+                dailyGoalMinutes={dailyGoalMinutes}
+                onChangeDailyGoalMinutes={handleChangeDailyGoalMinutes}
                 onOpenAddTopic={(defaultSubjectId) =>
                   setTopicModalState({ open: true, defaultSubjectId })
                 }
