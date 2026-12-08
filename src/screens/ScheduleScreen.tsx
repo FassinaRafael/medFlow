@@ -308,7 +308,7 @@ export function ScheduleScreen({
         </div>
       </header>
 
-      <main className="flex-1 px-page-margin pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:px-xl lg:pb-xl flex flex-col gap-lg">
+      <main className="flex-1 overflow-x-clip px-page-margin pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:px-xl lg:pb-xl flex flex-col gap-lg">
         {!selectedSemester ? (
           <section
             aria-label="Nenhum período cadastrado"
@@ -491,7 +491,7 @@ export function ScheduleScreen({
         </section>
 
         {/* Mobile: Visão do Dia Selecionado (< lg) */}
-        <section aria-labelledby="selected-day-heading" className="lg:hidden flex flex-col gap-md">
+        <section aria-labelledby="selected-day-heading" className="lg:hidden min-w-0 flex flex-col gap-md">
           <div className="flex items-center justify-between">
             <h2 id="selected-day-heading" className="font-title text-title-md text-on-surface">
               {getWeekdayName(selectedDay)}
@@ -504,7 +504,7 @@ export function ScheduleScreen({
           </div>
 
           {mobileShiftSections.map((section) => (
-            <div key={section.shift} className="flex flex-col gap-sm">
+            <div key={section.shift} className="min-w-0 flex flex-col gap-sm">
               <span className="font-label text-label-sm text-on-surface-secondary uppercase tracking-wider">
                 {section.shift}
               </span>
@@ -532,7 +532,7 @@ export function ScheduleScreen({
                   return (
                     <article
                       key={slot.id}
-                      className="bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex flex-col gap-md"
+                      className="min-w-0 overflow-hidden bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex flex-col gap-md"
                     >
                       <div className="flex items-start justify-between gap-sm">
                         <div className="flex flex-col gap-xs">
@@ -556,29 +556,31 @@ export function ScheduleScreen({
                       </div>
 
                       {plannedBlocks.length > 0 ? (
-                        <ul className="flex flex-col gap-xs">
+                        <ul className="min-w-0 flex flex-col gap-xs">
                           {plannedBlocks.map((b) => {
                             const isDone = isBlockCompletedOnDate(b, mobileDateKey);
                             return (
                               <li
                                 key={b.id}
-                                className="bg-surface-card border border-outline rounded-md px-sm py-xs flex items-center justify-between gap-sm"
+                                className="min-w-0 bg-surface-card border border-outline rounded-md px-sm py-xs flex items-center justify-between gap-sm"
                               >
-                                <div className="flex items-center gap-xs min-w-0">
+                                <div className="flex items-center gap-xs min-w-0 flex-1">
                                   <FreeBlockCategoryIcon
                                     category={b.category}
                                     className="w-3.5 h-3.5 text-primary shrink-0"
                                   />
-                                  <span className="font-label text-label-sm text-on-surface-secondary tabular-nums shrink-0">
-                                    {b.startTime} – {b.endTime}
-                                  </span>
-                                  <span
-                                    className={`font-body text-body-md truncate ${
-                                      isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
-                                    }`}
-                                  >
-                                    {b.title}
-                                  </span>
+                                  <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                                    <span
+                                      className={`font-body text-body-md truncate ${
+                                        isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
+                                      }`}
+                                    >
+                                      {b.title}
+                                    </span>
+                                    <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+                                      {b.startTime} – {b.endTime}
+                                    </span>
+                                  </div>
                                 </div>
                                 {isDone ? (
                                   <Check className="w-3.5 h-3.5 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />

@@ -333,7 +333,7 @@ export function MonthlyScheduleView({
                 return (
                   <div
                     key={exam.id}
-                    className="bg-warning-container/45 border border-warning/30 rounded-md p-md flex flex-col gap-sm"
+                    className="min-w-0 bg-warning-container/45 border border-warning/30 rounded-md p-md flex flex-col gap-sm"
                   >
                     <div className="flex items-start justify-between gap-sm">
                       <button
@@ -381,7 +381,7 @@ export function MonthlyScheduleView({
                     key={cls.id}
                     type="button"
                     onClick={() => onOpenClassDetail(cls, selectedDay.dateKey)}
-                    className="text-left bg-surface-subtle border border-outline rounded-md p-md flex flex-col gap-xs hover:bg-surface-card transition-colors duration-120 ease-out"
+                    className="min-w-0 text-left bg-surface-subtle border border-outline rounded-md p-md flex flex-col gap-xs hover:bg-surface-card transition-colors duration-120 ease-out"
                   >
                     <div className="flex items-center justify-between gap-sm">
                       <span
@@ -431,7 +431,7 @@ export function MonthlyScheduleView({
                         }),
                       );
                     }}
-                    className="text-left bg-primary-container/25 border border-primary/25 rounded-md p-md flex flex-col gap-xs hover:bg-primary-container/40 transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                    className="min-w-0 text-left bg-primary-container/25 border border-primary/25 rounded-md p-md flex flex-col gap-xs hover:bg-primary-container/40 transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                   >
                     <div className="flex items-center justify-between gap-sm">
                       <span className="inline-flex items-center gap-xs font-label text-label-sm text-primary">

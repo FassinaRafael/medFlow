@@ -376,7 +376,7 @@ export function TodayScreen({
         </div>
       </header>
 
-      <main className="flex-1 px-page-margin pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:px-xl lg:pb-xl flex flex-col gap-lg">
+      <main className="flex-1 overflow-x-clip px-page-margin pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:px-xl lg:pb-xl flex flex-col gap-lg">
         {!user && !syncBannerDismissed ? (
           <section
             aria-label="Aviso de modo local"
@@ -474,7 +474,7 @@ export function TodayScreen({
             </div>
           </section>
         ) : (
-          <div className="flex flex-col gap-lg lg:grid lg:grid-cols-[1.85fr_1fr] lg:gap-xl lg:items-start">
+          <div className="flex flex-col gap-lg lg:grid lg:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)] lg:gap-xl lg:items-start">
             {/* Mobile Hero: Próxima Prática (< lg) */}
             <section aria-labelledby="section-next-practice" className="lg:hidden flex flex-col gap-sm">
               <div className="flex items-center justify-between">
@@ -590,7 +590,7 @@ export function TodayScreen({
             </section>
 
             {/* Coluna Esquerda (65% no lg:): Linha do Tempo do Dia */}
-            <section aria-labelledby="section-timeline" className="flex flex-col gap-md">
+            <section aria-labelledby="section-timeline" className="min-w-0 flex flex-col gap-md">
               <div className="flex items-center justify-between">
                 <h2 id="section-timeline" className="font-title text-title-md text-on-surface">
                   {isWeekend && previewMondayOnWeekend
@@ -661,7 +661,7 @@ export function TodayScreen({
                   ) : null}
 
                   {/* Timeline Mobile (< lg) */}
-                  <div className="lg:hidden flex flex-col gap-md">
+                  <div className="lg:hidden min-w-0 flex flex-col gap-md">
                     {mobileTimeline.length === 0 ? (
                       <article className="bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex flex-col gap-sm">
                         <p className="font-body text-body-md text-on-surface-secondary">
@@ -706,7 +706,7 @@ export function TodayScreen({
                           );
 
                           return (
-                            <div key={block.id} className="grid grid-cols-[48px_1fr] gap-md items-start">
+                            <div key={block.id} className="grid grid-cols-[48px_minmax(0,1fr)] gap-md items-start">
                               <div className="pt-xs flex flex-col items-end tabular-nums">
                                 <span className="font-label text-label-md text-on-surface">
                                   {block.startTime}
@@ -716,9 +716,9 @@ export function TodayScreen({
                                 </span>
                               </div>
 
-                              <article className="bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-md flex flex-col gap-sm">
+                              <article className="min-w-0 overflow-hidden bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-md flex flex-col gap-sm">
                                 <div className="flex items-start justify-between gap-sm">
-                                  <div className="flex flex-wrap items-center gap-xs">
+                                  <div className="min-w-0 flex flex-wrap items-center gap-xs">
                                     <span
                                       role="status"
                                       className="inline-flex items-center px-sm py-xs rounded-full bg-surface-card border border-outline text-on-surface-secondary font-label text-label-sm uppercase tracking-wider"
@@ -744,7 +744,7 @@ export function TodayScreen({
                                           shiftLabel: inferShiftLabel(block.startTime),
                                         })
                                       }
-                                      className="inline-flex items-center gap-xs px-sm py-2 min-h-[40px] rounded-md bg-surface-card border border-outline font-label text-label-md text-primary transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                      className="shrink-0 inline-flex items-center gap-xs px-sm py-2 min-h-[40px] rounded-md bg-surface-card border border-outline font-label text-label-md text-primary transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                                     >
                                       <Play className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                                       <span>{plannedBlocks.length > 0 ? "Gerenciar" : "Planejar"}</span>
@@ -753,11 +753,11 @@ export function TodayScreen({
                                 </div>
 
                                 {plannedBlocks.length > 0 ? (
-                                  <ul className="flex flex-col gap-xs">
+                                  <ul className="min-w-0 flex flex-col gap-xs">
                                     {plannedBlocks.map((b) => {
                                       const isDone = isBlockCompletedOnDate(b, timelineDateKey);
                                       return (
-                                        <li key={b.id}>
+                                        <li key={b.id} className="min-w-0">
                                           <button
                                             type="button"
                                             role="checkbox"
@@ -768,7 +768,7 @@ export function TodayScreen({
                                                 onToggleFreeBlockCompleted(b.id, timelineDateKey);
                                               }
                                             }}
-                                            className="w-full bg-surface-card border border-outline rounded-md px-sm py-xs min-h-[40px] flex items-center gap-xs text-left hover:bg-surface-subtle"
+                                            className="w-full min-w-0 overflow-hidden bg-surface-card border border-outline rounded-md px-sm py-xs min-h-[40px] flex items-center gap-xs text-left hover:bg-surface-subtle"
                                           >
                                             <span
                                               className={`w-4 h-4 rounded-sm flex items-center justify-center shrink-0 ${
@@ -785,16 +785,18 @@ export function TodayScreen({
                                               category={b.category}
                                               className="w-3.5 h-3.5 text-primary shrink-0"
                                             />
-                                            <span className="font-label text-label-sm text-on-surface-secondary tabular-nums shrink-0">
-                                              {b.startTime} – {b.endTime}
-                                            </span>
-                                            <span
-                                              className={`font-body text-body-md truncate ${
-                                                isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
-                                              }`}
-                                            >
-                                              {b.title}
-                                            </span>
+                                            <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                                              <span
+                                                className={`font-body text-body-md truncate ${
+                                                  isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
+                                                }`}
+                                              >
+                                                {b.title}
+                                              </span>
+                                              <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+                                                {b.startTime} – {b.endTime}
+                                              </span>
+                                            </div>
                                           </button>
                                         </li>
                                       );
@@ -818,7 +820,7 @@ export function TodayScreen({
                         const prof = cls.professorOverride || subject?.professor || "A definir";
 
                         return (
-                          <div key={block.id} className="grid grid-cols-[48px_1fr] gap-md items-start">
+                          <div key={block.id} className="grid grid-cols-[48px_minmax(0,1fr)] gap-md items-start">
                             <div className="pt-xs flex flex-col items-end tabular-nums">
                               <span className="font-label text-label-md text-on-surface">
                                 {cls.startTime}
@@ -831,7 +833,7 @@ export function TodayScreen({
                             <button
                               type="button"
                               onClick={() => onOpenClassDetail(cls, timelineDateKey)}
-                              className={`w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
+                              className={`w-full min-w-0 text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
                                 { isPractice, isFortnightly },
                               )}`}
                             >
@@ -924,7 +926,7 @@ export function TodayScreen({
                           );
 
                           return (
-                            <div key={block.id} className="grid grid-cols-[96px_1fr] gap-md items-start">
+                            <div key={block.id} className="grid grid-cols-[96px_minmax(0,1fr)] gap-md items-start">
                               <div className="pt-md flex flex-col items-end tabular-nums">
                                 <span className="font-label text-label-md text-on-surface">
                                   {block.startTime} – {block.endTime}
@@ -934,9 +936,9 @@ export function TodayScreen({
                                 </span>
                               </div>
 
-                              <article className="bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex flex-col gap-sm">
+                              <article className="min-w-0 overflow-hidden bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex flex-col gap-sm">
                                 <div className="flex items-center justify-between gap-md">
-                                  <div className="flex flex-wrap items-center gap-xs">
+                                  <div className="min-w-0 flex flex-wrap items-center gap-xs">
                                     <span
                                       role="status"
                                       className="inline-flex items-center px-sm py-xs rounded-full bg-surface-card border border-outline text-on-surface-secondary font-label text-label-sm uppercase tracking-wider"
@@ -972,11 +974,11 @@ export function TodayScreen({
                                 </div>
 
                                 {plannedBlocks.length > 0 ? (
-                                  <ul className="flex flex-col gap-xs">
+                                  <ul className="min-w-0 flex flex-col gap-xs">
                                     {plannedBlocks.map((b) => {
                                       const isDone = isBlockCompletedOnDate(b, timelineDateKey);
                                       return (
-                                        <li key={b.id}>
+                                        <li key={b.id} className="min-w-0">
                                           <button
                                             type="button"
                                             role="checkbox"
@@ -987,7 +989,7 @@ export function TodayScreen({
                                                 onToggleFreeBlockCompleted(b.id, timelineDateKey);
                                               }
                                             }}
-                                            className="w-full bg-surface-card border border-outline rounded-md px-sm py-xs min-h-[40px] flex items-center gap-sm text-left hover:bg-surface-subtle"
+                                            className="w-full min-w-0 bg-surface-card border border-outline rounded-md px-sm py-xs min-h-[40px] flex items-center gap-sm text-left hover:bg-surface-subtle"
                                           >
                                             <span
                                               className={`w-4 h-4 rounded-sm flex items-center justify-center shrink-0 ${
@@ -1008,7 +1010,7 @@ export function TodayScreen({
                                               {b.startTime} – {b.endTime}
                                             </span>
                                             <span
-                                              className={`font-body text-body-medium truncate ${
+                                              className={`min-w-0 flex-1 font-body text-body-medium truncate ${
                                                 isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
                                               }`}
                                             >
@@ -1045,7 +1047,7 @@ export function TodayScreen({
                             : "Teórica";
 
                         return (
-                          <div key={block.id} className="grid grid-cols-[96px_1fr] gap-md items-start">
+                          <div key={block.id} className="grid grid-cols-[96px_minmax(0,1fr)] gap-md items-start">
                             <div className="pt-md flex flex-col items-end tabular-nums">
                               <span className="font-label text-label-md text-on-surface">
                                 {cls.startTime} – {cls.endTime}
@@ -1058,7 +1060,7 @@ export function TodayScreen({
                             <button
                               type="button"
                               onClick={() => onOpenClassDetail(cls, timelineDateKey)}
-                              className={`w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
+                              className={`w-full min-w-0 text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
                                 { isPractice, isFortnightly, isSelected },
                               )}`}
                             >
@@ -1137,7 +1139,7 @@ export function TodayScreen({
             {/* Coluna Direita (35% no lg:): Painel Lateral Fixo de Ação */}
             <aside
               aria-label="Ações e revisões do dia"
-              className="hidden lg:flex flex-col gap-md sticky top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto"
+              className="hidden lg:flex flex-col gap-md min-w-0 sticky top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto"
             >
               {/* Card 1: Próxima Prática & Checklist Expandido */}
               <article
