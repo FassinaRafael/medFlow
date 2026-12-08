@@ -9,13 +9,14 @@ import {
   Copy,
   ExternalLink,
   Pencil,
+  PlayCircle,
   SlidersHorizontal,
   Sparkles,
   Trash2,
   Users,
   X,
 } from "lucide-react";
-import { ImportFlowStoryboard } from "../components/ImportFlowStoryboard";
+import { ImportVideoGuideModal } from "../components/ImportVideoGuideModal";
 import type { ImportSemesterBatchInput } from "../db/repository";
 import {
   getClassBadgeClasses,
@@ -49,6 +50,8 @@ interface ImportScheduleScreenProps {
   onConfirmImport: (payload: ImportSemesterBatchInput) => Promise<void>;
   onNotify?: (message: string, kind?: "success" | "error") => void;
 }
+
+const IMPORT_VIDEO_GUIDE_SEEN_KEY = "medflow_import_video_guide_seen_v1";
 
 const FREQ_LABEL: Record<ClassFrequency, string> = {
   weekly: "Semanal",
@@ -135,6 +138,23 @@ export function ImportScheduleScreen({
   const [importedAllWithoutFilter, setImportedAllWithoutFilter] = useState(false);
   const [editingTempId, setEditingTempId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [videoGuideOpen, setVideoGuideOpen] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(IMPORT_VIDEO_GUIDE_SEEN_KEY) !== "true";
+    } catch {
+      return false;
+    }
+  });
+
+  const handleCloseVideoGuide = (dontShowAgain: boolean): void => {
+    setVideoGuideOpen(false);
+    if (!dontShowAgain) return;
+    try {
+      window.localStorage.setItem(IMPORT_VIDEO_GUIDE_SEEN_KEY, "true");
+    } catch {
+      // Ignore storage failures in private browsing modes
+    }
+  };
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -732,7 +752,25 @@ export function ImportScheduleScreen({
 
           {sourceMode === "ai" ? (
             <>
-              <ImportFlowStoryboard subgroupLabel={subgroupFilter || "Subgrupo 3"} />
+              <button
+                type="button"
+                onClick={() => setVideoGuideOpen(true)}
+                className="w-full bg-surface-card border border-outline rounded-lg px-page-margin py-sm flex items-center justify-between gap-sm text-left hover:bg-surface-subtle transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <div className="flex items-center gap-sm min-w-0">
+                  <PlayCircle
+                    className="w-5 h-5 text-primary shrink-0"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                  <span className="font-body text-body-md text-on-surface truncate">
+                    Primeira vez aqui? Ver vídeo passo a passo
+                  </span>
+                </div>
+                <span className="shrink-0 px-sm py-xxs rounded-full bg-primary-container text-primary font-label text-label-sm">
+                  Assistir
+                </span>
+              </button>
 
               {/* Cartão 1: Subgrupo + Copiar comando (prompt técnico recolhido) */}
               <section className="bg-surface-card border border-outline rounded-lg p-page-margin flex flex-col gap-md">
@@ -1255,6 +1293,8 @@ export function ImportScheduleScreen({
           </footer>
         </>
       )}
+
+      <ImportVideoGuideModal open={videoGuideOpen} onClose={handleCloseVideoGuide} />
     </div>
   );
 }
