@@ -6,12 +6,14 @@ interface ImportVideoGuideModalProps {
   open: boolean;
   onClose: (dontShowAgain: boolean) => void;
   videoSrc?: string;
+  posterSrc?: string;
 }
 
 export function ImportVideoGuideModal({
   open,
   onClose,
   videoSrc = "/videos/import-tutorial.mp4",
+  posterSrc = "/videos/import-tutorial-poster.jpg",
 }: ImportVideoGuideModalProps) {
   const [dontShowAgain, setDontShowAgain] = useState(true);
   const [videoUnavailable, setVideoUnavailable] = useState(false);
@@ -29,6 +31,7 @@ export function ImportVideoGuideModal({
       onClose={() => onClose(dontShowAgain)}
       labelledBy="import-video-guide-title"
       variant="dialog"
+      dialogMaxWidthClass="lg:max-w-[780px]"
       contentClassName="gap-md"
     >
       <header className="flex items-start justify-between gap-sm shrink-0">
@@ -61,11 +64,15 @@ export function ImportVideoGuideModal({
           <video
             key={videoSrc}
             src={videoSrc}
+            poster={posterSrc}
+            autoPlay
+            muted
+            loop
             controls
             playsInline
             preload="metadata"
             onError={() => setVideoUnavailable(true)}
-            className="w-full max-h-[52vh] rounded-lg bg-surface border border-outline object-contain"
+            className="w-full max-h-[60vh] rounded-lg bg-surface border border-outline object-contain"
           />
         ) : (
           <div className="bg-surface border border-dashed border-outline-dashed rounded-lg p-page-margin flex flex-col gap-sm">
