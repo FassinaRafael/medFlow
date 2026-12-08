@@ -4,6 +4,7 @@ import {
   generateUuid,
   queueCloudOperation,
   readLocalSnapshot,
+  remapLegacyIdsToUuids,
   replaceLocalSnapshot,
 } from "../lib/cloudSync";
 import { buildGoogleMapsSearchUrl, toDateKey } from "../lib/dateUtils";
@@ -143,7 +144,13 @@ export async function resetToSeed(
   database: MedFlowDatabase = db,
   referenceDate = new Date(),
 ): Promise<void> {
-  await resetLocalToSeedOnly(database, referenceDate);
+  const seed = buildInitialSeed(referenceDate);
+  const remapped = remapLegacyIdsToUuids({
+    ...seed,
+    checklistStates: [],
+    classAttendance: [],
+  });
+  await replaceLocalSnapshot(remapped, database);
 
   if (shouldSyncCloud(database)) {
     await queueCloudOperation({ type: "reset_to_seed" }, database);
@@ -420,10 +427,15 @@ export async function deleteSubject(
       database.studyTopics,
       database.reviews,
       database.fieldNotes,
+      database.freeWindowBlocks,
     ],
     async () => {
       const topics = await database.studyTopics.where("subjectId").equals(subjectId).toArray();
       const topicIds = topics.map((t) => t.id);
+      const reviewIds =
+        topicIds.length > 0
+          ? (await database.reviews.where("topicId").anyOf(topicIds).toArray()).map((r) => r.id)
+          : [];
       if (topicIds.length > 0) {
         await database.reviews.where("topicId").anyOf(topicIds).delete();
       }
@@ -432,11 +444,27 @@ export async function deleteSubject(
       if (classIds.length > 0) {
         await database.checklistStates.where("classId").anyOf(classIds).delete();
       }
+      const subjectExams = await database.exams.where("subjectId").equals(subjectId).toArray();
+      const examIds = subjectExams.map((e) => e.id);
+
       await database.classAttendance.where("subjectId").equals(subjectId).delete();
       await database.studyTopics.where("subjectId").equals(subjectId).delete();
       await database.exams.where("subjectId").equals(subjectId).delete();
       await database.classes.where("subjectId").equals(subjectId).delete();
       await database.fieldNotes.where("subjectId").equals(subjectId).modify({ subjectId: null });
+      await database.freeWindowBlocks
+        .where("subjectId")
+        .equals(subjectId)
+        .modify({ subjectId: null });
+      if (examIds.length > 0) {
+        await database.freeWindowBlocks.where("examId").anyOf(examIds).modify({ examId: null });
+      }
+      if (reviewIds.length > 0) {
+        await database.freeWindowBlocks
+          .where("reviewId")
+          .anyOf(reviewIds)
+          .modify({ reviewId: null });
+      }
       await database.subjects.delete(subjectId);
     },
   );
@@ -604,7 +632,10 @@ export async function saveExam(
 }
 
 export async function deleteExam(examId: string, database: MedFlowDatabase = db): Promise<void> {
-  await database.exams.delete(examId);
+  await database.transaction("rw", [database.exams, database.freeWindowBlocks], async () => {
+    await database.freeWindowBlocks.where("examId").equals(examId).modify({ examId: null });
+    await database.exams.delete(examId);
+  });
 
   if (shouldSyncCloud(database)) {
     await queueCloudOperation({ type: "delete_by_id", table: "exams", id: examId }, database);
@@ -652,10 +683,22 @@ export async function deleteStudyTopic(
   topicId: string,
   database: MedFlowDatabase = db,
 ): Promise<void> {
-  await database.transaction("rw", [database.studyTopics, database.reviews], async () => {
-    await database.reviews.where("topicId").equals(topicId).delete();
-    await database.studyTopics.delete(topicId);
-  });
+  await database.transaction(
+    "rw",
+    [database.studyTopics, database.reviews, database.freeWindowBlocks],
+    async () => {
+      const reviews = await database.reviews.where("topicId").equals(topicId).toArray();
+      const reviewIds = reviews.map((r) => r.id);
+      if (reviewIds.length > 0) {
+        await database.freeWindowBlocks
+          .where("reviewId")
+          .anyOf(reviewIds)
+          .modify({ reviewId: null });
+      }
+      await database.reviews.where("topicId").equals(topicId).delete();
+      await database.studyTopics.delete(topicId);
+    },
+  );
 
   if (shouldSyncCloud(database)) {
     await queueCloudOperation(

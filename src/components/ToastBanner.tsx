@@ -15,7 +15,6 @@ interface ToastBannerProps {
 export function ToastBanner({
   toast,
   onDismiss,
-  hasBottomTabBar,
 }: ToastBannerProps) {
   if (!toast) return null;
 
@@ -25,14 +24,10 @@ export function ToastBanner({
     <div
       role={isError ? "alert" : "status"}
       aria-live={isError ? "assertive" : "polite"}
-      className={`fixed z-50 left-4 right-4 lg:left-auto lg:right-6 lg:bottom-6 lg:w-[380px] pointer-events-auto ${
-        hasBottomTabBar
-          ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))]"
-          : "bottom-[calc(1rem+env(safe-area-inset-bottom,0px))]"
-      }`}
+      className="fixed z-40 top-[calc(1rem+env(safe-area-inset-top,0px))] left-4 right-4 lg:left-auto lg:right-6 lg:w-[380px] pointer-events-none"
     >
       <div
-        className={`flex items-center gap-sm px-md py-sm rounded-lg border shadow-[0_10px_28px_rgba(15,23,42,0.14)] ${
+        className={`pointer-events-auto flex items-center gap-sm px-md py-sm rounded-lg border shadow-[0_10px_28px_rgba(15,23,42,0.14)] ${
           isError
             ? "bg-error-container border-error/40 text-error"
             : "bg-surface-card border-outline text-on-surface"

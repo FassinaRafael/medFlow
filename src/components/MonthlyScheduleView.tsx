@@ -338,8 +338,11 @@ export function MonthlyScheduleView({
                     <div className="flex items-start justify-between gap-sm">
                       <button
                         type="button"
-                        onClick={() => onOpenExamModal(exam)}
-                        className="text-left min-w-0 hover:underline"
+                        disabled={isReadOnly}
+                        onClick={() => {
+                          if (!isReadOnly) onOpenExamModal(exam);
+                        }}
+                        className={`text-left min-w-0 ${isReadOnly ? "cursor-default" : "hover:underline"}`}
                       >
                         <div className="flex items-center gap-xs text-warning mb-xxs">
                           <GraduationCap className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toDateKey } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
 import type { StudyTopic, Subject } from "../types/domain";
@@ -35,8 +35,13 @@ export function StudyTopicModal({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const prevOpenRef = useRef(false);
+
   useEffect(() => {
-    if (!open) return;
+    const justOpened = open && !prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (!justOpened) return;
+
     setSubjectId(
       defaultSubjectId && subjects.some((s) => s.id === defaultSubjectId)
         ? defaultSubjectId

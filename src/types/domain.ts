@@ -246,7 +246,7 @@ export const studyTopicInputSchema = z.object({
 });
 
 export const fieldNoteInputSchema = z.object({
-  semesterId: z.string().min(1),
+  semesterId: z.string().trim().default(""),
   subjectId: z.string().nullable(),
   locationId: z.string().nullable(),
   title: z.string().trim().min(2, "Informe o título da anotação."),

@@ -1,5 +1,18 @@
-import { addDays, diffCalendarDays } from "./dateUtils";
+import { addDays, diffCalendarDays, toDateKey } from "./dateUtils";
 import type { Exam, SpacedReview } from "../types/domain";
+
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isoTimestampToLocalDateKey(value: string): string {
+  if (DATE_KEY_RE.test(value)) {
+    return value;
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value.slice(0, 10);
+  }
+  return toDateKey(parsed);
+}
 
 export const REVIEW_INTERVALS: ReadonlyArray<1 | 7 | 15> = [1, 7, 15];
 
@@ -28,7 +41,7 @@ export function getDueReviewsForDate(
         return r.dueDate <= todayKey;
       }
       // Keep reviews completed today visible in the list with strikethrough
-      return r.completedAt.slice(0, 10) === todayKey;
+      return isoTimestampToLocalDateKey(r.completedAt) === todayKey;
     })
     .slice()
     .sort((a, b) => {

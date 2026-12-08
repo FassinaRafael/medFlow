@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Sparkles, Trash2 } from "lucide-react";
 import { toDateKey } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
@@ -10,6 +10,7 @@ interface ExamModalProps {
   semesterId: string;
   initialExam: Exam | null;
   subjects: Subject[];
+  isReadOnly?: boolean;
   onClose: () => void;
   onSave: (payload: Omit<Exam, "id"> & { id?: string }) => Promise<void>;
   onDelete?: (examId: string) => Promise<void>;
@@ -21,6 +22,7 @@ export function ExamModal({
   semesterId,
   initialExam,
   subjects,
+  isReadOnly = false,
   onClose,
   onSave,
   onDelete,
@@ -35,8 +37,18 @@ export function ExamModal({
   const [submitting, setSubmitting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const prevOpenRef = useRef(false);
+  const prevExamIdRef = useRef<string | null>(null);
+  const todayKey = toDateKey(new Date());
+
   useEffect(() => {
-    if (!open) return;
+    const examId = initialExam?.id ?? null;
+    const justOpened = open && !prevOpenRef.current;
+    const entityChanged = open && examId !== prevExamIdRef.current;
+    prevOpenRef.current = open;
+    prevExamIdRef.current = examId;
+    if (!justOpened && !entityChanged) return;
+
     if (initialExam) {
       setSubjectId(initialExam.subjectId);
       setTitle(initialExam.title);
@@ -56,6 +68,7 @@ export function ExamModal({
 
   const handleSubmit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
+    if (isReadOnly) return;
     setError(null);
     if (!subjectId) {
       setError("Selecione uma disciplina.");
@@ -86,7 +99,7 @@ export function ExamModal({
   };
 
   const handleDelete = async (): Promise<void> => {
-    if (!initialExam || !onDelete) return;
+    if (isReadOnly || !initialExam || !onDelete) return;
     setError(null);
     setSubmitting(true);
     try {
@@ -121,7 +134,7 @@ export function ExamModal({
           <select
             id="exam-subject"
             value={subjectId}
-            disabled={subjects.length === 0}
+            disabled={isReadOnly || subjects.length === 0}
             onChange={(e) => setSubjectId(e.target.value)}
             className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none disabled:opacity-50"
           >
@@ -145,6 +158,7 @@ export function ExamModal({
             id="exam-title"
             type="text"
             value={title}
+            disabled={isReadOnly}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Ex.: P1 Cirurgia Geral"
             required
@@ -161,6 +175,7 @@ export function ExamModal({
               id="exam-date"
               type="date"
               value={examDate}
+              disabled={isReadOnly}
               onChange={(e) => setExamDate(e.target.value)}
               required
               className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface tabular-nums focus:border-primary focus:outline-none"
@@ -175,6 +190,7 @@ export function ExamModal({
               id="exam-time"
               type="time"
               value={examTime}
+              disabled={isReadOnly}
               onChange={(e) => setExamTime(e.target.value)}
               required
               className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface tabular-nums focus:border-primary focus:outline-none"
@@ -190,13 +206,14 @@ export function ExamModal({
             id="exam-room"
             type="text"
             value={room}
+            disabled={isReadOnly}
             onChange={(e) => setRoom(e.target.value)}
             placeholder="Ex.: Auditório B"
             className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
           />
         </div>
 
-        {initialExam && onPlanExamPrep ? (
+        {!isReadOnly && initialExam && onPlanExamPrep && initialExam.examDate > todayKey ? (
           <button
             type="button"
             onClick={() => {
@@ -210,38 +227,40 @@ export function ExamModal({
           </button>
         ) : null}
 
-        <div className="flex items-center gap-sm pt-xs">
-          {initialExam && onDelete ? (
-            confirmDelete ? (
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => void handleDelete()}
-                className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-error text-on-error rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
-              >
-                <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                <span>Confirmar exclusão</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => setConfirmDelete(true)}
-                className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-error-container text-error rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
-              >
-                <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                <span>Excluir</span>
-              </button>
-            )
-          ) : null}
-          <button
-            type="submit"
-            disabled={submitting || subjects.length === 0}
-            className="flex-1 inline-flex items-center justify-center px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
-          >
-            {submitting ? "Salvando..." : initialExam ? "Salvar prova" : "Agendar prova"}
-          </button>
-        </div>
+        {!isReadOnly ? (
+          <div className="flex items-center gap-sm pt-xs">
+            {initialExam && onDelete ? (
+              confirmDelete ? (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleDelete()}
+                  className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-error text-on-error rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+                >
+                  <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Confirmar exclusão</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setConfirmDelete(true)}
+                  className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-error-container text-error rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+                >
+                  <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Excluir</span>
+                </button>
+              )
+            ) : null}
+            <button
+              type="submit"
+              disabled={submitting || subjects.length === 0}
+              className="flex-1 inline-flex items-center justify-center px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
+            >
+              {submitting ? "Salvando..." : initialExam ? "Salvar prova" : "Agendar prova"}
+            </button>
+          </div>
+        ) : null}
       </form>
     </ModalSheet>
   );

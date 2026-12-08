@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { toDateKey } from "../dateUtils";
 import {
   generateSpacedReviews,
   getDaysUntilExam,
   getDueReviewsForDate,
   getExamUrgencyVariant,
+  isoTimestampToLocalDateKey,
   sortUpcomingExams,
 } from "../studyEngine";
 
@@ -90,5 +92,29 @@ describe("studyEngine", () => {
 
     const sorted = sortUpcomingExams(exams, "2026-08-10");
     expect(sorted.map((e) => e.id)).toEqual(["e3", "e2"]);
+  });
+
+  it("matches late-night completedAt timestamps using local calendar day rather than UTC slice", () => {
+    const localLateNight = new Date(2026, 7, 10, 21, 30, 0);
+    const localTodayKey = toDateKey(localLateNight);
+    const completedIso = localLateNight.toISOString();
+
+    expect(isoTimestampToLocalDateKey("2026-08-10")).toBe("2026-08-10");
+    expect(isoTimestampToLocalDateKey(completedIso)).toBe(localTodayKey);
+
+    const due = getDueReviewsForDate(
+      [
+        {
+          id: "r-late",
+          semesterId: "s1",
+          topicId: "t1",
+          intervalDays: 1,
+          dueDate: localTodayKey,
+          completedAt: completedIso,
+        },
+      ],
+      localTodayKey,
+    );
+    expect(due.map((r) => r.id)).toEqual(["r-late"]);
   });
 });

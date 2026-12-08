@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BookPlus, ChevronDown, Plus, ScanLine, Search, Trash2 } from "lucide-react";
 import { useDismissable } from "../hooks/useDismissable";
-import { formatShortPtDate } from "../lib/dateUtils";
+import { formatShortPtDate, toDateKey } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
 import type { FieldNote, PracticeLocation, Semester } from "../types/domain";
 
@@ -13,11 +13,32 @@ interface PracticeNotesScreenProps {
   onOpenNoteModal: (note: FieldNote | null) => void;
   onSaveNote: (
     payload: Omit<FieldNote, "id" | "createdAt"> & { id?: string; createdAt?: string },
+    options?: { silent?: boolean },
   ) => Promise<FieldNote>;
   onDeleteNote: (noteId: string) => Promise<void>;
   onConvertNoteToTopic?: (note: FieldNote) => void;
   onCreateSemester?: () => void;
   onStartImport?: () => void;
+}
+
+interface InlineNoteDraft {
+  title: string;
+  content: string;
+  tagsRaw: string;
+  locationId: string;
+  semesterId: string;
+  researchLater: boolean;
+}
+
+function formatNoteShortDate(isoOrDateKey: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(isoOrDateKey)) {
+    return formatShortPtDate(isoOrDateKey);
+  }
+  const parsed = new Date(isoOrDateKey);
+  if (Number.isNaN(parsed.getTime())) {
+    return formatShortPtDate(isoOrDateKey.slice(0, 10));
+  }
+  return formatShortPtDate(toDateKey(parsed));
 }
 
 export function PracticeNotesScreen({
@@ -52,15 +73,13 @@ export function PracticeNotesScreen({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const saveTimerRef = useRef<number | null>(null);
+  const activeNoteIdRef = useRef<string | null>(null);
   const pendingNoteRef = useRef<FieldNote | null>(null);
   const pendingDraftRef = useRef<{
-    title: string;
-    content: string;
-    tagsRaw: string;
-    locationId: string;
-    semesterId: string;
-    researchLater: boolean;
+    note: FieldNote;
+    draft: InlineNoteDraft;
   } | null>(null);
+  const flushPendingRef = useRef<() => void>(() => {});
 
   const hasSemesters = semesters.length > 0;
 
@@ -101,41 +120,70 @@ export function PracticeNotesScreen({
   const activeNote =
     filteredNotes.find((n) => n.id === selectedNoteId) ?? filteredNotes[0] ?? null;
 
+  const activeNoteTagsKey = activeNote?.tags.join(", ") ?? "";
+
   useEffect(() => {
     if (!activeNote) {
+      activeNoteIdRef.current = null;
       setSelectedNoteId(null);
       pendingNoteRef.current = null;
       return;
     }
+    const idChanged = activeNote.id !== activeNoteIdRef.current;
+    if (idChanged) {
+      activeNoteIdRef.current = activeNote.id;
+    }
     if (activeNote.id !== selectedNoteId) {
       setSelectedNoteId(activeNote.id);
     }
-    setDraftTitle(activeNote.title);
-    setDraftContent(activeNote.content);
-    setDraftTagsRaw(activeNote.tags.join(", "));
-    setDraftLocationId(activeNote.locationId ?? "");
-    setDraftSemesterId(activeNote.semesterId);
-    setDraftResearchLater(activeNote.researchLater);
-    setConfirmDeleteId(null);
-    pendingNoteRef.current = activeNote;
-  }, [activeNote?.id]);
+
+    if (idChanged || !pendingDraftRef.current) {
+      setDraftTitle(activeNote.title);
+      setDraftContent(activeNote.content);
+      setDraftTagsRaw(activeNoteTagsKey);
+      setDraftLocationId(activeNote.locationId ?? "");
+      setDraftSemesterId(activeNote.semesterId);
+      setDraftResearchLater(activeNote.researchLater);
+      if (idChanged) {
+        setConfirmDeleteId(null);
+      }
+      pendingNoteRef.current = activeNote;
+    }
+  }, [
+    activeNote?.id,
+    activeNote?.title,
+    activeNote?.content,
+    activeNoteTagsKey,
+    activeNote?.locationId,
+    activeNote?.semesterId,
+    activeNote?.researchLater,
+  ]);
+
+  const clearPendingTimerAndDraft = (): void => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    pendingDraftRef.current = null;
+  };
 
   const flushPendingInlineSave = (): void => {
     if (saveTimerRef.current !== null) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
-    if (pendingNoteRef.current && pendingDraftRef.current) {
-      const targetNote = pendingNoteRef.current;
-      const targetDraft = pendingDraftRef.current;
+    if (pendingDraftRef.current) {
+      const { note: targetNote, draft: targetDraft } = pendingDraftRef.current;
       pendingDraftRef.current = null;
       void commitInlineSave(targetNote, targetDraft);
     }
   };
 
+  flushPendingRef.current = flushPendingInlineSave;
+
   useEffect(() => {
     return () => {
-      flushPendingInlineSave();
+      flushPendingRef.current();
     };
   }, []);
 
@@ -155,57 +203,67 @@ export function PracticeNotesScreen({
 
   const commitInlineSave = async (
     targetNote: FieldNote,
-    next: {
-      title: string;
-      content: string;
-      tagsRaw: string;
-      locationId: string;
-      semesterId: string;
-      researchLater: boolean;
-    },
+    next: InlineNoteDraft,
   ): Promise<void> => {
+    clearPendingTimerAndDraft();
     const cleanTitle = next.title.trim();
     if (cleanTitle.length < 2) {
       setSaveStatus("short_title");
       return;
     }
+    const nextTags = parseTags(next.tagsRaw, next.researchLater);
+    const nextLocationId = next.locationId || null;
+    const nextSemesterId = next.semesterId || targetNote.semesterId;
+    const isUnchanged =
+      cleanTitle === targetNote.title &&
+      next.content === targetNote.content &&
+      nextLocationId === targetNote.locationId &&
+      nextSemesterId === targetNote.semesterId &&
+      next.researchLater === targetNote.researchLater &&
+      nextTags.length === targetNote.tags.length &&
+      nextTags.every((t, i) => t === targetNote.tags[i]);
+    if (isUnchanged) {
+      return;
+    }
+
     setSaveStatus("saving");
     try {
-      await onSaveNote({
-        id: targetNote.id,
-        createdAt: targetNote.createdAt,
-        semesterId: next.semesterId || targetNote.semesterId,
-        subjectId: targetNote.subjectId,
-        locationId: next.locationId || null,
-        title: cleanTitle,
-        content: next.content,
-        tags: parseTags(next.tagsRaw, next.researchLater),
-        researchLater: next.researchLater,
-      });
+      await onSaveNote(
+        {
+          id: targetNote.id,
+          createdAt: targetNote.createdAt,
+          semesterId: nextSemesterId,
+          subjectId: targetNote.subjectId,
+          locationId: nextLocationId,
+          title: cleanTitle,
+          content: next.content,
+          tags: nextTags,
+          researchLater: next.researchLater,
+        },
+        { silent: true },
+      );
       setSaveStatus("saved");
     } catch {
       setSaveStatus("idle");
     }
   };
 
-  const scheduleInlineSave = (next: {
-    title: string;
-    content: string;
-    tagsRaw: string;
-    locationId: string;
-    semesterId: string;
-    researchLater: boolean;
-  }): void => {
+  const scheduleInlineSave = (next: InlineNoteDraft): void => {
     const note = pendingNoteRef.current;
     if (!note) return;
-    pendingDraftRef.current = next;
+    pendingDraftRef.current = { note, draft: next };
     if (saveTimerRef.current !== null) {
       window.clearTimeout(saveTimerRef.current);
     }
     saveTimerRef.current = window.setTimeout(() => {
       saveTimerRef.current = null;
+      const pending = pendingDraftRef.current;
       pendingDraftRef.current = null;
-      void commitInlineSave(note, next);
+      if (pending) {
+        void commitInlineSave(pending.note, pending.draft);
+      } else {
+        void commitInlineSave(note, next);
+      }
     }, 400);
   };
 
@@ -281,6 +339,7 @@ export function PracticeNotesScreen({
                   type="button"
                   role="menuitem"
                   onClick={() => {
+                    flushPendingInlineSave();
                     setSelectedSemesterId("all");
                     setSemesterMenuOpen(false);
                   }}
@@ -296,6 +355,7 @@ export function PracticeNotesScreen({
                     type="button"
                     role="menuitem"
                     onClick={() => {
+                      flushPendingInlineSave();
                       setSelectedSemesterId(sem.id);
                       setSemesterMenuOpen(false);
                     }}
@@ -374,7 +434,10 @@ export function PracticeNotesScreen({
                 id="search-notes"
                 type="search"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  flushPendingInlineSave();
+                  setSearchQuery(e.target.value);
+                }}
                 placeholder="Buscar caso, conduta ou local..."
                 className="w-full border-0 bg-transparent p-0 font-body text-body-md text-on-surface placeholder:text-on-surface-muted focus:ring-0 focus:outline-none"
               />
@@ -395,7 +458,10 @@ export function PracticeNotesScreen({
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setLocationFilter(filter.id)}
+                  onClick={() => {
+                    flushPendingInlineSave();
+                    setLocationFilter(filter.id);
+                  }}
                   className={`shrink-0 px-md lg:px-sm py-2 lg:py-xs min-h-[40px] lg:min-h-0 inline-flex items-center rounded-full font-label text-label-sm transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                     active
                       ? "bg-primary text-on-primary"
@@ -433,7 +499,6 @@ export function PracticeNotesScreen({
               filteredNotes.map((note) => {
                 const loc = note.locationId ? locationMap.get(note.locationId) : undefined;
                 const sem = semesterMap.get(note.semesterId);
-                const dateKey = note.createdAt.slice(0, 10);
                 const isSelected = activeNote?.id === note.id;
 
                 return (
@@ -462,7 +527,7 @@ export function PracticeNotesScreen({
                         {loc?.name ?? "Prática Geral"}
                       </span>
                       <span className="shrink-0 font-label text-label-sm text-on-surface-secondary tabular-nums">
-                        {formatShortPtDate(dateKey)} • {sem?.code ?? "P"}
+                        {formatNoteShortDate(note.createdAt)} • {sem?.code ?? "P"}
                       </span>
                     </div>
 
@@ -513,7 +578,7 @@ export function PracticeNotesScreen({
                 <div className="flex flex-wrap items-center gap-sm">
                   <span className="inline-flex items-center px-sm py-xs rounded-full bg-practice-container text-on-practice-container font-label text-label-sm tabular-nums">
                     {activeLocation?.name ?? "Prática Geral"} •{" "}
-                    {formatShortPtDate(activeNote.createdAt.slice(0, 10))} •{" "}
+                    {formatNoteShortDate(activeNote.createdAt)} •{" "}
                     {activeSemester?.code ?? "P"}
                   </span>
 
@@ -572,6 +637,7 @@ export function PracticeNotesScreen({
                     <button
                       type="button"
                       onClick={() => {
+                        clearPendingTimerAndDraft();
                         void onDeleteNote(activeNote.id);
                         setConfirmDeleteId(null);
                       }}

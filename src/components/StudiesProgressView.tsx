@@ -65,8 +65,8 @@ export function StudiesProgressView({
     ...summary.dailyBars.map((b) => b.minutes),
   );
   const goalLineBottomPercent = Math.min(
-    92,
-    Math.round((summary.dailyGoalMinutes / maxBarMinutes) * 100),
+    100,
+    Math.max(0, (summary.dailyGoalMinutes / maxBarMinutes) * 100),
   );
 
   return (
@@ -173,56 +173,77 @@ export function StudiesProgressView({
               )}
             </div>
 
-            <div className="relative pt-lg pb-xs">
-              {/* Dashed Goal Line */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute left-0 right-0 border-t border-dashed border-primary/45 z-10 flex justify-end"
-                style={{ bottom: `calc(24px + ${goalLineBottomPercent}% * 0.78)` }}
-              >
-                <span className="-mt-4 bg-surface-card px-xs font-label text-[10px] text-primary tabular-nums">
-                  Meta {summary.dailyGoalMinutes}m
+            <div className="flex flex-col gap-xs pt-xs">
+              <div className="flex items-center justify-end">
+                <span className="inline-flex items-center gap-xs font-label text-[11px] text-primary tabular-nums">
+                  <span className="w-3 border-t border-dashed border-primary/70" aria-hidden="true" />
+                  <span>Meta {summary.dailyGoalMinutes}m/dia</span>
                 </span>
               </div>
 
-              <div className="grid grid-cols-7 gap-sm items-end h-[156px] pt-md">
-                {summary.dailyBars.map((bar) => {
-                  const pct =
-                    bar.minutes > 0 ? Math.max(8, Math.round((bar.minutes / maxBarMinutes) * 100)) : 4;
-                  const metGoal = bar.minutes >= summary.dailyGoalMinutes;
-                  return (
-                    <div
-                      key={bar.dateKey}
-                      className="h-full flex flex-col items-center justify-end gap-xs"
-                    >
-                      <span className="font-label text-[11px] text-on-surface-secondary tabular-nums min-h-[16px]">
-                        {bar.minutes > 0 ? `${bar.minutes}m` : ""}
-                      </span>
-                      <div className="w-full max-w-[34px] flex-1 flex items-end justify-center">
-                        <div
-                          title={`${bar.dayLabel}: ${bar.minutes} min`}
-                          className={`w-full rounded-t-sm transition-all duration-200 ${
-                            bar.minutes === 0
-                              ? "bg-surface-subtle border border-outline/60"
-                              : bar.isToday
-                                ? "bg-primary"
-                                : metGoal
-                                  ? "bg-practice"
-                                  : "bg-primary/55"
-                          }`}
-                          style={{ height: `${pct}%` }}
-                        />
-                      </div>
-                      <span
-                        className={`font-label text-label-sm ${
-                          bar.isToday ? "text-primary font-semibold" : "text-on-surface-secondary"
-                        }`}
+              {/* Minute values row above bar track */}
+              <div className="grid grid-cols-7 gap-sm">
+                {summary.dailyBars.map((bar) => (
+                  <span
+                    key={`val-${bar.dateKey}`}
+                    className="text-center font-label text-[11px] text-on-surface-secondary tabular-nums min-h-[16px]"
+                  >
+                    {bar.minutes > 0 ? `${bar.minutes}m` : ""}
+                  </span>
+                ))}
+              </div>
+
+              {/* Dedicated Bar Track + Aligned Dashed Goal Line */}
+              <div className="relative h-[112px]">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-0 right-0 border-t border-dashed border-primary/55 z-10"
+                  style={{ bottom: `${goalLineBottomPercent}%` }}
+                />
+
+                <div className="relative z-0 grid grid-cols-7 gap-sm items-end h-full">
+                  {summary.dailyBars.map((bar) => {
+                    const pct =
+                      bar.minutes > 0 ? Math.max(8, Math.round((bar.minutes / maxBarMinutes) * 100)) : 4;
+                    const metGoal = bar.minutes >= summary.dailyGoalMinutes;
+                    return (
+                      <div
+                        key={bar.dateKey}
+                        className="h-full flex items-end justify-center"
                       >
-                        {bar.dayLabel}
-                      </span>
-                    </div>
-                  );
-                })}
+                        <div className="w-full max-w-[34px] h-full flex items-end justify-center">
+                          <div
+                            title={`${bar.dayLabel}: ${bar.minutes} min`}
+                            className={`w-full rounded-t-sm transition-all duration-200 ${
+                              bar.minutes === 0
+                                ? "bg-surface-subtle border border-outline/60"
+                                : bar.isToday
+                                  ? "bg-primary"
+                                  : metGoal
+                                    ? "bg-practice"
+                                    : "bg-primary/55"
+                            }`}
+                            style={{ height: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Weekday labels row below bar track */}
+              <div className="grid grid-cols-7 gap-sm pt-xxs">
+                {summary.dailyBars.map((bar) => (
+                  <span
+                    key={`day-${bar.dateKey}`}
+                    className={`text-center font-label text-label-sm ${
+                      bar.isToday ? "text-primary font-semibold" : "text-on-surface-secondary"
+                    }`}
+                  >
+                    {bar.dayLabel}
+                  </span>
+                ))}
               </div>
             </div>
           </section>
@@ -329,8 +350,13 @@ export function StudiesProgressView({
                     <div className="flex items-start justify-between gap-sm">
                       <button
                         type="button"
-                        onClick={() => onOpenExamModal(item.exam)}
-                        className="text-left min-w-0 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded-sm"
+                        disabled={isReadOnly}
+                        onClick={() => {
+                          if (!isReadOnly) onOpenExamModal(item.exam);
+                        }}
+                        className={`text-left min-w-0 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                          isReadOnly ? "cursor-default" : "hover:underline"
+                        }`}
                       >
                         <h3 className="font-title text-title-md text-on-surface truncate">
                           {item.subjectName}
@@ -362,7 +388,7 @@ export function StudiesProgressView({
                       </div>
                     </div>
 
-                    {!isReadOnly ? (
+                    {!isReadOnly && item.daysLeft > 0 ? (
                       <button
                         type="button"
                         onClick={() => onPlanExamPrep(item.exam)}

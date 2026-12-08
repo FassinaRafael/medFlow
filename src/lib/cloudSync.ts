@@ -176,7 +176,7 @@ export function remapLegacyIdsToUuids(snapshot: LocalSnapshot): LocalSnapshot {
   const fieldNotes: FieldNote[] = snapshot.fieldNotes.map((n) => ({
     ...n,
     id: normalizeUuid(n.id, idMap),
-    semesterId: normalizeUuid(n.semesterId, idMap),
+    semesterId: normalizeNullableUuid(n.semesterId || null, idMap) ?? "",
     subjectId: normalizeNullableUuid(n.subjectId, idMap),
     locationId: normalizeNullableUuid(n.locationId, idMap),
   }));
@@ -577,7 +577,7 @@ function toFieldNoteRow(n: FieldNote, userId: string) {
   return {
     id: n.id,
     user_id: userId,
-    semester_id: n.semesterId,
+    semester_id: n.semesterId.trim() ? n.semesterId.trim() : null,
     subject_id: n.subjectId,
     location_id: n.locationId,
     title: n.title,

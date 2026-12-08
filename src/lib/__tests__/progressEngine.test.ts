@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { toDateKey } from "../dateUtils";
 import {
   computeWeeklyProgress,
   DAILY_FOCUS_GOAL_MINUTES,
@@ -70,6 +71,16 @@ describe("progressEngine", () => {
     };
     expect(getBlockFocusMinutesByDate(legacy)).toEqual({
       "2026-08-12": 45,
+    });
+
+    const lateNightLocal = new Date(2026, 7, 16, 21, 30, 0);
+    const lateLegacy: FreeWindowBlock = {
+      ...legacy,
+      id: "b3",
+      createdAt: lateNightLocal.toISOString(),
+    };
+    expect(getBlockFocusMinutesByDate(lateLegacy)).toEqual({
+      [toDateKey(lateNightLocal)]: 45,
     });
   });
 

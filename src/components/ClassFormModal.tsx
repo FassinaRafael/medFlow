@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Trash2 } from "lucide-react";
 import { formatErrorMessage } from "../lib/errorUtils";
 import type {
@@ -48,8 +48,17 @@ export function ClassFormModal({
   const [submitting, setSubmitting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const prevOpenRef = useRef(false);
+  const prevClassIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!open) return;
+    const classId = initialClass?.id ?? null;
+    const justOpened = open && !prevOpenRef.current;
+    const entityChanged = open && classId !== prevClassIdRef.current;
+    prevOpenRef.current = open;
+    prevClassIdRef.current = classId;
+    if (!justOpened && !entityChanged) return;
+
     if (initialClass) {
       setSubjectId(initialClass.subjectId);
       setDayOfWeek(initialClass.dayOfWeek);

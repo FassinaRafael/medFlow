@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { useLiveQuery } from "dexie-react-hooks";
 import { AttendanceHistorySheet } from "./components/AttendanceHistorySheet";
@@ -389,13 +389,37 @@ export function App() {
   const currentSemesterId = currentSemester?.id ?? "";
   const activeSemesterId = activeSemester?.id ?? "";
 
-  const currentSubjects = subjects.filter((s) => s.semesterId === currentSemesterId);
-  const currentClasses = classes.filter((c) => c.semesterId === currentSemesterId);
-  const currentExams = exams.filter((e) => e.semesterId === currentSemesterId);
-  const currentTopics = studyTopics.filter((t) => t.semesterId === currentSemesterId);
-  const currentReviews = reviews.filter((r) => r.semesterId === currentSemesterId);
-  const currentFreeBlocks = freeWindowBlocks.filter((b) => b.semesterId === currentSemesterId);
-  const currentAttendance = classAttendance.filter((a) => a.semesterId === currentSemesterId);
+  const currentSubjects = useMemo(
+    () => subjects.filter((s) => s.semesterId === currentSemesterId),
+    [subjects, currentSemesterId],
+  );
+  const currentClasses = useMemo(
+    () => classes.filter((c) => c.semesterId === currentSemesterId),
+    [classes, currentSemesterId],
+  );
+  const currentExams = useMemo(
+    () => exams.filter((e) => e.semesterId === currentSemesterId),
+    [exams, currentSemesterId],
+  );
+  const currentTopics = useMemo(
+    () => studyTopics.filter((t) => t.semesterId === currentSemesterId),
+    [studyTopics, currentSemesterId],
+  );
+  const currentReviews = useMemo(
+    () => reviews.filter((r) => r.semesterId === currentSemesterId),
+    [reviews, currentSemesterId],
+  );
+  const currentFreeBlocks = useMemo(
+    () => freeWindowBlocks.filter((b) => b.semesterId === currentSemesterId),
+    [freeWindowBlocks, currentSemesterId],
+  );
+  const currentAttendance = useMemo(
+    () => classAttendance.filter((a) => a.semesterId === currentSemesterId),
+    [classAttendance, currentSemesterId],
+  );
+
+  const isSemesterArchived = (semesterId: string): boolean =>
+    Boolean(semesters.find((s) => s.id === semesterId)?.isArchived);
 
   const pendingReviewsCount = getPendingReviewsCount(currentReviews, todayKey);
   const dueReviewsToday = getDueReviewsForDate(currentReviews, todayKey);
@@ -496,12 +520,17 @@ export function App() {
   };
 
   const handleConvertNoteToTopic = (note: FieldNote): void => {
+    const targetSemesterId = note.semesterId || currentSemesterId || activeSemesterId;
+    if (isSemesterArchived(targetSemesterId)) {
+      showToast("Período arquivado: não é possível criar temas neste período.", "error");
+      return;
+    }
     setTopicModalState({
       open: true,
       defaultSubjectId: note.subjectId ?? undefined,
       defaultTitle: note.title,
       sourceNote: note,
-      semesterIdOverride: note.semesterId || currentSemesterId || activeSemesterId,
+      semesterIdOverride: targetSemesterId,
     });
   };
 
@@ -545,6 +574,44 @@ export function App() {
   const examPrepExam = examPrepExamId
     ? exams.find((e) => e.id === examPrepExamId) ?? null
     : null;
+
+  const subjectModalTopics = useMemo(
+    () =>
+      subjectModalState.subject
+        ? currentTopics.filter((t) => t.subjectId === subjectModalState.subject?.id)
+        : [],
+    [currentTopics, subjectModalState.subject],
+  );
+  const subjectModalReviews = useMemo(
+    () => (subjectModalState.subject ? currentReviews : []),
+    [currentReviews, subjectModalState.subject],
+  );
+  const attendanceHistoryClasses = useMemo(
+    () => classes.filter((c) => c.semesterId === attendanceHistorySubject?.semesterId),
+    [classes, attendanceHistorySubject?.semesterId],
+  );
+  const examPrepClasses = useMemo(
+    () => classes.filter((c) => c.semesterId === examPrepExam?.semesterId),
+    [classes, examPrepExam?.semesterId],
+  );
+  const examPrepTopics = useMemo(
+    () => studyTopics.filter((t) => t.semesterId === examPrepExam?.semesterId),
+    [studyTopics, examPrepExam?.semesterId],
+  );
+  const examPrepReviews = useMemo(
+    () => reviews.filter((r) => r.semesterId === examPrepExam?.semesterId),
+    [reviews, examPrepExam?.semesterId],
+  );
+  const examPrepBlocks = useMemo(
+    () => freeWindowBlocks.filter((b) => b.semesterId === examPrepExam?.semesterId),
+    [freeWindowBlocks, examPrepExam?.semesterId],
+  );
+  const topicModalSemesterId =
+    topicModalState.semesterIdOverride || currentSemesterId || activeSemesterId;
+  const topicModalSubjects = useMemo(
+    () => subjects.filter((s) => s.semesterId === topicModalSemesterId),
+    [subjects, topicModalSemesterId],
+  );
 
   if (!seeded) {
     return (
@@ -778,11 +845,13 @@ export function App() {
                 locations={locations}
                 activeSemesterId={activeSemesterId}
                 onOpenNoteModal={(note) => setNoteModalState({ open: true, note })}
-                onSaveNote={async (payload) => {
+                onSaveNote={async (payload, options) => {
                   const saved = await saveFieldNote(payload);
-                  showToast(
-                    payload.id ? "Anotação atualizada." : "Anotação salva no caderno.",
-                  );
+                  if (!options?.silent) {
+                    showToast(
+                      payload.id ? "Anotação atualizada." : "Anotação salva no caderno.",
+                    );
+                  }
                   return saved;
                 }}
                 onDeleteNote={async (id) => {
@@ -935,6 +1004,7 @@ export function App() {
           }
         }}
         onLogFocusMinutes={async (blockId, minutes, dateKey) => {
+          if (currentSemester?.isArchived) return;
           await logFreeWindowBlockMinutes(blockId, minutes, dateKey);
         }}
         onToggleReview={handleToggleReview}
@@ -945,12 +1015,8 @@ export function App() {
         open={subjectModalState.open}
         semesterId={currentSemesterId || activeSemesterId}
         initialSubject={subjectModalState.subject}
-        topics={
-          subjectModalState.subject
-            ? currentTopics.filter((t) => t.subjectId === subjectModalState.subject?.id)
-            : []
-        }
-        reviews={subjectModalState.subject ? currentReviews : []}
+        topics={subjectModalTopics}
+        reviews={subjectModalReviews}
         isReadOnly={currentSemester?.isArchived ?? false}
         onClose={() => setSubjectModalState({ open: false, subject: null })}
         onSave={async (payload) => {
@@ -977,13 +1043,16 @@ export function App() {
         semesterId={currentSemesterId || activeSemesterId}
         initialExam={examModalState.exam}
         subjects={currentSubjects}
+        isReadOnly={currentSemester?.isArchived ?? false}
         onClose={() => setExamModalState({ open: false, exam: null })}
         onSave={async (payload) => {
+          if (isSemesterArchived(payload.semesterId)) return;
           const isEdit = Boolean(examModalState.exam);
           await saveExam(payload);
           showToast(isEdit ? "Prova atualizada." : "Prova cadastrada.");
         }}
         onDelete={async (id) => {
+          if (examModalState.exam && isSemesterArchived(examModalState.exam.semesterId)) return;
           await deleteExam(id);
           showToast("Prova excluída.");
         }}
@@ -993,7 +1062,7 @@ export function App() {
       <AttendanceHistorySheet
         open={Boolean(attendanceHistorySubject)}
         subject={attendanceHistorySubject}
-        classes={classes.filter((c) => c.semesterId === attendanceHistorySubject?.semesterId)}
+        classes={attendanceHistoryClasses}
         records={classAttendance}
         readOnly={
           semesters.find((s) => s.id === attendanceHistorySubject?.semesterId)?.isArchived ?? false
@@ -1019,13 +1088,19 @@ export function App() {
         open={Boolean(examPrepExam)}
         exam={examPrepExam}
         semester={semesters.find((s) => s.id === examPrepExam?.semesterId) ?? currentSemester}
+        isReadOnly={
+          examPrepExam
+            ? isSemesterArchived(examPrepExam.semesterId)
+            : (currentSemester?.isArchived ?? false)
+        }
         subjects={subjects}
-        classes={classes.filter((c) => c.semesterId === examPrepExam?.semesterId)}
-        topics={studyTopics.filter((t) => t.semesterId === examPrepExam?.semesterId)}
-        reviews={reviews.filter((r) => r.semesterId === examPrepExam?.semesterId)}
-        existingBlocks={freeWindowBlocks.filter((b) => b.semesterId === examPrepExam?.semesterId)}
+        classes={examPrepClasses}
+        topics={examPrepTopics}
+        reviews={examPrepReviews}
+        existingBlocks={examPrepBlocks}
         onClose={() => setExamPrepExamId(null)}
         onSaveBlocks={async (inputs) => {
+          if (inputs.some((i) => isSemesterArchived(i.semesterId))) return;
           await saveFreeWindowBlocksBatch(inputs);
           showToast(
             `${inputs.length} bloco${inputs.length === 1 ? "" : "s"} de preparo adicionado${inputs.length === 1 ? "" : "s"} na Grade.`,
@@ -1035,17 +1110,14 @@ export function App() {
 
       <StudyTopicModal
         open={topicModalState.open}
-        semesterId={topicModalState.semesterIdOverride || currentSemesterId || activeSemesterId}
+        semesterId={topicModalSemesterId}
         defaultSubjectId={topicModalState.defaultSubjectId}
         defaultTitle={topicModalState.defaultTitle}
         sourceNoteTitle={topicModalState.sourceNote?.title}
-        subjects={subjects.filter(
-          (s) =>
-            s.semesterId ===
-            (topicModalState.semesterIdOverride || currentSemesterId || activeSemesterId),
-        )}
+        subjects={topicModalSubjects}
         onClose={() => setTopicModalState({ open: false })}
         onSave={async (payload, options) => {
+          if (isSemesterArchived(payload.semesterId)) return;
           await createStudyTopicWithReviews(payload);
           if (options?.resolveSourceNote && topicModalState.sourceNote) {
             await saveFieldNote({

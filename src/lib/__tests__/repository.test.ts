@@ -5,13 +5,20 @@ import {
   archiveSemester,
   clearAllData,
   createStudyTopicWithReviews,
+  deleteExam,
+  deleteStudyTopic,
+  deleteSubject,
   importSemesterBatch,
   logFreeWindowBlockMinutes,
   rescheduleReview,
   resetLocalToSeedOnly,
+  resetToSeed,
+  saveExam,
+  saveFieldNote,
   saveFreeWindowBlock,
   saveFreeWindowBlocksBatch,
   savePracticeLocation,
+  saveSubject,
   seedIfEmpty,
   setClassAttendance,
   toggleChecklistItem,
@@ -19,6 +26,7 @@ import {
   updateSemester,
   updateSubjectMaxAbsences,
 } from "../../db/repository";
+import { isUuid } from "../cloudSync";
 import { parseScheduleFromTextOrJson } from "../scheduleImporter";
 
 describe("repository & Dexie integration", () => {
@@ -419,5 +427,192 @@ describe("repository & Dexie integration", () => {
     const updated = await rescheduleReview(rev.id, "2026-08-14", testDb);
     expect(updated?.dueDate).toBe("2026-08-14");
     expect(updated?.completedAt).toBeNull();
+  });
+
+  it("clears orphaned freeWindowBlocks foreign keys on deleteSubject, deleteExam, and deleteStudyTopic", async () => {
+    await seedIfEmpty(testDb, new Date("2026-08-10T09:00:00"));
+    const sem = (await testDb.semesters.toArray())[0]!;
+
+    const subA = await saveSubject(
+      {
+        semesterId: sem.id,
+        name: "Cardiologia",
+        professor: "Dr. Teste",
+        colorToken: "theory",
+        targetTopicsCount: 8,
+      },
+      testDb,
+    );
+    const subB = await saveSubject(
+      {
+        semesterId: sem.id,
+        name: "Nefrologia",
+        professor: "Dra. Teste",
+        colorToken: "theory",
+        targetTopicsCount: 8,
+      },
+      testDb,
+    );
+
+    const examA = await saveExam(
+      {
+        semesterId: sem.id,
+        subjectId: subA.id,
+        title: "P1 Cardio",
+        examDate: "2026-08-25",
+        examTime: "08:00",
+        room: "Sala 1",
+      },
+      testDb,
+    );
+    const examB = await saveExam(
+      {
+        semesterId: sem.id,
+        subjectId: subB.id,
+        title: "P1 Nefro",
+        examDate: "2026-08-26",
+        examTime: "08:00",
+        room: "Sala 2",
+      },
+      testDb,
+    );
+
+    const topicA = await createStudyTopicWithReviews(
+      {
+        semesterId: sem.id,
+        subjectId: subA.id,
+        title: "ICC",
+        studiedAt: "2026-08-10",
+      },
+      testDb,
+    );
+    const revA = (await testDb.reviews.where("topicId").equals(topicA.id).toArray())[0]!;
+
+    const topicB = await createStudyTopicWithReviews(
+      {
+        semesterId: sem.id,
+        subjectId: subB.id,
+        title: "IRA",
+        studiedAt: "2026-08-10",
+      },
+      testDb,
+    );
+    const revB = (await testDb.reviews.where("topicId").equals(topicB.id).toArray())[0]!;
+
+    const blkExamA = await saveFreeWindowBlock(
+      {
+        semesterId: sem.id,
+        dayOfWeek: 1,
+        startTime: "10:00",
+        endTime: "11:00",
+        category: "study",
+        title: "Prep P1 Cardio",
+        recurrence: "once",
+        dateKey: "2026-08-24",
+        subjectId: subA.id,
+        studyFormat: "questions",
+        examId: examA.id,
+        reviewId: null,
+        subtypeLabel: "",
+        notes: "",
+        completedDates: [],
+        loggedMinutes: 0,
+      },
+      testDb,
+    );
+    const blkTopicA = await saveFreeWindowBlock(
+      {
+        semesterId: sem.id,
+        dayOfWeek: 2,
+        startTime: "10:00",
+        endTime: "11:00",
+        category: "review",
+        title: "Rev ICC",
+        recurrence: "once",
+        dateKey: "2026-08-11",
+        subjectId: subA.id,
+        studyFormat: "summary",
+        examId: null,
+        reviewId: revA.id,
+        subtypeLabel: "",
+        notes: "",
+        completedDates: [],
+        loggedMinutes: 0,
+      },
+      testDb,
+    );
+    const blkFullB = await saveFreeWindowBlock(
+      {
+        semesterId: sem.id,
+        dayOfWeek: 3,
+        startTime: "10:00",
+        endTime: "11:00",
+        category: "study",
+        title: "Prep Nefro",
+        recurrence: "once",
+        dateKey: "2026-08-25",
+        subjectId: subB.id,
+        studyFormat: "theory",
+        examId: examB.id,
+        reviewId: revB.id,
+        subtypeLabel: "",
+        notes: "",
+        completedDates: [],
+        loggedMinutes: 0,
+      },
+      testDb,
+    );
+
+    await deleteExam(examA.id, testDb);
+    expect((await testDb.freeWindowBlocks.get(blkExamA.id))?.examId).toBeNull();
+    expect((await testDb.freeWindowBlocks.get(blkExamA.id))?.subjectId).toBe(subA.id);
+
+    await deleteStudyTopic(topicA.id, testDb);
+    expect((await testDb.freeWindowBlocks.get(blkTopicA.id))?.reviewId).toBeNull();
+
+    await deleteSubject(subB.id, testDb);
+    const afterSubB = await testDb.freeWindowBlocks.get(blkFullB.id);
+    expect(afterSubB?.subjectId).toBeNull();
+    expect(afterSubB?.examId).toBeNull();
+    expect(afterSubB?.reviewId).toBeNull();
+  });
+
+  it("remaps all seed IDs to valid UUIDs in resetToSeed and allows saving fieldNotes with empty semesterId", async () => {
+    await resetToSeed(testDb, new Date("2026-08-10T09:00:00"));
+
+    const semesters = await testDb.semesters.toArray();
+    const subjects = await testDb.subjects.toArray();
+    const classes = await testDb.classes.toArray();
+    const exams = await testDb.exams.toArray();
+    const topics = await testDb.studyTopics.toArray();
+    const reviews = await testDb.reviews.toArray();
+    const notes = await testDb.fieldNotes.toArray();
+
+    expect(semesters.length).toBeGreaterThan(0);
+    for (const item of [
+      ...semesters,
+      ...subjects,
+      ...classes,
+      ...exams,
+      ...topics,
+      ...reviews,
+      ...notes,
+    ]) {
+      expect(isUuid(item.id)).toBe(true);
+    }
+
+    const orphanNote = await saveFieldNote(
+      {
+        semesterId: "",
+        subjectId: null,
+        locationId: null,
+        title: "Nota sem período",
+        content: "Texto",
+        tags: [],
+        researchLater: false,
+      },
+      testDb,
+    );
+    expect(orphanNote.semesterId).toBe("");
   });
 });

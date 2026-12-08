@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarCheck2, Check, Clock, Sparkles, X } from "lucide-react";
 import { formatShortPtDate, getWeekdayMediumName, toDateKey } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
@@ -19,6 +19,7 @@ interface ExamPrepSheetProps {
   open: boolean;
   exam: Exam | null;
   semester: Semester | undefined;
+  isReadOnly?: boolean;
   subjects: Subject[];
   classes: ClassSession[];
   topics: StudyTopic[];
@@ -32,6 +33,7 @@ export function ExamPrepSheet({
   open,
   exam,
   semester,
+  isReadOnly = false,
   subjects,
   classes,
   topics,
@@ -62,8 +64,17 @@ export function ExamPrepSheet({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const prevOpenRef = useRef(false);
+  const prevExamIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!open) return;
+    const examId = exam?.id ?? null;
+    const justOpened = open && !prevOpenRef.current;
+    const examChanged = open && examId !== prevExamIdRef.current;
+    prevOpenRef.current = open;
+    prevExamIdRef.current = examId;
+    if (!justOpened && !examChanged) return;
+
     setSelectedIds(suggestions.map((s) => s.id));
     setError(null);
   }, [open, exam?.id, suggestions]);
@@ -74,13 +85,14 @@ export function ExamPrepSheet({
   const selectedCount = selectedIds.length;
 
   const toggleSuggestion = (id: string): void => {
+    if (isReadOnly) return;
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
   };
 
   const handleConfirm = async (): Promise<void> => {
-    if (!semester || selectedCount === 0) return;
+    if (isReadOnly || !semester || selectedCount === 0) return;
     const picked = suggestions.filter((s) => selectedIds.includes(s.id));
     if (picked.length === 0) return;
 
@@ -161,7 +173,13 @@ export function ExamPrepSheet({
           Blocos sugeridos automaticamente nas janelas livres da sua Grade antes da prova, priorizando revisões pendentes da disciplina.
         </p>
 
-        {daysLeft <= 0 ? (
+        {isReadOnly ? (
+          <div className="bg-surface-subtle border border-outline rounded-md p-md text-center">
+            <p className="font-body text-body-md text-on-surface-secondary">
+              Período arquivado · Planejamento de véspera disponível apenas para períodos ativos.
+            </p>
+          </div>
+        ) : daysLeft <= 0 ? (
           <div className="bg-surface-subtle border border-outline rounded-md p-md text-center">
             <p className="font-body text-body-md text-on-surface-secondary">
               Esta prova ocorre hoje ou já passou. Planeje blocos de véspera para provas futuras.
@@ -185,8 +203,9 @@ export function ExamPrepSheet({
                     type="button"
                     role="checkbox"
                     aria-checked={checked}
+                    disabled={isReadOnly}
                     onClick={() => toggleSuggestion(item.id)}
-                    className={`w-full text-left border rounded-md p-md flex items-start gap-md transition-colors duration-120 ease-out ${
+                    className={`w-full text-left border rounded-md p-md flex items-start gap-md transition-colors duration-120 ease-out disabled:opacity-60 ${
                       checked
                         ? "bg-primary-container/25 border-primary"
                         : "bg-surface-card border-outline hover:bg-surface-subtle"
@@ -229,7 +248,7 @@ export function ExamPrepSheet({
         )}
       </div>
 
-      {suggestions.length > 0 ? (
+      {!isReadOnly && suggestions.length > 0 ? (
         <footer className="px-page-margin py-md lg:px-lg border-t border-outline shrink-0 flex items-center gap-sm">
           <button
             type="button"

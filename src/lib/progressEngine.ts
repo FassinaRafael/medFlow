@@ -1,5 +1,10 @@
 import { addDays, getIsoWeekday, parseDateKey, toDateKey } from "./dateUtils";
-import { getDaysUntilExam, getExamUrgencyVariant, sortUpcomingExams } from "./studyEngine";
+import {
+  getDaysUntilExam,
+  getExamUrgencyVariant,
+  isoTimestampToLocalDateKey,
+  sortUpcomingExams,
+} from "./studyEngine";
 import type {
   Exam,
   FreeWindowBlock,
@@ -82,7 +87,7 @@ export function getBlockFocusMinutesByDate(block: FreeWindowBlock): Record<strin
     const fallbackDate =
       block.dateKey ||
       block.completedDates?.[block.completedDates.length - 1] ||
-      block.createdAt.slice(0, 10);
+      isoTimestampToLocalDateKey(block.createdAt);
     if (fallbackDate) {
       return { [fallbackDate]: block.loggedMinutes };
     }

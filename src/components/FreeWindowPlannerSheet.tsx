@@ -172,6 +172,7 @@ export function FreeWindowPlannerSheet({
   const [running, setRunning] = useState(false);
   const [linkedFocusBlockId, setLinkedFocusBlockId] = useState<string>("");
   const [reviewCtaId, setReviewCtaId] = useState<string | null>(null);
+  const [finishingFocus, setFinishingFocus] = useState(false);
 
   const subjectMap = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects]);
   const topicMap = useMemo(() => new Map(topics.map((t) => [t.id, t])), [topics]);
@@ -242,8 +243,8 @@ export function FreeWindowPlannerSheet({
       currentBlocks,
     );
 
-    setMode(windowContext.initialMode ?? "plan");
-    setFormOpen(currentBlocks.length === 0 && windowContext.initialMode !== "focus");
+    setMode(isReadOnly ? "plan" : (windowContext.initialMode ?? "plan"));
+    setFormOpen(!isReadOnly && currentBlocks.length === 0 && windowContext.initialMode !== "focus");
     setEditingBlockId(null);
     setFormError(null);
     setCategory("study");
@@ -263,12 +264,13 @@ export function FreeWindowPlannerSheet({
     setFocusSeconds(25 * 60);
     setElapsedSeconds(0);
     setReviewCtaId(null);
+    setFinishingFocus(false);
     const firstFocusable =
       windowContext.initialBlockId ??
       currentBlocks.find((b) => b.category === "study" || b.category === "review")?.id ??
       "";
     setLinkedFocusBlockId(firstFocusable);
-  }, [windowContext?.dayOfWeek, windowContext?.startTime, windowContext?.endTime, windowContext?.dateKey, windowContext?.initialMode, windowContext?.initialBlockId]);
+  }, [isReadOnly, windowContext?.dayOfWeek, windowContext?.startTime, windowContext?.endTime, windowContext?.dateKey, windowContext?.initialMode, windowContext?.initialBlockId]);
 
   useEffect(() => {
     if (!running) return;
@@ -478,6 +480,7 @@ export function FreeWindowPlannerSheet({
   };
 
   const handleStartFocusForBlock = (block: FreeWindowBlock): void => {
+    if (isReadOnly) return;
     setLinkedFocusBlockId(block.id);
     setMode("focus");
     setRunning(false);
@@ -487,12 +490,14 @@ export function FreeWindowPlannerSheet({
   };
 
   const handleFinishFocusSession = async (): Promise<void> => {
+    if (isReadOnly || finishingFocus) return;
     setRunning(false);
+    setFinishingFocus(true);
     const loggedMins = Math.max(1, Math.round(elapsedSeconds / 60));
     const linkedBlock = focusableBlocks.find((b) => b.id === linkedFocusBlockId);
 
-    if (linkedBlock) {
-      try {
+    try {
+      if (linkedBlock) {
         await onLogFocusMinutes(linkedBlock.id, loggedMins, windowContext?.dateKey);
         onNotify?.(`${loggedMins} min registrados em "${linkedBlock.title}".`);
         if (linkedBlock.reviewId) {
@@ -501,15 +506,16 @@ export function FreeWindowPlannerSheet({
             setReviewCtaId(rev.id);
           }
         }
-      } catch (err) {
-        onNotify?.(formatErrorMessage(err, "Erro ao registrar tempo focado."), "error");
+      } else {
+        onNotify?.(`Sessão de foco concluída (${loggedMins} min).`);
       }
-    } else {
-      onNotify?.(`Sessão de foco concluída (${loggedMins} min).`);
+      setElapsedSeconds(0);
+      setFocusSeconds(focusPreset === "free" ? 0 : focusPreset * 60);
+    } catch (err) {
+      onNotify?.(formatErrorMessage(err, "Erro ao registrar tempo focado."), "error");
+    } finally {
+      setFinishingFocus(false);
     }
-
-    setElapsedSeconds(0);
-    setFocusSeconds(focusPreset === "free" ? 0 : focusPreset * 60);
   };
 
   const mins = String(Math.floor(focusSeconds / 60)).padStart(2, "0");
@@ -570,38 +576,40 @@ export function FreeWindowPlannerSheet({
           </div>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Modo da janela livre"
-          className="grid grid-cols-2 p-xs bg-surface-subtle border border-outline rounded-md gap-xs"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "plan"}
-            onClick={() => setMode("plan")}
-            className={`py-1.5 px-md min-h-[38px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
-              mode === "plan"
-                ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-                : "text-on-surface-secondary hover:text-on-surface"
-            }`}
+        {!isReadOnly ? (
+          <div
+            role="tablist"
+            aria-label="Modo da janela livre"
+            className="grid grid-cols-2 p-xs bg-surface-subtle border border-outline rounded-md gap-xs"
           >
-            Planejar
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "focus"}
-            onClick={() => setMode("focus")}
-            className={`py-1.5 px-md min-h-[38px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
-              mode === "focus"
-                ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-                : "text-on-surface-secondary hover:text-on-surface"
-            }`}
-          >
-            Modo Foco
-          </button>
-        </div>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "plan"}
+              onClick={() => setMode("plan")}
+              className={`py-1.5 px-md min-h-[38px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+                mode === "plan"
+                  ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  : "text-on-surface-secondary hover:text-on-surface"
+              }`}
+            >
+              Planejar
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "focus"}
+              onClick={() => setMode("focus")}
+              className={`py-1.5 px-md min-h-[38px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+                mode === "focus"
+                  ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  : "text-on-surface-secondary hover:text-on-surface"
+              }`}
+            >
+              Modo Foco
+            </button>
+          </div>
+        ) : null}
       </div>
 
       {/* Área rolável */}
@@ -702,7 +710,7 @@ export function FreeWindowPlannerSheet({
                           </div>
 
                           <div className="flex items-center gap-1 shrink-0">
-                            {(block.category === "study" || block.category === "review") && (
+                            {!isReadOnly && (block.category === "study" || block.category === "review") ? (
                               <button
                                 type="button"
                                 onClick={() => handleStartFocusForBlock(block)}
@@ -712,7 +720,7 @@ export function FreeWindowPlannerSheet({
                                 <Play className="w-3 h-3" strokeWidth={1.75} aria-hidden="true" />
                                 <span>Foco</span>
                               </button>
-                            )}
+                            ) : null}
                             {!isReadOnly ? (
                               <>
                                 <button
@@ -1252,14 +1260,15 @@ export function FreeWindowPlannerSheet({
               </button>
             </div>
 
-            {elapsedSeconds > 0 ? (
+            {elapsedSeconds > 0 && !isReadOnly ? (
               <button
                 type="button"
+                disabled={finishingFocus}
                 onClick={() => void handleFinishFocusSession()}
-                className="w-full inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-surface-subtle border border-outline rounded-md font-label text-body-medium text-on-surface hover:bg-outline/40"
+                className="w-full inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-surface-subtle border border-outline rounded-md font-label text-body-medium text-on-surface hover:bg-outline/40 disabled:opacity-45"
               >
                 <CheckCircle2 className="w-4 h-4 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                <span>Finalizar e registrar tempo estudado</span>
+                <span>{finishingFocus ? "Registrando..." : "Finalizar e registrar tempo estudado"}</span>
               </button>
             ) : null}
 

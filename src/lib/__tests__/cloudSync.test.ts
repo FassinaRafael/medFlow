@@ -110,6 +110,29 @@ describe("cloudSync", () => {
     }
   });
 
+  it("preserves empty semesterId on fieldNotes in remapLegacyIdsToUuids without inventing fake UUIDs", () => {
+    const remapped = remapLegacyIdsToUuids({
+      ...EMPTY_SNAPSHOT,
+      fieldNotes: [
+        {
+          id: "legacy-note-1",
+          semesterId: "",
+          subjectId: null,
+          locationId: null,
+          title: "Nota órfã",
+          content: "Conteúdo",
+          tags: [],
+          researchLater: false,
+          createdAt: "2026-08-10T10:00:00.000Z",
+        },
+      ],
+    });
+
+    expect(remapped.fieldNotes).toHaveLength(1);
+    expect(isUuid(remapped.fieldNotes[0]!.id)).toBe(true);
+    expect(remapped.fieldNotes[0]!.semesterId).toBe("");
+  });
+
   it("clears a seeded database completely when replacing with EMPTY_SNAPSHOT", async () => {
     const testDb = new MedFlowDatabase(`medflow_sync_test_${Math.random().toString(36).slice(2)}`);
     try {

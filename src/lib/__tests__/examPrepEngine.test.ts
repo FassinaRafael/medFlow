@@ -242,4 +242,88 @@ describe("examPrepEngine", () => {
     expect(block?.reviewId).toBe("rev-1");
     expect(block?.title).toBe("Revisão D+7: Trauma Abdominal");
   });
+
+  it("returns empty suggestions when reopening exam prep for an already-planned exam", () => {
+    const subject: Subject = {
+      id: "sub-1",
+      semesterId: "sem-1",
+      name: "Cirurgia Geral",
+      professor: "Prof. Marcos",
+      colorToken: "practice",
+      targetTopicsCount: 5,
+    };
+    const exam: Exam = {
+      id: "e1",
+      semesterId: "sem-1",
+      subjectId: "sub-1",
+      title: "P1",
+      examDate: "2026-08-21",
+      examTime: "08:00",
+      room: "Sala 2",
+    };
+
+    const firstSuggestions = generateExamPrepSuggestions({
+      exam,
+      subject,
+      semester,
+      classes: [],
+      topics: [
+        {
+          id: "t1",
+          semesterId: "sem-1",
+          subjectId: "sub-1",
+          title: "Abdome Agudo",
+          studiedAt: "2026-08-13",
+        },
+      ],
+      reviews: [],
+      existingBlocks: [],
+      todayKey: "2026-08-17",
+      maxSuggestions: 4,
+    });
+    expect(firstSuggestions).toHaveLength(4);
+
+    const plannedBlocks: FreeWindowBlock[] = firstSuggestions.map((s) => ({
+      id: s.id,
+      semesterId: "sem-1",
+      dayOfWeek: s.dayOfWeek,
+      startTime: s.startTime,
+      endTime: s.endTime,
+      category: "study",
+      title: s.title,
+      recurrence: "once",
+      dateKey: s.dateKey,
+      subjectId: s.subjectId,
+      studyFormat: s.studyFormat,
+      examId: s.examId,
+      reviewId: s.reviewId,
+      subtypeLabel: "Véspera de prova",
+      notes: "",
+      completedDates: [],
+      loggedMinutes: 0,
+      focusLogs: {},
+      createdAt: "2026-08-17T08:00:00.000Z",
+    }));
+
+    const replanned = generateExamPrepSuggestions({
+      exam,
+      subject,
+      semester,
+      classes: [],
+      topics: [
+        {
+          id: "t1",
+          semesterId: "sem-1",
+          subjectId: "sub-1",
+          title: "Abdome Agudo",
+          studiedAt: "2026-08-13",
+        },
+      ],
+      reviews: [],
+      existingBlocks: plannedBlocks,
+      todayKey: "2026-08-17",
+      maxSuggestions: 4,
+    });
+    expect(replanned).toEqual([]);
+  });
 });

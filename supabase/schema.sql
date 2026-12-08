@@ -40,6 +40,9 @@ CREATE TABLE IF NOT EXISTS public.subjects (
   max_absences INT NOT NULL DEFAULT 6 CHECK (max_absences >= 1)
 );
 
+ALTER TABLE public.subjects
+  ADD COLUMN IF NOT EXISTS max_absences INT NOT NULL DEFAULT 6 CHECK (max_absences >= 1);
+
 -- 4. Classes / Weekly Schedule
 CREATE TABLE IF NOT EXISTS public.classes (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -136,6 +139,9 @@ CREATE TABLE IF NOT EXISTS public.free_window_blocks (
   focus_logs JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.free_window_blocks
+  ADD COLUMN IF NOT EXISTS focus_logs JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 -- 10. Class Attendance per Class Session & Date
 CREATE TABLE IF NOT EXISTS public.class_attendance (

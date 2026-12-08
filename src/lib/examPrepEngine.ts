@@ -224,13 +224,14 @@ export function generateExamPrepSuggestions(params: {
   const subjectTopics = topics.filter((t) => t.subjectId === exam.subjectId);
   const topicMap = new Map(subjectTopics.map((t) => [t.id, t]));
 
+  const existingExamBlocks = existingBlocks.filter((b) => b.examId === exam.id);
+  const remainingQuota = Math.max(0, maxSuggestions - existingExamBlocks.length);
+
   const scheduledReviewIds = new Set(
     existingBlocks.map((b) => b.reviewId).filter((id): id is string => Boolean(id)),
   );
   const scheduledExamTitles = new Set(
-    existingBlocks
-      .filter((b) => b.examId === exam.id)
-      .map((b) => b.title.trim().toLowerCase()),
+    existingExamBlocks.map((b) => b.title.trim().toLowerCase()),
   );
 
   const candidates: CandidatePrepItem[] = [];
@@ -273,7 +274,7 @@ export function generateExamPrepSuggestions(params: {
     });
   });
 
-  // 3. Fallback actionable items if subject has fewer topics than available slots
+  // 3. Fallback actionable items only while slots remain within the exam's prep quota
   const subjectName = subject?.name ?? "Disciplina";
   const fallbacks: CandidatePrepItem[] = [
     {
@@ -298,6 +299,7 @@ export function generateExamPrepSuggestions(params: {
     },
   ];
   for (const fb of fallbacks) {
+    if (candidates.length >= remainingQuota) break;
     const key = fb.title.trim().toLowerCase();
     if (!usedTitles.has(key)) {
       usedTitles.add(key);
@@ -309,7 +311,13 @@ export function generateExamPrepSuggestions(params: {
   const suggestions: ExamPrepSuggestion[] = [];
   let candidateIdx = 0;
 
-  for (let offset = 0; offset <= totalScanDays && suggestions.length < maxSuggestions; offset += 1) {
+  for (
+    let offset = 0;
+    offset <= totalScanDays &&
+    suggestions.length < maxSuggestions &&
+    candidateIdx < candidates.length;
+    offset += 1
+  ) {
     const dateKey = addDays(todayKey, offset);
     const isoDay = getIsoWeekday(parseDateKey(dateKey));
     if (isoDay > 5) continue;
@@ -319,7 +327,7 @@ export function generateExamPrepSuggestions(params: {
     const dayGrid = computeDesktopTimeGrid(classes, weekParity).days[dayOfWeek];
 
     for (const slot of dayGrid.freeWindows) {
-      if (suggestions.length >= maxSuggestions) break;
+      if (suggestions.length >= maxSuggestions || candidateIdx >= candidates.length) break;
 
       const activeBlocks = getBlocksForWindow(virtualBlocks, {
         semesterId: semester.id,
@@ -345,8 +353,8 @@ export function generateExamPrepSuggestions(params: {
       const endTime = minutesToTime(rangeStartMin + chosenDuration);
       const remainingFreeMinutes = Math.max(0, occupancy.freeMinutes - chosenDuration);
 
-      const candidate =
-        candidates[candidateIdx] ?? fallbacks[candidateIdx % fallbacks.length];
+      const candidate = candidates[candidateIdx];
+      if (!candidate) break;
       candidateIdx += 1;
 
       const suggestionId = `prep-${exam.id}-${dateKey}-${startTime}`;
