@@ -392,3 +392,108 @@ export function generateExamPrepSuggestions(params: {
 
   return suggestions;
 }
+
+export function suggestNextFreeBlockForReview(params: {
+  review: SpacedReview;
+  topicTitle: string;
+  subjectId: string;
+  semester: Semester | undefined;
+  classes: ClassSession[];
+  existingBlocks: FreeWindowBlock[];
+  todayKey: string;
+  minStartTimeToday?: string;
+  durationMinutes?: number;
+}): Omit<FreeWindowBlock, "id" | "createdAt"> | null {
+  const {
+    review,
+    topicTitle,
+    subjectId,
+    semester,
+    classes,
+    existingBlocks,
+    todayKey,
+    minStartTimeToday,
+    durationMinutes = 45,
+  } = params;
+
+  if (!semester) return null;
+
+  const targetDuration = Math.max(30, Math.min(90, durationMinutes));
+
+  for (let offset = 0; offset <= 7; offset += 1) {
+    const dateKey = addDays(todayKey, offset);
+    const isoDay = getIsoWeekday(parseDateKey(dateKey));
+    if (isoDay > 5) continue;
+
+    const dayOfWeek = isoDay as DayOfWeek;
+    const weekParity = computeWeekParity(dateKey, semester.weekAStartDate);
+    const dayWindows =
+      computeDesktopTimeGrid(classes, weekParity).days[dayOfWeek]?.freeWindows ?? [];
+
+    for (const win of dayWindows) {
+      const planned = getBlocksForWindow(existingBlocks, {
+        semesterId: semester.id,
+        dayOfWeek,
+        weekParity,
+        dateKey,
+        windowStart: win.startTime,
+        windowEnd: win.endTime,
+      });
+
+      const winStart = timeToMinutes(win.startTime);
+      const winEnd = timeToMinutes(win.endTime);
+      const occupied = planned
+        .map((b) => ({
+          start: Math.max(winStart, timeToMinutes(b.startTime)),
+          end: Math.min(winEnd, timeToMinutes(b.endTime)),
+        }))
+        .filter((iv) => iv.end > iv.start)
+        .sort((a, b) => a.start - b.start);
+
+      let cursor = winStart;
+      const freeGaps: Array<{ start: number; end: number }> = [];
+      for (const iv of occupied) {
+        if (iv.start > cursor) {
+          freeGaps.push({ start: cursor, end: iv.start });
+        }
+        if (iv.end > cursor) {
+          cursor = iv.end;
+        }
+      }
+      if (cursor < winEnd) {
+        freeGaps.push({ start: cursor, end: winEnd });
+      }
+
+      for (const gap of freeGaps) {
+        let slotStart = gap.start;
+        if (offset === 0 && minStartTimeToday) {
+          slotStart = Math.max(slotStart, timeToMinutes(minStartTimeToday));
+        }
+
+        if (gap.end - slotStart >= targetDuration) {
+          return {
+            semesterId: semester.id,
+            dayOfWeek,
+            startTime: minutesToTime(slotStart),
+            endTime: minutesToTime(slotStart + targetDuration),
+            category: "review",
+            title: `Revisão D+${review.intervalDays}: ${topicTitle}`,
+            recurrence: "once",
+            dateKey,
+            subjectId,
+            studyFormat: "summary",
+            examId: null,
+            reviewId: review.id,
+            subtypeLabel: `Revisão ${review.intervalDays}d`,
+            notes: "",
+            completedDates: [],
+            loggedMinutes: 0,
+            focusLogs: {},
+          };
+        }
+      }
+    }
+  }
+
+  return null;
+}

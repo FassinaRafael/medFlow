@@ -11,6 +11,7 @@ import { generateSpacedReviews } from "../lib/studyEngine";
 import {
   attendanceInputSchema,
   classInputSchema,
+  dateKeyPattern,
   detectedClassDraftSchema,
   examInputSchema,
   fieldNoteInputSchema,
@@ -28,6 +29,7 @@ import {
   type FreeWindowBlock,
   type PracticeLocation,
   type Semester,
+  type SpacedReview,
   type StudyTopic,
   type Subject,
 } from "../types/domain";
@@ -677,6 +679,36 @@ export async function toggleReviewCompleted(
     const updated = { ...review, completedAt };
     await queueCloudOperation({ type: "upsert_review", review: updated }, database);
   }
+}
+
+export async function rescheduleReview(
+  reviewId: string,
+  newDueDate: string,
+  database: MedFlowDatabase = db,
+): Promise<SpacedReview | null> {
+  if (!dateKeyPattern.test(newDueDate)) {
+    throw new Error("Data inválida para reagendamento.");
+  }
+
+  const review = await database.reviews.get(reviewId);
+  if (!review) return null;
+
+  await database.reviews.update(reviewId, {
+    dueDate: newDueDate,
+    completedAt: null,
+  });
+
+  const updated: SpacedReview = {
+    ...review,
+    dueDate: newDueDate,
+    completedAt: null,
+  };
+
+  if (shouldSyncCloud(database)) {
+    await queueCloudOperation({ type: "upsert_review", review: updated }, database);
+  }
+
+  return updated;
 }
 
 // --- Field Notes ---

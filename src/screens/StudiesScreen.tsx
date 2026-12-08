@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Plus, ScanLine } from "lucide-react";
+import { CalendarPlus, Check, Plus, ScanLine, Sparkles } from "lucide-react";
 import { computeSubjectAttendanceStats } from "../lib/attendanceEngine";
 import { formatShortPtDate, toDateKey } from "../lib/dateUtils";
 import {
@@ -33,6 +33,8 @@ interface StudiesScreenProps {
   onToggleReview: (reviewId: string) => void;
   onOpenAttendanceHistory?: (subjectId: string) => void;
   onPlanExamPrep?: (exam: Exam) => void;
+  onRescheduleReview?: (reviewId: string, daysOffset: 1 | 3) => Promise<void>;
+  onScheduleReviewInWindow?: (review: SpacedReview) => Promise<void>;
   onCreateSemester?: () => void;
   onStartImport?: () => void;
 }
@@ -51,6 +53,8 @@ export function StudiesScreen({
   onToggleReview,
   onOpenAttendanceHistory,
   onPlanExamPrep,
+  onRescheduleReview,
+  onScheduleReviewInWindow,
   onCreateSemester,
   onStartImport,
 }: StudiesScreenProps) {
@@ -237,38 +241,66 @@ export function StudiesScreen({
                     : "bg-primary-container text-on-primary-container";
               const daysLabel =
                 daysLeft === 0 ? "Hoje" : daysLeft === 1 ? "1 dia" : `${daysLeft} dias`;
+              const prepBlocksCount = freeWindowBlocks.filter((b) => b.examId === exam.id).length;
 
               return (
-                <button
+                <article
                   key={exam.id}
-                  type="button"
-                  onClick={() => {
-                    if (!isReadOnly) onOpenExamModal(exam);
-                  }}
-                  className="w-[216px] lg:w-auto lg:h-full shrink-0 text-left bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className="w-[228px] lg:w-auto lg:h-full shrink-0 bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex"
                 >
                   <div className={`w-[3px] shrink-0 ${barClass}`} aria-hidden="true" />
                   <div className="p-md flex-1 flex flex-col justify-between gap-sm min-w-0">
-                    <div className="flex items-center justify-between gap-sm">
-                      <span
-                        className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm tabular-nums ${pillClass}`}
-                      >
-                        {daysLabel}
-                      </span>
-                      <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
-                        {formatShortPtDate(exam.examDate)}
-                        <span className="hidden lg:inline"> • {exam.examTime}</span>
-                      </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!isReadOnly) onOpenExamModal(exam);
+                      }}
+                      className="text-left flex flex-col gap-sm min-w-0 hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-sm"
+                    >
+                      <div className="flex items-center justify-between gap-sm">
+                        <span
+                          className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm tabular-nums ${pillClass}`}
+                        >
+                          {daysLabel}
+                        </span>
+                        <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+                          {formatShortPtDate(exam.examDate)}
+                          <span className="hidden lg:inline"> • {exam.examTime}</span>
+                        </span>
+                      </div>
+                      <h3 className="font-title text-title-md text-on-surface truncate">
+                        {exam.title}
+                      </h3>
+                      <p className="font-body text-body-md text-on-surface-secondary tabular-nums truncate">
+                        <span className="lg:hidden">{exam.examTime} • </span>
+                        {exam.room}
+                      </p>
+                    </button>
+
+                    <div className="pt-xs border-t border-outline/60 flex items-center justify-between gap-xs">
+                      {prepBlocksCount > 0 ? (
+                        <span className="px-xs py-xxs rounded-full bg-primary-container text-primary font-label text-[11px] tabular-nums truncate">
+                          {prepBlocksCount} bloco{prepBlocksCount === 1 ? "" : "s"} na Grade
+                        </span>
+                      ) : (
+                        <span className="font-label text-[11px] text-on-surface-secondary truncate">
+                          Sem preparo
+                        </span>
+                      )}
+
+                      {!isReadOnly && onPlanExamPrep && daysLeft > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => onPlanExamPrep(exam)}
+                          className="inline-flex items-center gap-xxs px-xs py-xxs rounded-sm font-label text-label-sm text-primary hover:bg-primary-container shrink-0"
+                        >
+                          <Sparkles className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                          <span>Planejar</span>
+                        </button>
+                      ) : null}
                     </div>
-                    <h3 className="font-title text-title-md text-on-surface truncate">
-                      {exam.title}
-                    </h3>
-                    <p className="font-body text-body-md text-on-surface-secondary tabular-nums truncate">
-                      <span className="lg:hidden">{exam.examTime} • </span>
-                      {exam.room}
-                    </p>
                   </div>
-                </button>
+                </article>
               );
             })}
 
@@ -326,57 +358,107 @@ export function StudiesScreen({
                   const topic = topicMap.get(review.topicId);
                   const subject = topic ? subjectMap.get(topic.subjectId) : undefined;
                   const isDone = review.completedAt !== null;
+                  const isOverdue = !isDone && review.dueDate < todayKey;
+                  const scheduledBlock = freeWindowBlocks.find((b) => b.reviewId === review.id);
 
                   return (
-                    <button
+                    <div
                       key={review.id}
-                      type="button"
-                      role="checkbox"
-                      aria-checked={isDone}
-                      disabled={isReadOnly}
-                      aria-label={`Marcar ${topic?.title ?? "revisão"} como revisado`}
-                      onClick={() => {
-                        if (!isReadOnly) onToggleReview(review.id);
-                      }}
-                      className={`w-full text-left bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-md min-h-[52px] flex items-center gap-md transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                        isReadOnly
-                          ? "opacity-75 cursor-not-allowed"
-                          : "hover:bg-surface-subtle"
-                      }`}
+                      className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col"
                     >
-                      <span
-                        className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors duration-120 ease-out ${
-                          isDone
-                            ? "border-2 border-primary bg-primary"
-                            : "border-2 border-outline-dashed bg-surface-card"
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={isDone}
+                        disabled={isReadOnly}
+                        aria-label={`Marcar ${topic?.title ?? "revisão"} como revisado`}
+                        onClick={() => {
+                          if (!isReadOnly) onToggleReview(review.id);
+                        }}
+                        className={`w-full text-left p-md min-h-[52px] flex items-center gap-md transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                          isReadOnly
+                            ? "opacity-75 cursor-not-allowed"
+                            : "hover:bg-surface-subtle"
                         }`}
                       >
-                        {isDone ? (
-                          <Check
-                            className="w-3 h-3 text-on-primary"
-                            strokeWidth={1.75}
-                            aria-hidden="true"
-                          />
-                        ) : null}
-                      </span>
-                      <div className="flex-1 flex flex-col gap-xs min-w-0">
-                        <h3
-                          className={`font-body text-body-medium truncate ${
-                            isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
+                        <span
+                          className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors duration-120 ease-out ${
+                            isDone
+                              ? "border-2 border-primary bg-primary"
+                              : "border-2 border-outline-dashed bg-surface-card"
                           }`}
                         >
-                          {topic?.title ?? "Tópico de estudo"}
-                        </h3>
-                        <div className="flex flex-wrap items-center gap-sm">
-                          <span className="font-label text-label-sm text-on-surface-secondary">
-                            {subject?.name ?? "Disciplina"}
-                          </span>
-                          <span className="inline-flex items-center px-sm py-xs rounded-full bg-warning-container text-warning font-label text-label-sm tabular-nums">
-                            Revisão {review.intervalDays}d
-                          </span>
+                          {isDone ? (
+                            <Check
+                              className="w-3 h-3 text-on-primary"
+                              strokeWidth={1.75}
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                        </span>
+                        <div className="flex-1 flex flex-col gap-xs min-w-0">
+                          <h3
+                            className={`font-body text-body-medium truncate ${
+                              isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
+                            }`}
+                          >
+                            {topic?.title ?? "Tópico de estudo"}
+                          </h3>
+                          <div className="flex flex-wrap items-center gap-sm">
+                            <span className="font-label text-label-sm text-on-surface-secondary">
+                              {subject?.name ?? "Disciplina"}
+                            </span>
+                            <span className="inline-flex items-center px-sm py-xs rounded-full bg-warning-container text-warning font-label text-label-sm tabular-nums">
+                              Revisão {review.intervalDays}d
+                            </span>
+                            {isOverdue ? (
+                              <span className="inline-flex items-center px-sm py-xs rounded-full bg-error-container text-error font-label text-label-sm">
+                                Atrasada
+                              </span>
+                            ) : null}
+                          </div>
                         </div>
-                      </div>
-                    </button>
+                      </button>
+
+                      {!isDone && !isReadOnly && (onRescheduleReview || onScheduleReviewInWindow) ? (
+                        <div className="px-md py-xs bg-surface-subtle/60 border-t border-outline/60 flex items-center justify-between gap-xs flex-wrap">
+                          {onRescheduleReview ? (
+                            <div className="flex items-center gap-xs">
+                              <button
+                                type="button"
+                                onClick={() => void onRescheduleReview(review.id, 1)}
+                                className="min-h-[30px] px-sm rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface"
+                              >
+                                +1d
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void onRescheduleReview(review.id, 3)}
+                                className="min-h-[30px] px-sm rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface"
+                              >
+                                +3d
+                              </button>
+                            </div>
+                          ) : <span />}
+
+                          {scheduledBlock ? (
+                            <span className="px-sm py-xxs rounded-full bg-primary-container text-primary font-label text-label-sm tabular-nums">
+                              Na Grade · {scheduledBlock.dateKey ? `${formatShortPtDate(scheduledBlock.dateKey)} ` : ""}
+                              {scheduledBlock.startTime}
+                            </span>
+                          ) : onScheduleReviewInWindow ? (
+                            <button
+                              type="button"
+                              onClick={() => void onScheduleReviewInWindow(review)}
+                              className="inline-flex items-center gap-xs min-h-[30px] px-sm rounded-sm bg-primary-container text-primary font-label text-label-sm hover:opacity-85"
+                            >
+                              <CalendarPlus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                              <span>Encaixar na Grade</span>
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
                   );
                 })}
               </div>

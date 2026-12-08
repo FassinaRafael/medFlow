@@ -35,6 +35,7 @@ import {
   logFreeWindowBlockMinutes,
   resetLocalToSeedOnly,
   resetToSeed,
+  rescheduleReview,
   saveClassSession,
   saveExam,
   saveFieldNote,
@@ -62,7 +63,15 @@ import {
   type CloudSyncState,
 } from "./lib/cloudSync";
 import { formatErrorMessage } from "./lib/errorUtils";
-import { getIsoWeekday, toDateKey } from "./lib/dateUtils";
+import {
+  addDays,
+  formatShortPtDate,
+  getIsoWeekday,
+  getWeekdayMediumName,
+  minutesToTime,
+  toDateKey,
+} from "./lib/dateUtils";
+import { suggestNextFreeBlockForReview } from "./lib/examPrepEngine";
 import { computeWeekParity, invertWeekParity } from "./lib/scheduleEngine";
 import { getDueReviewsForDate, getPendingReviewsCount } from "./lib/studyEngine";
 import { supabase } from "./lib/supabaseClient";
@@ -82,6 +91,7 @@ import type {
   FreeWindowContext,
   PracticeLocation,
   Semester,
+  SpacedReview,
   Subject,
   WeekParity,
 } from "./types/domain";
@@ -401,6 +411,52 @@ export function App() {
       });
   };
 
+  const handleRescheduleReview = async (reviewId: string, daysOffset: 1 | 3): Promise<void> => {
+    if (currentSemester?.isArchived) return;
+    try {
+      const nextDate = addDays(todayKey, daysOffset);
+      await rescheduleReview(reviewId, nextDate);
+      showToast(`Revisão reagendada para ${formatShortPtDate(nextDate)}.`);
+    } catch (err) {
+      showToast(formatErrorMessage(err, "Erro ao reagendar revisão."), "error");
+    }
+  };
+
+  const handleScheduleReviewInWindow = async (review: SpacedReview): Promise<void> => {
+    if (!currentSemester || currentSemester.isArchived) return;
+    const topic = studyTopics.find((t) => t.id === review.topicId);
+    if (!topic) return;
+
+    const now = new Date();
+    const rounded = Math.ceil((now.getHours() * 60 + now.getMinutes()) / 15) * 15;
+    const minStartTimeToday = minutesToTime(Math.min(23 * 60 + 45, rounded));
+
+    const blockInput = suggestNextFreeBlockForReview({
+      review,
+      topicTitle: topic.title,
+      subjectId: topic.subjectId,
+      semester: currentSemester,
+      classes: currentClasses,
+      existingBlocks: currentFreeBlocks,
+      todayKey,
+      minStartTimeToday,
+    });
+
+    if (!blockInput) {
+      showToast("Nenhuma janela livre disponível nos próximos 7 dias.", "error");
+      return;
+    }
+
+    try {
+      await saveFreeWindowBlock(blockInput);
+      showToast(
+        `Revisão encaixada na Grade (${getWeekdayMediumName(blockInput.dayOfWeek)}, ${blockInput.startTime}–${blockInput.endTime}).`,
+      );
+    } catch (err) {
+      showToast(formatErrorMessage(err, "Erro ao encaixar revisão na Grade."), "error");
+    }
+  };
+
   const handleSignedOut = async (): Promise<void> => {
     syncedUserIdRef.current = null;
     resetCloudSyncState();
@@ -573,6 +629,7 @@ export function App() {
                 subjects={currentSubjects}
                 locations={locations}
                 checklistStates={checklistStates}
+                classAttendance={currentAttendance}
                 dueReviews={dueReviewsToday}
                 topics={currentTopics}
                 freeWindowBlocks={currentFreeBlocks}
@@ -588,6 +645,8 @@ export function App() {
                   });
                 }}
                 onToggleReview={handleToggleReview}
+                onRescheduleReview={handleRescheduleReview}
+                onScheduleReviewInWindow={handleScheduleReviewInWindow}
                 onToggleFreeBlockCompleted={(blockId, dateKey) => {
                   if (currentSemester?.isArchived) return;
                   void toggleFreeWindowBlockCompleted(blockId, dateKey)
@@ -677,6 +736,8 @@ export function App() {
                 onToggleReview={handleToggleReview}
                 onOpenAttendanceHistory={(subId) => setAttendanceHistorySubjectId(subId)}
                 onPlanExamPrep={(exam) => setExamPrepExamId(exam.id)}
+                onRescheduleReview={handleRescheduleReview}
+                onScheduleReviewInWindow={handleScheduleReviewInWindow}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 onStartImport={() => openImportFrom("none")}
               />

@@ -1,10 +1,13 @@
 import { useState } from "react";
 import {
+  AlertTriangle,
   ArrowLeftRight,
   ArrowRight,
   BellRing,
   Calendar,
+  CalendarPlus,
   Check,
+  CheckCircle2,
   Clock,
   Cloud,
   ListChecks,
@@ -16,9 +19,14 @@ import {
   ScanLine,
   User,
   X,
+  XCircle,
 } from "lucide-react";
 import type { User as AuthUser } from "@supabase/supabase-js";
 import { FreeBlockCategoryIcon } from "../components/FreeWindowPlannerSheet";
+import {
+  computeSubjectAttendanceStats,
+  getAttendanceForOccurrence,
+} from "../lib/attendanceEngine";
 import type { CloudSyncState } from "../lib/cloudSync";
 import {
   getClassBadgeClasses,
@@ -48,6 +56,7 @@ import {
 } from "../lib/scheduleEngine";
 import type {
   ChecklistState,
+  ClassAttendance,
   ClassSession,
   DayOfWeek,
   FreeWindowBlock,
@@ -70,6 +79,7 @@ interface TodayScreenProps {
   subjects: Subject[];
   locations: PracticeLocation[];
   checklistStates: ChecklistState[];
+  classAttendance?: ClassAttendance[];
   dueReviews: SpacedReview[];
   topics: StudyTopic[];
   freeWindowBlocks: FreeWindowBlock[];
@@ -80,6 +90,8 @@ interface TodayScreenProps {
   onOpenClassDetail: (cls: ClassSession, dateKey: string) => void;
   onToggleChecklistItem: (classId: string, dateKey: string, item: string) => void;
   onToggleReview: (reviewId: string) => void;
+  onRescheduleReview?: (reviewId: string, daysOffset: 1 | 3) => Promise<void>;
+  onScheduleReviewInWindow?: (review: SpacedReview) => Promise<void>;
   onToggleFreeBlockCompleted: (blockId: string, dateKey: string) => void;
   onOpenWindowPlanner: (context: FreeWindowContext) => void;
   onNavigateToStudies: () => void;
@@ -111,6 +123,7 @@ export function TodayScreen({
   subjects,
   locations,
   checklistStates,
+  classAttendance = [],
   dueReviews,
   topics,
   freeWindowBlocks,
@@ -121,6 +134,8 @@ export function TodayScreen({
   onOpenClassDetail,
   onToggleChecklistItem,
   onToggleReview,
+  onRescheduleReview,
+  onScheduleReviewInWindow,
   onToggleFreeBlockCompleted,
   onOpenWindowPlanner,
   onNavigateToStudies,
@@ -224,6 +239,48 @@ export function TodayScreen({
   const isNextPracticeFortnightly = nextPractice
     ? isFortnightlyClass(nextPractice.classSession.frequency)
     : false;
+
+  const renderAttendanceBadges = (
+    cls: ClassSession,
+    subject: Subject | undefined,
+    dateKey: string,
+  ) => {
+    const attStatus = getAttendanceForOccurrence(classAttendance, cls.id, dateKey);
+    const attStats = subject ? computeSubjectAttendanceStats(subject, classAttendance) : undefined;
+    const hasRisk = Boolean(attStats && attStats.statusVariant !== "neutral");
+    if (!attStatus && !hasRisk) return null;
+
+    return (
+      <div className="flex flex-wrap items-center gap-xs pt-xxs">
+        {attStatus === "present" ? (
+          <span className="inline-flex items-center gap-xxs px-xs py-xxs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">
+            <CheckCircle2 className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span>Presente</span>
+          </span>
+        ) : null}
+        {attStatus === "absent" ? (
+          <span className="inline-flex items-center gap-xxs px-xs py-xxs rounded-full bg-error-container text-error font-label text-label-sm">
+            <XCircle className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span>Falta</span>
+          </span>
+        ) : null}
+        {attStats && attStats.statusVariant !== "neutral" ? (
+          <span
+            className={`inline-flex items-center gap-xxs px-xs py-xxs rounded-full font-label text-label-sm tabular-nums ${
+              attStats.statusVariant === "error"
+                ? "bg-error-container text-error"
+                : "bg-warning-container text-warning"
+            }`}
+          >
+            <AlertTriangle className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span>
+              {attStats.absences}/{attStats.maxAbsences} faltas
+            </span>
+          </span>
+        ) : null}
+      </div>
+    );
+  };
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -473,6 +530,11 @@ export function TodayScreen({
                           {nextPracticeLocation?.name ?? nextPractice.classSession.roomOrObs}
                         </p>
                       </div>
+                      {renderAttendanceBadges(
+                        nextPractice.classSession,
+                        nextPracticeSubject,
+                        nextPracticeDateKey,
+                      )}
                     </div>
 
                     <div className="grid grid-cols-2 gap-sm pt-xs">
@@ -801,6 +863,7 @@ export function TodayScreen({
                                     Prof. {prof}
                                   </span>
                                 </div>
+                                {renderAttendanceBadges(cls, subject, timelineDateKey)}
                               </div>
                             </button>
                           </div>
@@ -1017,6 +1080,7 @@ export function TodayScreen({
                                     Prof. {prof}
                                   </span>
                                 </div>
+                                {renderAttendanceBadges(cls, subject, timelineDateKey)}
                               </div>
                             </button>
                           </div>
@@ -1106,6 +1170,11 @@ export function TodayScreen({
                           : "Hoje, "}
                         {nextPractice.classSession.startTime} – {nextPractice.classSession.endTime}
                       </p>
+                      {renderAttendanceBadges(
+                        nextPractice.classSession,
+                        nextPracticeSubject,
+                        nextPracticeDateKey,
+                      )}
                     </div>
 
                     {nextPracticeLocation?.mapsUrl ? (
@@ -1227,9 +1296,13 @@ export function TodayScreen({
                       const topic = topicMap.get(review.topicId);
                       const subject = topic ? subjectMap.get(topic.subjectId) : undefined;
                       const isDone = review.completedAt !== null;
+                      const scheduledBlock = freeWindowBlocks.find((b) => b.reviewId === review.id);
 
                       return (
-                        <li key={review.id}>
+                        <li
+                          key={review.id}
+                          className="bg-surface-card border border-outline rounded-md overflow-hidden flex flex-col"
+                        >
                           <button
                             type="button"
                             role="checkbox"
@@ -1239,7 +1312,7 @@ export function TodayScreen({
                             onClick={() => {
                               if (!isReadOnly) onToggleReview(review.id);
                             }}
-                            className={`w-full bg-surface-card border border-outline rounded-md p-sm min-h-[44px] flex items-center gap-sm text-left transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                            className={`w-full p-sm min-h-[44px] flex items-center gap-sm text-left transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                               isReadOnly
                                 ? "opacity-75 cursor-not-allowed"
                                 : "hover:bg-surface-subtle"
@@ -1275,6 +1348,44 @@ export function TodayScreen({
                               </span>
                             </div>
                           </button>
+
+                          {!isDone && !isReadOnly && (onRescheduleReview || onScheduleReviewInWindow) ? (
+                            <div className="px-sm py-xs bg-surface-subtle/60 border-t border-outline/60 flex items-center justify-between gap-xs flex-wrap">
+                              {onRescheduleReview ? (
+                                <div className="flex items-center gap-xs">
+                                  <button
+                                    type="button"
+                                    onClick={() => void onRescheduleReview(review.id, 1)}
+                                    className="px-xs py-xxs rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface"
+                                  >
+                                    +1d
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void onRescheduleReview(review.id, 3)}
+                                    className="px-xs py-xxs rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface"
+                                  >
+                                    +3d
+                                  </button>
+                                </div>
+                              ) : <span />}
+
+                              {scheduledBlock ? (
+                                <span className="px-xs py-xxs rounded-full bg-primary-container text-primary font-label text-[11px] tabular-nums">
+                                  Na Grade · {scheduledBlock.startTime}
+                                </span>
+                              ) : onScheduleReviewInWindow ? (
+                                <button
+                                  type="button"
+                                  onClick={() => void onScheduleReviewInWindow(review)}
+                                  className="inline-flex items-center gap-xxs px-xs py-xxs rounded-sm bg-primary-container text-primary font-label text-label-sm hover:opacity-85"
+                                >
+                                  <CalendarPlus className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                  <span>Encaixar</span>
+                                </button>
+                              ) : null}
+                            </div>
+                          ) : null}
                         </li>
                       );
                     })}

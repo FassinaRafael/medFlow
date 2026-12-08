@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildMonthCalendarGrid, generateExamPrepSuggestions } from "../examPrepEngine";
+import {
+  buildMonthCalendarGrid,
+  generateExamPrepSuggestions,
+  suggestNextFreeBlockForReview,
+} from "../examPrepEngine";
 import type {
   ClassSession,
   Exam,
@@ -170,5 +174,72 @@ describe("examPrepEngine", () => {
       expect(item.examId).toBe("e1");
     }
     expect(suggestions.some((s) => s.title.includes("Abdome Agudo"))).toBe(true);
+  });
+
+  it("suggests the next free block for a review respecting minStartTimeToday and existing blocks", () => {
+    const classes: ClassSession[] = [
+      {
+        id: "c1",
+        semesterId: "sem-1",
+        subjectId: "sub-1",
+        locationId: null,
+        dayOfWeek: 3, // Wednesday morning busy 08:00-12:00
+        startTime: "08:00",
+        endTime: "12:00",
+        classType: "theory",
+        groupLabel: "Turma",
+        frequency: "weekly",
+        roomOrObs: "Sala 1",
+      },
+    ];
+    const review: SpacedReview = {
+      id: "rev-1",
+      semesterId: "sem-1",
+      topicId: "top-1",
+      intervalDays: 7,
+      dueDate: "2026-08-19",
+      completedAt: null,
+    };
+    const existingBlocks: FreeWindowBlock[] = [
+      {
+        id: "b1",
+        semesterId: "sem-1",
+        dayOfWeek: 3,
+        startTime: "13:00",
+        endTime: "14:00",
+        category: "study",
+        title: "Existente",
+        recurrence: "once",
+        dateKey: "2026-08-19",
+        subjectId: "sub-1",
+        studyFormat: "theory",
+        examId: null,
+        reviewId: null,
+        subtypeLabel: "",
+        notes: "",
+        loggedMinutes: 0,
+        completedDates: [],
+        createdAt: "2026-08-15T00:00:00Z",
+      },
+    ];
+
+    // Morning occupied, 13:00-14:00 occupied, minStartTimeToday 15:00 -> should schedule at 15:00-15:45
+    const block = suggestNextFreeBlockForReview({
+      review,
+      topicTitle: "Trauma Abdominal",
+      subjectId: "sub-1",
+      semester,
+      classes,
+      existingBlocks,
+      todayKey: "2026-08-19",
+      minStartTimeToday: "15:00",
+    });
+
+    expect(block).not.toBeNull();
+    expect(block?.dateKey).toBe("2026-08-19");
+    expect(block?.startTime).toBe("15:00");
+    expect(block?.endTime).toBe("15:45");
+    expect(block?.reviewId).toBe("rev-1");
+    expect(block?.title).toBe("Revisão D+7: Trauma Abdominal");
   });
 });

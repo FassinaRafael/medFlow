@@ -7,6 +7,7 @@ import {
   createStudyTopicWithReviews,
   importSemesterBatch,
   logFreeWindowBlockMinutes,
+  rescheduleReview,
   resetLocalToSeedOnly,
   saveFreeWindowBlock,
   saveFreeWindowBlocksBatch,
@@ -397,5 +398,26 @@ describe("repository & Dexie integration", () => {
     );
     expect(batch).toHaveLength(2);
     expect(await testDb.freeWindowBlocks.count()).toBe(3);
+  });
+
+  it("reschedules a review date and clears completedAt", async () => {
+    await seedIfEmpty(testDb, new Date("2026-08-10T09:00:00"));
+    const firstSem = (await testDb.semesters.toArray())[0]!;
+    const firstSub = (await testDb.subjects.toArray())[0]!;
+    const topic = await createStudyTopicWithReviews(
+      {
+        semesterId: firstSem.id,
+        subjectId: firstSub.id,
+        title: "Choque Septico",
+        studiedAt: "2026-08-10",
+      },
+      testDb,
+    );
+    const rev = (await testDb.reviews.where("topicId").equals(topic.id).toArray())[0]!;
+    await toggleReviewCompleted(rev.id, new Date("2026-08-11T10:00:00Z"), testDb);
+
+    const updated = await rescheduleReview(rev.id, "2026-08-14", testDb);
+    expect(updated?.dueDate).toBe("2026-08-14");
+    expect(updated?.completedAt).toBeNull();
   });
 });
