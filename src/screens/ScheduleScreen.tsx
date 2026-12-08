@@ -40,6 +40,7 @@ import {
 import type {
   ClassSession,
   DayOfWeek,
+  Exam,
   FreeWindowBlock,
   FreeWindowContext,
   PracticeLocation,
@@ -47,6 +48,7 @@ import type {
   Subject,
   WeekParity,
 } from "../types/domain";
+import { MonthlyScheduleView } from "../components/MonthlyScheduleView";
 
 interface ScheduleScreenProps {
   semesters: Semester[];
@@ -60,10 +62,13 @@ interface ScheduleScreenProps {
   classes: ClassSession[];
   subjects: Subject[];
   locations: PracticeLocation[];
+  exams?: Exam[];
   freeWindowBlocks: FreeWindowBlock[];
   onOpenAddClass: () => void;
   onOpenClassDetail: (cls: ClassSession, dateKey: string) => void;
   onOpenWindowPlanner: (context: FreeWindowContext) => void;
+  onOpenExamModal?: (exam: Exam) => void;
+  onPlanExamPrep?: (exam: Exam) => void;
   onCreateSemester?: () => void;
   onStartImport?: () => void;
 }
@@ -84,14 +89,18 @@ export function ScheduleScreen({
   classes,
   subjects,
   locations,
+  exams = [],
   freeWindowBlocks,
   onOpenAddClass,
   onOpenClassDetail,
   onOpenWindowPlanner,
+  onOpenExamModal,
+  onPlanExamPrep,
   onCreateSemester,
   onStartImport,
 }: ScheduleScreenProps) {
   const [semesterMenuOpen, setSemesterMenuOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<"week" | "month">("week");
   const closeSemesterMenu = useCallback(() => setSemesterMenuOpen(false), []);
   const semesterMenuRef = useDismissable<HTMLDivElement>(semesterMenuOpen, closeSemesterMenu);
 
@@ -192,7 +201,9 @@ export function ScheduleScreen({
       {/* Header iPad / Desktop (lg:) */}
       <header className="hidden lg:flex px-xl pt-xl pb-lg items-center justify-between gap-md">
         <div className="flex flex-col gap-xs">
-          <h1 className="font-headline text-headline-lg text-on-surface">Grade Semanal</h1>
+          <h1 className="font-headline text-headline-lg text-on-surface">
+            {viewMode === "month" ? "Grade Mensal" : "Grade Semanal"}
+          </h1>
           {selectedSemester ? (
             <p className="font-label text-label-md text-on-surface-secondary tabular-nums">
               Turma {selectedSemester.code} · {selectedSemester.subgroup}
@@ -201,6 +212,40 @@ export function ScheduleScreen({
         </div>
 
         <div className="flex items-center gap-md">
+          <div
+            role="tablist"
+            aria-label="Alternar modo de visualização"
+            className="inline-flex p-xs bg-surface-subtle border border-outline rounded-md gap-xs"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === "week"}
+              onClick={() => setViewMode("week")}
+              className={`px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+                viewMode === "week"
+                  ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  : "text-on-surface-secondary hover:text-on-surface"
+              }`}
+            >
+              Semana
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === "month"}
+              onClick={() => setViewMode("month")}
+              className={`px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+                viewMode === "month"
+                  ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  : "text-on-surface-secondary hover:text-on-surface"
+              }`}
+            >
+              Mês
+            </button>
+          </div>
+
+          {viewMode === "week" ? (
           <div
             role="tablist"
             aria-label="Alternar semana"
@@ -233,6 +278,7 @@ export function ScheduleScreen({
               Semana B
             </button>
           </div>
+          ) : null}
 
           {hasSemester && !isArchived ? (
             <button
@@ -299,6 +345,63 @@ export function ScheduleScreen({
           </div>
         ) : null}
 
+        {/* Mobile: Modo Semana | Mês (< lg) */}
+        <div
+          role="tablist"
+          aria-label="Alternar visualização semanal ou mensal"
+          className="lg:hidden grid grid-cols-2 p-xs bg-surface-subtle border border-outline rounded-md gap-xs"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === "week"}
+            onClick={() => setViewMode("week")}
+            className={`py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+              viewMode === "week"
+                ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                : "text-on-surface-secondary hover:text-on-surface"
+            }`}
+          >
+            Semana
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === "month"}
+            onClick={() => setViewMode("month")}
+            className={`py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+              viewMode === "month"
+                ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                : "text-on-surface-secondary hover:text-on-surface"
+            }`}
+          >
+            Mês
+          </button>
+        </div>
+
+        {viewMode === "month" ? (
+          <MonthlyScheduleView
+            semester={selectedSemester}
+            classes={classes}
+            subjects={subjects}
+            locations={locations}
+            exams={exams}
+            freeWindowBlocks={freeWindowBlocks}
+            isReadOnly={isArchived}
+            onOpenClassDetail={onOpenClassDetail}
+            onOpenExamModal={(ex) => {
+              onOpenExamModal?.(ex);
+            }}
+            onPlanExamPrep={(ex) => {
+              if (onPlanExamPrep) {
+                onPlanExamPrep(ex);
+              } else {
+                onOpenExamModal?.(ex);
+              }
+            }}
+          />
+        ) : (
+          <>
         {/* Mobile: Filtros de Semana A/B e Dia Único (< lg) */}
         <section aria-label="Filtros da grade semanal" className="lg:hidden flex flex-col gap-md">
           <div
@@ -898,6 +1001,8 @@ export function ScheduleScreen({
             </div>
           </div>
         </section>
+          </>
+        )}
           </>
         )}
       </main>

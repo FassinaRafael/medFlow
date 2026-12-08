@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Trash2 } from "lucide-react";
+import { Sparkles, Trash2 } from "lucide-react";
 import { toDateKey } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
 import type { Exam, Subject } from "../types/domain";
@@ -13,6 +13,7 @@ interface ExamModalProps {
   onClose: () => void;
   onSave: (payload: Omit<Exam, "id"> & { id?: string }) => Promise<void>;
   onDelete?: (examId: string) => Promise<void>;
+  onPlanExamPrep?: (exam: Exam) => void;
 }
 
 export function ExamModal({
@@ -23,6 +24,7 @@ export function ExamModal({
   onClose,
   onSave,
   onDelete,
+  onPlanExamPrep,
 }: ExamModalProps) {
   const [subjectId, setSubjectId] = useState("");
   const [title, setTitle] = useState("");
@@ -193,6 +195,20 @@ export function ExamModal({
             className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
           />
         </div>
+
+        {initialExam && onPlanExamPrep ? (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onPlanExamPrep(initialExam);
+            }}
+            className="w-full inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] rounded-md bg-primary-container text-primary font-label text-body-medium hover:opacity-85"
+          >
+            <Sparkles className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span>Planejar véspera na Grade</span>
+          </button>
+        ) : null}
 
         <div className="flex items-center gap-sm pt-xs">
           {initialExam && onDelete ? (

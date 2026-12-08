@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Check, Plus, ScanLine } from "lucide-react";
+import { computeSubjectAttendanceStats } from "../lib/attendanceEngine";
 import { formatShortPtDate, toDateKey } from "../lib/dateUtils";
 import {
   getDaysUntilExam,
@@ -6,7 +8,16 @@ import {
   getExamUrgencyVariant,
   sortUpcomingExams,
 } from "../lib/studyEngine";
-import type { Exam, Semester, SpacedReview, StudyTopic, Subject } from "../types/domain";
+import type {
+  ClassAttendance,
+  Exam,
+  FreeWindowBlock,
+  Semester,
+  SpacedReview,
+  StudyTopic,
+  Subject,
+} from "../types/domain";
+import { StudiesProgressView } from "../components/StudiesProgressView";
 
 interface StudiesScreenProps {
   semester: Semester | undefined;
@@ -14,10 +25,14 @@ interface StudiesScreenProps {
   reviews: SpacedReview[];
   topics: StudyTopic[];
   subjects: Subject[];
+  classAttendance?: ClassAttendance[];
+  freeWindowBlocks?: FreeWindowBlock[];
   onOpenAddTopic: (defaultSubjectId?: string) => void;
   onOpenExamModal: (exam: Exam | null) => void;
   onOpenSubjectModal: (subject: Subject | null) => void;
   onToggleReview: (reviewId: string) => void;
+  onOpenAttendanceHistory?: (subjectId: string) => void;
+  onPlanExamPrep?: (exam: Exam) => void;
   onCreateSemester?: () => void;
   onStartImport?: () => void;
 }
@@ -28,13 +43,18 @@ export function StudiesScreen({
   reviews,
   topics,
   subjects,
+  classAttendance = [],
+  freeWindowBlocks = [],
   onOpenAddTopic,
   onOpenExamModal,
   onOpenSubjectModal,
   onToggleReview,
+  onOpenAttendanceHistory,
+  onPlanExamPrep,
   onCreateSemester,
   onStartImport,
 }: StudiesScreenProps) {
+  const [viewMode, setViewMode] = useState<"routine" | "progress">("routine");
   const todayKey = toDateKey(new Date());
   const hasSemester = Boolean(semester);
   const isReadOnly = semester?.isArchived ?? false;
@@ -121,6 +141,59 @@ export function StudiesScreen({
               ) : null}
             </div>
           </section>
+        ) : (
+          <>
+        <div
+          role="tablist"
+          aria-label="Alternar visão de estudos"
+          className="grid grid-cols-2 lg:inline-grid lg:self-start p-xs bg-surface-subtle border border-outline rounded-md gap-xs"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === "routine"}
+            onClick={() => setViewMode("routine")}
+            className={`py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+              viewMode === "routine"
+                ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                : "text-on-surface-secondary hover:text-on-surface"
+            }`}
+          >
+            Rotina
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === "progress"}
+            onClick={() => setViewMode("progress")}
+            className={`py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+              viewMode === "progress"
+                ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                : "text-on-surface-secondary hover:text-on-surface"
+            }`}
+          >
+            Progresso
+          </button>
+        </div>
+
+        {viewMode === "progress" ? (
+          <StudiesProgressView
+            blocks={freeWindowBlocks}
+            reviews={reviews}
+            exams={exams}
+            topics={topics}
+            subjects={subjects}
+            todayKey={todayKey}
+            isReadOnly={isReadOnly}
+            onPlanExamPrep={(exam) => {
+              if (onPlanExamPrep) {
+                onPlanExamPrep(exam);
+              } else {
+                onOpenExamModal(exam);
+              }
+            }}
+            onOpenExamModal={(exam) => onOpenExamModal(exam)}
+          />
         ) : (
           <>
         {/* Faixa Superior: Próximas Provas */}
@@ -328,33 +401,60 @@ export function StudiesScreen({
                   100,
                   Math.round((count / Math.max(1, subject.targetTopicsCount)) * 100),
                 );
+                const attStats = computeSubjectAttendanceStats(subject, classAttendance);
+                const attBadgeTone =
+                  attStats.statusVariant === "error"
+                    ? "bg-error-container text-error"
+                    : attStats.statusVariant === "warning"
+                      ? "bg-warning-container text-warning"
+                      : "bg-surface-subtle text-on-surface-secondary";
                 return (
-                  <button
+                  <div
                     key={subject.id}
-                    type="button"
-                    onClick={() => onOpenSubjectModal(subject)}
-                    className="h-full text-left bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-md flex flex-col justify-between gap-md transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    className="h-full bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-md flex flex-col justify-between gap-md transition-colors duration-120 ease-out hover:bg-surface-subtle"
                   >
-                    <div className="flex flex-col gap-xs lg:flex-row lg:items-start lg:justify-between">
-                      <h3 className="font-title text-title-md text-on-surface line-clamp-2">
-                        {subject.name}
-                      </h3>
-                      <span className="font-label text-label-sm text-on-surface-secondary tabular-nums shrink-0">
-                        <span className="lg:hidden">
-                          {count}/{subject.targetTopicsCount} temas
+                    <button
+                      type="button"
+                      onClick={() => onOpenSubjectModal(subject)}
+                      className="text-left flex flex-col gap-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-sm"
+                    >
+                      <div className="flex flex-col gap-xs lg:flex-row lg:items-start lg:justify-between">
+                        <h3 className="font-title text-title-md text-on-surface line-clamp-2">
+                          {subject.name}
+                        </h3>
+                        <span className="font-label text-label-sm text-on-surface-secondary tabular-nums shrink-0">
+                          <span className="lg:hidden">
+                            {count}/{subject.targetTopicsCount} temas
+                          </span>
+                          <span className="hidden lg:inline">
+                            {count}/{subject.targetTopicsCount}
+                          </span>
                         </span>
-                        <span className="hidden lg:inline">
-                          {count}/{subject.targetTopicsCount}
-                        </span>
-                      </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-surface-subtle rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-primary rounded-full"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </button>
+
+                    <div className="flex items-center justify-between gap-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onOpenAttendanceHistory) {
+                            onOpenAttendanceHistory(subject.id);
+                          } else {
+                            onOpenSubjectModal(subject);
+                          }
+                        }}
+                        className={`inline-flex items-center px-xs py-xxs rounded-full font-label text-label-sm tabular-nums hover:opacity-85 ${attBadgeTone}`}
+                      >
+                        {attStats.absences}/{attStats.maxAbsences} faltas
+                      </button>
                     </div>
-                    <div className="w-full h-1.5 bg-surface-subtle rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-primary rounded-full"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </button>
+                  </div>
                 );
               })}
 
@@ -373,6 +473,8 @@ export function StudiesScreen({
             </div>
           </section>
         </div>
+          </>
+        )}
           </>
         )}
       </main>

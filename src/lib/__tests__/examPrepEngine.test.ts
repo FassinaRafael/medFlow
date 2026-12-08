@@ -1,0 +1,174 @@
+import { describe, expect, it } from "vitest";
+import { buildMonthCalendarGrid, generateExamPrepSuggestions } from "../examPrepEngine";
+import type {
+  ClassSession,
+  Exam,
+  FreeWindowBlock,
+  Semester,
+  SpacedReview,
+  StudyTopic,
+  Subject,
+} from "../../types/domain";
+
+const semester: Semester = {
+  id: "sem-1",
+  name: "6º Período (2026/2)",
+  shortName: "6º Período",
+  code: "P6",
+  subgroup: "Subgrupo 3",
+  weekAStartDate: "2026-08-03",
+  isActive: true,
+  isArchived: false,
+  createdAt: "2026-08-01T08:00:00.000Z",
+};
+
+describe("examPrepEngine", () => {
+  it("builds a complete Monday-to-Sunday month calendar with parity and events", () => {
+    const classes: ClassSession[] = [
+      {
+        id: "c1",
+        semesterId: "sem-1",
+        subjectId: "sub-1",
+        locationId: "loc-1",
+        dayOfWeek: 1,
+        startTime: "08:00",
+        endTime: "10:00",
+        classType: "practice",
+        groupLabel: "Subgrupo 3",
+        frequency: "week_a",
+        roomOrObs: "",
+      },
+    ];
+    const exams: Exam[] = [
+      { id: "e1", semesterId: "sem-1", subjectId: "sub-1", title: "P1", examDate: "2026-08-21", examTime: "08:00", room: "Anfiteatro" },
+    ];
+    const blocks: FreeWindowBlock[] = [
+      {
+        id: "b1",
+        semesterId: "sem-1",
+        dayOfWeek: 2,
+        startTime: "14:00",
+        endTime: "15:00",
+        category: "study",
+        title: "Revisao D1",
+        recurrence: "weekly",
+        dateKey: null,
+        subjectId: "sub-1",
+        studyFormat: "flashcards",
+        examId: null,
+        reviewId: null,
+        subtypeLabel: "",
+        notes: "",
+        loggedMinutes: 0,
+        completedDates: [],
+        createdAt: "2026-08-10T00:00:00Z",
+      },
+    ];
+
+    const grid = buildMonthCalendarGrid({
+      year: 2026,
+      monthIndex: 7, // August (0-based)
+      todayKey: "2026-08-17",
+      semester,
+      classes,
+      exams,
+      freeWindowBlocks: blocks,
+    });
+
+    expect(grid.monthTitle).toBe("Agosto 2026");
+    expect(grid.weeks.length).toBeGreaterThanOrEqual(5);
+    expect(grid.weeks[0].days).toHaveLength(7);
+
+    const aug17 = grid.weeks.flatMap((w) => w.days).find((d) => d.dateKey === "2026-08-17");
+    expect(aug17?.isToday).toBe(true);
+    expect(aug17?.weekParity).toBe("week_a");
+    expect(aug17?.fortnightlyPractices).toHaveLength(1);
+
+    const aug21 = grid.weeks.flatMap((w) => w.days).find((d) => d.dateKey === "2026-08-21");
+    expect(aug21?.exams).toHaveLength(1);
+  });
+
+  it("allocates exam prep suggestions into real free windows before the exam date without overlapping existing blocks", () => {
+    const subject: Subject = {
+      id: "sub-1",
+      semesterId: "sem-1",
+      name: "Cirurgia Geral",
+      professor: "Prof. Marcos",
+      colorToken: "practice",
+      targetTopicsCount: 5,
+    };
+    const exam: Exam = {
+      id: "e1",
+      semesterId: "sem-1",
+      subjectId: "sub-1",
+      title: "P1",
+      examDate: "2026-08-21", // Friday
+      examTime: "08:00",
+      room: "Sala 2",
+    };
+    const classes: ClassSession[] = [
+      {
+        id: "c1",
+        semesterId: "sem-1",
+        subjectId: "sub-1",
+        locationId: null,
+        dayOfWeek: 4, // Thursday 08:00-10:00 occupied, leaving 10:00-12:00 and 13:00-17:00
+        startTime: "08:00",
+        endTime: "10:00",
+        classType: "theory",
+        groupLabel: "Turma",
+        frequency: "weekly",
+        roomOrObs: "Sala 1",
+      },
+    ];
+    const topics: StudyTopic[] = [
+      { id: "t1", semesterId: "sem-1", subjectId: "sub-1", title: "Abdome Agudo", studiedAt: "2026-08-13" },
+    ];
+    const reviews: SpacedReview[] = [
+      { id: "r1", semesterId: "sem-1", topicId: "t1", intervalDays: 7, dueDate: "2026-08-20", completedAt: null },
+    ];
+    const existingBlocks: FreeWindowBlock[] = [
+      {
+        id: "b1",
+        semesterId: "sem-1",
+        dayOfWeek: 4,
+        startTime: "10:00",
+        endTime: "11:00",
+        category: "study",
+        title: "Bloco existente",
+        recurrence: "weekly",
+        dateKey: null,
+        subjectId: "sub-1",
+        studyFormat: "theory",
+        examId: null,
+        reviewId: null,
+        subtypeLabel: "",
+        notes: "",
+        loggedMinutes: 0,
+        completedDates: [],
+        createdAt: "2026-08-15T00:00:00Z",
+      },
+    ];
+
+    const suggestions = generateExamPrepSuggestions({
+      exam,
+      subject,
+      semester,
+      classes,
+      topics,
+      reviews,
+      existingBlocks,
+      todayKey: "2026-08-19",
+      maxSuggestions: 3,
+    });
+
+    expect(suggestions.length).toBeGreaterThan(0);
+    expect(suggestions.length).toBeLessThanOrEqual(3);
+    for (const item of suggestions) {
+      expect(item.dateKey >= "2026-08-19" && item.dateKey < exam.examDate).toBe(true);
+      expect(item.subjectId).toBe("sub-1");
+      expect(item.examId).toBe("e1");
+    }
+    expect(suggestions.some((s) => s.title.includes("Abdome Agudo"))).toBe(true);
+  });
+});

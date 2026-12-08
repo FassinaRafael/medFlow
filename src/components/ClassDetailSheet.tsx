@@ -1,17 +1,23 @@
-import { Check, Clock, MapPin, Navigation, Pencil, User, X } from "lucide-react";
-import { getWeekdayMediumName } from "../lib/dateUtils";
-import type { ClassSession, PracticeLocation, Subject } from "../types/domain";
+import { Check, CheckCircle2, ClipboardList, Clock, History, MapPin, Navigation, Pencil, User, X, XCircle } from "lucide-react";
+import type { SubjectAttendanceStats } from "../lib/attendanceEngine";
+import { formatShortPtDate, getIsoWeekday, getWeekdayMediumName, parseDateKey } from "../lib/dateUtils";
+import type { AttendanceStatus, ClassSession, DayOfWeek, PracticeLocation, Subject } from "../types/domain";
 import { AdaptivePanel } from "./AdaptivePanel";
 
 interface ClassDetailSheetProps {
   classSession: ClassSession | null;
+  dateKey: string;
   subject: Subject | undefined;
   location: PracticeLocation | undefined;
   checkedItems: string[];
+  attendanceStatus?: AttendanceStatus | null;
+  attendanceStats?: SubjectAttendanceStats;
   isReadOnly: boolean;
   onClose: () => void;
   onEdit: (cls: ClassSession) => void;
   onToggleChecklistItem: (item: string) => void;
+  onSetAttendance?: (status: AttendanceStatus | null) => Promise<void>;
+  onOpenAttendanceHistory?: (subjectId: string) => void;
 }
 
 function getFrequencyBadgeLabel(cls: ClassSession): string {
@@ -23,15 +29,25 @@ function getFrequencyBadgeLabel(cls: ClassSession): string {
 
 export function ClassDetailSheet({
   classSession,
+  dateKey,
   subject,
   location,
   checkedItems,
+  attendanceStatus = null,
+  attendanceStats,
   isReadOnly,
   onClose,
   onEdit,
   onToggleChecklistItem,
+  onSetAttendance,
+  onOpenAttendanceHistory,
 }: ClassDetailSheetProps) {
   if (!classSession) return null;
+
+  const isoDay = getIsoWeekday(parseDateKey(dateKey));
+  const weekdayLabel =
+    isoDay <= 5 ? getWeekdayMediumName(isoDay as DayOfWeek) : isoDay === 6 ? "Sáb" : "Dom";
+  const occurrenceDateLabel = `${weekdayLabel}, ${formatShortPtDate(dateKey)}`;
 
   const isPractice = classSession.classType === "practice";
   const professorName =
@@ -137,6 +153,110 @@ export function ClassDetailSheet({
           </a>
         ) : null}
       </div>
+
+      {onSetAttendance ? (
+        <section aria-labelledby="attendance-heading" className="flex flex-col gap-sm">
+          <div className="flex items-center justify-between gap-sm">
+            <div className="flex items-center gap-xs min-w-0">
+              <ClipboardList className="w-4 h-4 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <h3 id="attendance-heading" className="font-title text-title-md text-on-surface truncate">
+                Frequência · {occurrenceDateLabel}
+              </h3>
+            </div>
+            {onOpenAttendanceHistory ? (
+              <button
+                type="button"
+                onClick={() => onOpenAttendanceHistory(classSession.subjectId)}
+                className="inline-flex items-center gap-xxs font-label text-label-md text-primary hover:underline shrink-0"
+              >
+                <History className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                <span>Histórico</span>
+              </button>
+            ) : null}
+          </div>
+
+          <div
+            role="radiogroup"
+            aria-label={`Registro de frequência em ${occurrenceDateLabel}`}
+            className="grid grid-cols-3 p-xs bg-surface-subtle border border-outline rounded-md gap-xs"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={attendanceStatus === "present"}
+              disabled={isReadOnly}
+              onClick={() => {
+                if (!isReadOnly) void onSetAttendance("present");
+              }}
+              className={`min-h-[40px] px-sm rounded-sm font-label text-label-md inline-flex items-center justify-center gap-xs transition-colors duration-120 ease-out disabled:opacity-60 ${
+                attendanceStatus === "present"
+                  ? "bg-primary-container text-on-primary-container shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  : "text-on-surface-secondary hover:text-on-surface"
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span>Presente</span>
+            </button>
+
+            <button
+              type="button"
+              role="radio"
+              aria-checked={attendanceStatus === "absent"}
+              disabled={isReadOnly}
+              onClick={() => {
+                if (!isReadOnly) void onSetAttendance("absent");
+              }}
+              className={`min-h-[40px] px-sm rounded-sm font-label text-label-md inline-flex items-center justify-center gap-xs transition-colors duration-120 ease-out disabled:opacity-60 ${
+                attendanceStatus === "absent"
+                  ? "bg-error-container text-error shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  : "text-on-surface-secondary hover:text-on-surface"
+              }`}
+            >
+              <XCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span>Falta</span>
+            </button>
+
+            <button
+              type="button"
+              role="radio"
+              aria-checked={attendanceStatus === null}
+              disabled={isReadOnly}
+              onClick={() => {
+                if (!isReadOnly) void onSetAttendance(null);
+              }}
+              className={`min-h-[40px] px-sm rounded-sm font-label text-label-md inline-flex items-center justify-center transition-colors duration-120 ease-out disabled:opacity-60 ${
+                attendanceStatus === null
+                  ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  : "text-on-surface-secondary hover:text-on-surface"
+              }`}
+            >
+              <span>Sem reg.</span>
+            </button>
+          </div>
+
+          {attendanceStats ? (
+            <div className="flex items-center justify-between gap-sm text-label-sm font-label text-on-surface-secondary">
+              <span className="tabular-nums">
+                Acumulado:{" "}
+                <strong
+                  className={
+                    attendanceStats.statusVariant === "error"
+                      ? "text-error"
+                      : attendanceStats.statusVariant === "warning"
+                        ? "text-warning"
+                        : "text-on-surface"
+                  }
+                >
+                  {attendanceStats.absences}/{attendanceStats.maxAbsences} faltas
+                </strong>
+              </span>
+              <span className="tabular-nums">
+                {attendanceStats.remaining} restante{attendanceStats.remaining === 1 ? "" : "s"}
+              </span>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       {checklist.length > 0 ? (
         <section aria-labelledby="checklist-heading" className="flex flex-col gap-sm">

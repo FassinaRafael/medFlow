@@ -5,6 +5,7 @@ export type ClassFrequency = "weekly" | "week_a" | "week_b";
 export type ClassType = "theory" | "practice";
 export type DayOfWeek = 1 | 2 | 3 | 4 | 5;
 export type ColorToken = "theory" | "practice";
+export type AttendanceStatus = "present" | "absent";
 export type FreeBlockCategory = "study" | "review" | "workout" | "personal" | "custom";
 export type StudyFormat = "theory" | "questions" | "summary" | "flashcards";
 export type FreeBlockRecurrence = "once" | "week_a" | "week_b" | "weekly";
@@ -36,6 +37,7 @@ export interface Subject {
   professor: string;
   colorToken: ColorToken;
   targetTopicsCount: number;
+  maxAbsences?: number;
 }
 
 export interface ClassSession {
@@ -58,6 +60,16 @@ export interface ChecklistState {
   classId: string;
   dateKey: string; // YYYY-MM-DD
   checkedItems: string[];
+}
+
+export interface ClassAttendance {
+  id: string; // `${classId}:${dateKey}`
+  semesterId: string;
+  subjectId: string;
+  classId: string;
+  dateKey: string; // YYYY-MM-DD
+  status: AttendanceStatus;
+  updatedAt: string; // ISO string
 }
 
 export interface Exam {
@@ -117,6 +129,7 @@ export interface FreeWindowBlock {
   notes: string;
   completedDates: string[];
   loggedMinutes: number;
+  focusLogs?: Record<string, number>;
   createdAt: string; // ISO string
 }
 
@@ -180,6 +193,15 @@ export const subjectInputSchema = z.object({
   professor: z.string().trim().default(""),
   colorToken: z.enum(["theory", "practice"]).default("theory"),
   targetTopicsCount: z.number().int().min(1).max(200).default(10),
+  maxAbsences: z.number().int().min(1).max(60).default(6),
+});
+
+export const attendanceInputSchema = z.object({
+  semesterId: z.string().min(1),
+  subjectId: z.string().min(1),
+  classId: z.string().min(1),
+  dateKey: z.string().regex(dateKeyPattern, "Data inválida."),
+  status: z.enum(["present", "absent"]),
 });
 
 export const classInputSchema = z
@@ -260,6 +282,7 @@ export const freeWindowBlockInputSchema = z
     notes: z.string().trim().default(""),
     completedDates: z.array(z.string().regex(dateKeyPattern)).default([]),
     loggedMinutes: z.number().int().min(0).default(0),
+    focusLogs: z.record(z.string().regex(dateKeyPattern), z.number().int().min(0)).default({}),
   })
   .refine((data) => data.endTime > data.startTime, {
     message: "O horário final deve ser maior que o inicial.",

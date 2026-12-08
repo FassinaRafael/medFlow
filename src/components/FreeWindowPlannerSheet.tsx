@@ -54,7 +54,7 @@ interface FreeWindowPlannerSheetProps {
   ) => Promise<FreeWindowBlock>;
   onDeleteBlock: (blockId: string) => Promise<void>;
   onToggleBlockCompleted: (blockId: string, dateKey: string) => Promise<void>;
-  onLogFocusMinutes: (blockId: string, minutes: number) => Promise<void>;
+  onLogFocusMinutes: (blockId: string, minutes: number, dateKey?: string) => Promise<void>;
   onToggleReview: (reviewId: string) => void;
   onNotify?: (message: string, kind?: "success" | "error") => void;
 }
@@ -493,7 +493,7 @@ export function FreeWindowPlannerSheet({
 
     if (linkedBlock) {
       try {
-        await onLogFocusMinutes(linkedBlock.id, loggedMins);
+        await onLogFocusMinutes(linkedBlock.id, loggedMins, windowContext?.dateKey);
         onNotify?.(`${loggedMins} min registrados em "${linkedBlock.title}".`);
         if (linkedBlock.reviewId) {
           const rev = reviewMap.get(linkedBlock.reviewId);

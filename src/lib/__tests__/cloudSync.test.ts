@@ -43,14 +43,26 @@ function createMemoryStorage(): Storage {
 describe("cloudSync", () => {
   it("remaps all legacy seed IDs to valid UUIDs while preserving foreign keys", () => {
     const seed = buildInitialSeed(new Date("2026-08-10T08:00:00"));
+    const sampleClass = seed.classes[0]!;
     const remapped = remapLegacyIdsToUuids({
       ...seed,
       checklistStates: [
         {
-          id: "cls-sex-emergencia-pratica:2026-08-10",
-          classId: "cls-sex-emergencia-pratica",
+          id: `${sampleClass.id}:2026-08-10`,
+          classId: sampleClass.id,
           dateKey: "2026-08-10",
           checkedItems: ["Jaleco branco"],
+        },
+      ],
+      classAttendance: [
+        {
+          id: `${sampleClass.id}:2026-08-10`,
+          semesterId: sampleClass.semesterId,
+          subjectId: sampleClass.subjectId,
+          classId: sampleClass.id,
+          dateKey: "2026-08-10",
+          status: "absent",
+          updatedAt: "2026-08-10T10:00:00.000Z",
         },
       ],
     });
@@ -77,6 +89,14 @@ describe("cloudSync", () => {
       expect(classIds.has(chk.classId)).toBe(true);
       expect(chk.id).toBe(`${chk.classId}:${chk.dateKey}`);
     }
+    expect(remapped.classAttendance).toHaveLength(1);
+    for (const att of remapped.classAttendance ?? []) {
+      expect(semesterIds.has(att.semesterId)).toBe(true);
+      expect(subjectIds.has(att.subjectId)).toBe(true);
+      expect(classIds.has(att.classId)).toBe(true);
+      expect(att.id).toBe(`${att.classId}:${att.dateKey}`);
+    }
+    expect(EMPTY_SNAPSHOT.classAttendance).toEqual([]);
     for (const rev of remapped.reviews) {
       expect(isUuid(rev.id)).toBe(true);
       expect(semesterIds.has(rev.semesterId)).toBe(true);

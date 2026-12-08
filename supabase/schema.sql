@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS public.subjects (
   name TEXT NOT NULL,
   professor TEXT NOT NULL DEFAULT '',
   color_token TEXT NOT NULL DEFAULT 'theory' CHECK (color_token IN ('theory', 'practice')),
-  target_topics_count INT NOT NULL DEFAULT 10
+  target_topics_count INT NOT NULL DEFAULT 10,
+  max_absences INT NOT NULL DEFAULT 6 CHECK (max_absences >= 1)
 );
 
 -- 4. Classes / Weekly Schedule
@@ -132,7 +133,21 @@ CREATE TABLE IF NOT EXISTS public.free_window_blocks (
   notes TEXT NOT NULL DEFAULT '',
   completed_dates TEXT[] NOT NULL DEFAULT '{}',
   logged_minutes INT NOT NULL DEFAULT 0 CHECK (logged_minutes >= 0),
+  focus_logs JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 10. Class Attendance per Class Session & Date
+CREATE TABLE IF NOT EXISTS public.class_attendance (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  semester_id UUID NOT NULL REFERENCES public.semesters(id) ON DELETE CASCADE,
+  subject_id UUID NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
+  class_id UUID NOT NULL REFERENCES public.classes(id) ON DELETE CASCADE,
+  date_key DATE NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('present', 'absent')),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, class_id, date_key)
 );
 
 -- Indexes on user_id and all foreign keys
@@ -164,6 +179,10 @@ CREATE INDEX IF NOT EXISTS idx_free_window_blocks_semester ON public.free_window
 CREATE INDEX IF NOT EXISTS idx_free_window_blocks_subject ON public.free_window_blocks(subject_id);
 CREATE INDEX IF NOT EXISTS idx_free_window_blocks_exam ON public.free_window_blocks(exam_id);
 CREATE INDEX IF NOT EXISTS idx_free_window_blocks_review ON public.free_window_blocks(review_id);
+CREATE INDEX IF NOT EXISTS idx_class_attendance_user ON public.class_attendance(user_id);
+CREATE INDEX IF NOT EXISTS idx_class_attendance_semester ON public.class_attendance(semester_id);
+CREATE INDEX IF NOT EXISTS idx_class_attendance_user_subject ON public.class_attendance(user_id, subject_id);
+CREATE INDEX IF NOT EXISTS idx_class_attendance_user_class ON public.class_attendance(user_id, class_id);
 
 -- Enable Row Level Security on all tables
 ALTER TABLE public.semesters ENABLE ROW LEVEL SECURITY;
@@ -176,6 +195,7 @@ ALTER TABLE public.study_topics ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.field_notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.free_window_blocks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.class_attendance ENABLE ROW LEVEL SECURITY;
 
 -- Policies (strict owner-only access with TO authenticated and select auth.uid())
 CREATE POLICY "Users manage own semesters" ON public.semesters
@@ -224,6 +244,11 @@ CREATE POLICY "Users manage own field notes" ON public.field_notes
   WITH CHECK ((select auth.uid()) = user_id);
 
 CREATE POLICY "Users manage own free window blocks" ON public.free_window_blocks
+  FOR ALL TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
+
+CREATE POLICY "Users manage own class attendance" ON public.class_attendance
   FOR ALL TO authenticated
   USING ((select auth.uid()) = user_id)
   WITH CHECK ((select auth.uid()) = user_id);

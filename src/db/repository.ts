@@ -6,9 +6,10 @@ import {
   readLocalSnapshot,
   replaceLocalSnapshot,
 } from "../lib/cloudSync";
-import { buildGoogleMapsSearchUrl } from "../lib/dateUtils";
+import { buildGoogleMapsSearchUrl, toDateKey } from "../lib/dateUtils";
 import { generateSpacedReviews } from "../lib/studyEngine";
 import {
+  attendanceInputSchema,
   classInputSchema,
   detectedClassDraftSchema,
   examInputSchema,
@@ -18,6 +19,8 @@ import {
   semesterInputSchema,
   studyTopicInputSchema,
   subjectInputSchema,
+  type AttendanceStatus,
+  type ClassAttendance,
   type ClassSession,
   type DetectedClassDraft,
   type Exam,
@@ -102,6 +105,7 @@ export async function resetLocalToSeedOnly(
       database.subjects,
       database.classes,
       database.checklistStates,
+      database.classAttendance,
       database.exams,
       database.studyTopics,
       database.reviews,
@@ -114,6 +118,7 @@ export async function resetLocalToSeedOnly(
       await database.subjects.clear();
       await database.classes.clear();
       await database.checklistStates.clear();
+      await database.classAttendance.clear();
       await database.exams.clear();
       await database.studyTopics.clear();
       await database.reviews.clear();
@@ -348,10 +353,15 @@ export async function saveSubject(
     professor: string;
     colorToken: "theory" | "practice";
     targetTopicsCount: number;
+    maxAbsences?: number;
   },
   database: MedFlowDatabase = db,
 ): Promise<Subject> {
-  const parsed = subjectInputSchema.parse(input);
+  const existing = input.id ? await database.subjects.get(input.id) : undefined;
+  const parsed = subjectInputSchema.parse({
+    ...input,
+    maxAbsences: input.maxAbsences ?? existing?.maxAbsences ?? 6,
+  });
   const subject: Subject = {
     id: input.id ?? newId(),
     semesterId: parsed.semesterId,
@@ -359,6 +369,7 @@ export async function saveSubject(
     professor: parsed.professor,
     colorToken: parsed.colorToken,
     targetTopicsCount: parsed.targetTopicsCount,
+    maxAbsences: parsed.maxAbsences,
   };
   await database.subjects.put(subject);
 
@@ -367,6 +378,29 @@ export async function saveSubject(
   }
 
   return subject;
+}
+
+export async function updateSubjectMaxAbsences(
+  subjectId: string,
+  maxAbsences: number,
+  database: MedFlowDatabase = db,
+): Promise<Subject> {
+  const existing = await database.subjects.get(subjectId);
+  if (!existing) {
+    throw new Error("Disciplina não encontrada.");
+  }
+  const safeMax = Math.max(1, Math.min(60, Math.round(maxAbsences)));
+  const updated: Subject = {
+    ...existing,
+    maxAbsences: safeMax,
+  };
+  await database.subjects.put(updated);
+
+  if (shouldSyncCloud(database)) {
+    await queueCloudOperation({ type: "upsert_subject", subject: updated }, database);
+  }
+
+  return updated;
 }
 
 export async function deleteSubject(
@@ -378,6 +412,8 @@ export async function deleteSubject(
     [
       database.subjects,
       database.classes,
+      database.checklistStates,
+      database.classAttendance,
       database.exams,
       database.studyTopics,
       database.reviews,
@@ -389,6 +425,12 @@ export async function deleteSubject(
       if (topicIds.length > 0) {
         await database.reviews.where("topicId").anyOf(topicIds).delete();
       }
+      const subjectClasses = await database.classes.where("subjectId").equals(subjectId).toArray();
+      const classIds = subjectClasses.map((c) => c.id);
+      if (classIds.length > 0) {
+        await database.checklistStates.where("classId").anyOf(classIds).delete();
+      }
+      await database.classAttendance.where("subjectId").equals(subjectId).delete();
       await database.studyTopics.where("subjectId").equals(subjectId).delete();
       await database.exams.where("subjectId").equals(subjectId).delete();
       await database.classes.where("subjectId").equals(subjectId).delete();
@@ -438,10 +480,15 @@ export async function deleteClassSession(
   classId: string,
   database: MedFlowDatabase = db,
 ): Promise<void> {
-  await database.transaction("rw", [database.classes, database.checklistStates], async () => {
-    await database.checklistStates.where("classId").equals(classId).delete();
-    await database.classes.delete(classId);
-  });
+  await database.transaction(
+    "rw",
+    [database.classes, database.checklistStates, database.classAttendance],
+    async () => {
+      await database.checklistStates.where("classId").equals(classId).delete();
+      await database.classAttendance.where("classId").equals(classId).delete();
+      await database.classes.delete(classId);
+    },
+  );
 
   if (shouldSyncCloud(database)) {
     await queueCloudOperation({ type: "delete_by_id", table: "classes", id: classId }, database);
@@ -477,6 +524,57 @@ export async function toggleChecklistItem(
   }
 
   return nextItems;
+}
+
+// --- Class Attendance ---
+export async function setClassAttendance(
+  input: {
+    semesterId: string;
+    subjectId: string;
+    classId: string;
+    dateKey: string;
+    status: AttendanceStatus | null;
+  },
+  database: MedFlowDatabase = db,
+): Promise<ClassAttendance | null> {
+  const id = `${input.classId}:${input.dateKey}`;
+
+  if (input.status === null) {
+    await database.classAttendance.delete(id);
+    if (shouldSyncCloud(database)) {
+      await queueCloudOperation(
+        { type: "delete_attendance", classId: input.classId, dateKey: input.dateKey },
+        database,
+      );
+    }
+    return null;
+  }
+
+  const parsed = attendanceInputSchema.parse({
+    semesterId: input.semesterId,
+    subjectId: input.subjectId,
+    classId: input.classId,
+    dateKey: input.dateKey,
+    status: input.status,
+  });
+
+  const record: ClassAttendance = {
+    id,
+    semesterId: parsed.semesterId,
+    subjectId: parsed.subjectId,
+    classId: parsed.classId,
+    dateKey: parsed.dateKey,
+    status: parsed.status,
+    updatedAt: new Date().toISOString(),
+  };
+
+  await database.classAttendance.put(record);
+
+  if (shouldSyncCloud(database)) {
+    await queueCloudOperation({ type: "upsert_attendance", attendance: record }, database);
+  }
+
+  return record;
 }
 
 // --- Exams ---
@@ -623,7 +721,11 @@ export async function saveFreeWindowBlock(
   input: Omit<FreeWindowBlock, "id" | "createdAt"> & { id?: string; createdAt?: string },
   database: MedFlowDatabase = db,
 ): Promise<FreeWindowBlock> {
-  const parsed = freeWindowBlockInputSchema.parse(input);
+  const existing = input.id ? await database.freeWindowBlocks.get(input.id) : undefined;
+  const parsed = freeWindowBlockInputSchema.parse({
+    ...input,
+    focusLogs: input.focusLogs ?? existing?.focusLogs ?? {},
+  });
   const block: FreeWindowBlock = {
     id: input.id ?? newId(),
     semesterId: parsed.semesterId,
@@ -642,7 +744,8 @@ export async function saveFreeWindowBlock(
     notes: parsed.notes,
     completedDates: parsed.completedDates,
     loggedMinutes: parsed.loggedMinutes,
-    createdAt: input.createdAt ?? new Date().toISOString(),
+    focusLogs: parsed.focusLogs,
+    createdAt: input.createdAt ?? existing?.createdAt ?? new Date().toISOString(),
   };
 
   await database.freeWindowBlocks.put(block);
@@ -652,6 +755,48 @@ export async function saveFreeWindowBlock(
   }
 
   return block;
+}
+
+export async function saveFreeWindowBlocksBatch(
+  inputs: Array<Omit<FreeWindowBlock, "id" | "createdAt">>,
+  database: MedFlowDatabase = db,
+): Promise<FreeWindowBlock[]> {
+  if (inputs.length === 0) return [];
+  const nowIso = new Date().toISOString();
+  const blocks: FreeWindowBlock[] = inputs.map((input) => {
+    const parsed = freeWindowBlockInputSchema.parse(input);
+    return {
+      id: newId(),
+      semesterId: parsed.semesterId,
+      dayOfWeek: parsed.dayOfWeek,
+      startTime: parsed.startTime,
+      endTime: parsed.endTime,
+      category: parsed.category,
+      title: parsed.title,
+      recurrence: parsed.recurrence,
+      dateKey: parsed.recurrence === "once" ? parsed.dateKey : null,
+      subjectId: parsed.subjectId,
+      studyFormat: parsed.studyFormat,
+      examId: parsed.examId,
+      reviewId: parsed.reviewId,
+      subtypeLabel: parsed.subtypeLabel,
+      notes: parsed.notes,
+      completedDates: parsed.completedDates,
+      loggedMinutes: parsed.loggedMinutes,
+      focusLogs: parsed.focusLogs,
+      createdAt: nowIso,
+    };
+  });
+
+  await database.freeWindowBlocks.bulkAdd(blocks);
+
+  if (shouldSyncCloud(database)) {
+    for (const block of blocks) {
+      await queueCloudOperation({ type: "upsert_free_window_block", block }, database);
+    }
+  }
+
+  return blocks;
 }
 
 export async function deleteFreeWindowBlock(
@@ -699,15 +844,22 @@ export async function toggleFreeWindowBlockCompleted(
 export async function logFreeWindowBlockMinutes(
   blockId: string,
   addedMinutes: number,
+  dateKey: string = toDateKey(new Date()),
   database: MedFlowDatabase = db,
 ): Promise<FreeWindowBlock | null> {
   const existing = await database.freeWindowBlocks.get(blockId);
   if (!existing) return null;
 
   const safeAdded = Math.max(0, Math.round(addedMinutes));
+  const nextFocusLogs = { ...(existing.focusLogs ?? {}) };
+  if (safeAdded > 0) {
+    nextFocusLogs[dateKey] = (nextFocusLogs[dateKey] ?? 0) + safeAdded;
+  }
+
   const updated: FreeWindowBlock = {
     ...existing,
     loggedMinutes: (existing.loggedMinutes ?? 0) + safeAdded,
+    focusLogs: nextFocusLogs,
   };
   await database.freeWindowBlocks.put(updated);
 
@@ -795,6 +947,7 @@ export async function importSemesterBatch(
         database.subjects,
         database.classes,
         database.checklistStates,
+        database.classAttendance,
       ],
       async () => {
         const allSemesters = await database.semesters.toArray();
@@ -814,6 +967,7 @@ export async function importSemesterBatch(
           replacedClassIds = oldClasses.map((c) => c.id);
           if (replacedClassIds.length > 0) {
             await database.checklistStates.where("classId").anyOf(replacedClassIds).delete();
+            await database.classAttendance.where("classId").anyOf(replacedClassIds).delete();
             await database.classes.where("semesterId").equals(targetSemester.id).delete();
           }
         }
@@ -842,6 +996,7 @@ export async function importSemesterBatch(
               professor: draft.professor.trim() || "A definir",
               colorToken: draft.classType,
               targetTopicsCount: 10,
+              maxAbsences: 6,
             };
             await database.subjects.add(subject);
             subjectByName.set(subjKey, subject);
@@ -942,6 +1097,7 @@ export async function importSemesterBatch(
               professor: draft.professor.trim() || "A definir",
               colorToken: draft.classType,
               targetTopicsCount: 10,
+              maxAbsences: 6,
             };
             await database.subjects.add(subject);
             subjectByName.set(subjKey, subject);

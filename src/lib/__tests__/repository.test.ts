@@ -6,12 +6,17 @@ import {
   clearAllData,
   createStudyTopicWithReviews,
   importSemesterBatch,
+  logFreeWindowBlockMinutes,
   resetLocalToSeedOnly,
+  saveFreeWindowBlock,
+  saveFreeWindowBlocksBatch,
   savePracticeLocation,
   seedIfEmpty,
+  setClassAttendance,
   toggleChecklistItem,
   toggleReviewCompleted,
   updateSemester,
+  updateSubjectMaxAbsences,
 } from "../../db/repository";
 import { parseScheduleFromTextOrJson } from "../scheduleImporter";
 
@@ -266,5 +271,131 @@ describe("repository & Dexie integration", () => {
     const cmeClasses = importedClasses.filter((c) => c.locationId === cme?.id);
     expect(cmeClasses).toHaveLength(2);
     expect(cmeClasses.every((c) => c.classType === "practice")).toBe(true);
+  });
+
+  it("sets, updates, and clears class attendance and updates subject maxAbsences", async () => {
+    await seedIfEmpty(testDb, new Date("2026-08-10T09:00:00"));
+    const firstClass = (await testDb.classes.toArray())[0]!;
+
+    const created = await setClassAttendance(
+      {
+        semesterId: firstClass.semesterId,
+        subjectId: firstClass.subjectId,
+        classId: firstClass.id,
+        dateKey: "2026-08-17",
+        status: "absent",
+      },
+      testDb,
+    );
+    expect(created?.status).toBe("absent");
+    expect(await testDb.classAttendance.count()).toBe(1);
+
+    const updated = await setClassAttendance(
+      {
+        semesterId: firstClass.semesterId,
+        subjectId: firstClass.subjectId,
+        classId: firstClass.id,
+        dateKey: "2026-08-17",
+        status: "present",
+      },
+      testDb,
+    );
+    expect(updated?.id).toBe(created?.id);
+    expect(updated?.status).toBe("present");
+    expect(await testDb.classAttendance.count()).toBe(1);
+
+    const cleared = await setClassAttendance(
+      {
+        semesterId: firstClass.semesterId,
+        subjectId: firstClass.subjectId,
+        classId: firstClass.id,
+        dateKey: "2026-08-17",
+        status: null,
+      },
+      testDb,
+    );
+    expect(cleared).toBeNull();
+    expect(await testDb.classAttendance.count()).toBe(0);
+
+    const updatedSub = await updateSubjectMaxAbsences(firstClass.subjectId, 9, testDb);
+    expect(updatedSub.maxAbsences).toBe(9);
+  });
+
+  it("logs focus minutes per date and batch-creates free window blocks", async () => {
+    await seedIfEmpty(testDb, new Date("2026-08-10T09:00:00"));
+    const firstSem = (await testDb.semesters.toArray())[0]!;
+    const block = await saveFreeWindowBlock(
+      {
+        semesterId: firstSem.id,
+        dayOfWeek: 1,
+        startTime: "10:00",
+        endTime: "11:00",
+        category: "study",
+        title: "Bloco teste",
+        recurrence: "once",
+        dateKey: "2026-08-17",
+        subjectId: null,
+        studyFormat: "theory",
+        examId: null,
+        reviewId: null,
+        subtypeLabel: "",
+        notes: "",
+        completedDates: [],
+        loggedMinutes: 0,
+      },
+      testDb,
+    );
+
+    await logFreeWindowBlockMinutes(block.id, 25, "2026-08-17", testDb);
+    const afterLog = await logFreeWindowBlockMinutes(block.id, 15, "2026-08-18", testDb);
+    expect(afterLog?.loggedMinutes).toBe(40);
+    expect(afterLog?.focusLogs).toEqual({
+      "2026-08-17": 25,
+      "2026-08-18": 15,
+    });
+
+    const batch = await saveFreeWindowBlocksBatch(
+      [
+        {
+          semesterId: firstSem.id,
+          dayOfWeek: 3,
+          startTime: "14:00",
+          endTime: "15:00",
+          category: "study",
+          title: "Vespera 1",
+          recurrence: "once",
+          dateKey: "2026-08-19",
+          subjectId: null,
+          studyFormat: "questions",
+          examId: null,
+          reviewId: null,
+          subtypeLabel: "",
+          notes: "",
+          completedDates: [],
+          loggedMinutes: 0,
+        },
+        {
+          semesterId: firstSem.id,
+          dayOfWeek: 4,
+          startTime: "14:00",
+          endTime: "15:00",
+          category: "study",
+          title: "Vespera 2",
+          recurrence: "once",
+          dateKey: "2026-08-20",
+          subjectId: null,
+          studyFormat: "flashcards",
+          examId: null,
+          reviewId: null,
+          subtypeLabel: "",
+          notes: "",
+          completedDates: [],
+          loggedMinutes: 0,
+        },
+      ],
+      testDb,
+    );
+    expect(batch).toHaveLength(2);
+    expect(await testDb.freeWindowBlocks.count()).toBe(3);
   });
 });

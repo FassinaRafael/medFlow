@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { History, Plus, Trash2 } from "lucide-react";
+import { DEFAULT_MAX_ABSENCES } from "../lib/attendanceEngine";
 import { formatDayMonthNumeric, formatShortPtDate } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
 import type { ColorToken, SpacedReview, StudyTopic, Subject } from "../types/domain";
@@ -17,6 +18,7 @@ interface SubjectModalProps {
   onDelete?: (subjectId: string) => Promise<void>;
   onQuickAddTopic?: (subjectId: string) => void;
   onDeleteTopic?: (topicId: string) => Promise<void>;
+  onOpenAttendanceHistory?: (subjectId: string) => void;
 }
 
 export function SubjectModal({
@@ -31,11 +33,13 @@ export function SubjectModal({
   onDelete,
   onQuickAddTopic,
   onDeleteTopic,
+  onOpenAttendanceHistory,
 }: SubjectModalProps) {
   const [name, setName] = useState("");
   const [professor, setProfessor] = useState("");
   const [colorToken, setColorToken] = useState<ColorToken>("theory");
   const [targetTopicsCount, setTargetTopicsCount] = useState(10);
+  const [maxAbsences, setMaxAbsences] = useState(DEFAULT_MAX_ABSENCES);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmDeleteSubject, setConfirmDeleteSubject] = useState(false);
@@ -48,11 +52,13 @@ export function SubjectModal({
       setProfessor(initialSubject.professor);
       setColorToken(initialSubject.colorToken);
       setTargetTopicsCount(initialSubject.targetTopicsCount);
+      setMaxAbsences(initialSubject.maxAbsences ?? DEFAULT_MAX_ABSENCES);
     } else {
       setName("");
       setProfessor("");
       setColorToken("theory");
       setTargetTopicsCount(10);
+      setMaxAbsences(DEFAULT_MAX_ABSENCES);
     }
     setError(null);
     setConfirmDeleteSubject(false);
@@ -75,6 +81,7 @@ export function SubjectModal({
         professor: professor.trim() || "A definir",
         colorToken,
         targetTopicsCount: Math.max(1, Number(targetTopicsCount) || 10),
+        maxAbsences: Math.max(1, Math.min(60, Number(maxAbsences) || DEFAULT_MAX_ABSENCES)),
       });
       onClose();
     } catch (err) {
@@ -126,9 +133,23 @@ export function SubjectModal({
       <div className="flex flex-col gap-lg">
         {initialSubject ? (
           <section className="flex flex-col gap-sm">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-sm flex-wrap">
               <h3 className="font-title text-title-md text-on-surface">Temas estudados</h3>
-              {!isReadOnly && onQuickAddTopic ? (
+              <div className="flex items-center gap-xs">
+                {onOpenAttendanceHistory ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenAttendanceHistory(initialSubject.id);
+                    }}
+                    className="inline-flex items-center gap-xs px-sm py-xs bg-surface-subtle border border-outline text-on-surface rounded-md font-label text-label-sm hover:bg-surface-card"
+                  >
+                    <History className="w-3.5 h-3.5 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Histórico de frequência</span>
+                  </button>
+                ) : null}
+                {!isReadOnly && onQuickAddTopic ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -141,6 +162,7 @@ export function SubjectModal({
                   <span>Novo tema</span>
                 </button>
               ) : null}
+              </div>
             </div>
 
             {topics.length === 0 ? (
@@ -280,6 +302,21 @@ export function SubjectModal({
                   className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface tabular-nums focus:border-primary focus:outline-none"
                 />
               </div>
+            </div>
+
+            <div className="flex flex-col gap-xs">
+              <label htmlFor="sub-max-absences" className="font-label text-label-md text-on-surface">
+                Limite de faltas no semestre
+              </label>
+              <input
+                id="sub-max-absences"
+                type="number"
+                min={1}
+                max={60}
+                value={maxAbsences}
+                onChange={(e) => setMaxAbsences(Number(e.target.value))}
+                className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface tabular-nums focus:border-primary focus:outline-none"
+              />
             </div>
 
             <div className="flex items-center gap-sm pt-xs">

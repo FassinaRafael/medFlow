@@ -115,6 +115,7 @@ export function buildInitialSeed(referenceDate = new Date()): SeedPayload {
       professor: "Alana Paterli",
       colorToken: "theory",
       targetTopicsCount: 14,
+      maxAbsences: 6,
     },
     {
       id: "sub-emergencia",
@@ -123,6 +124,7 @@ export function buildInitialSeed(referenceDate = new Date()): SeedPayload {
       professor: "Tammer Ferreira Zogheib",
       colorToken: "practice",
       targetTopicsCount: 18,
+      maxAbsences: 5,
     },
     {
       id: "sub-integracao-clinica",
@@ -131,6 +133,7 @@ export function buildInitialSeed(referenceDate = new Date()): SeedPayload {
       professor: "Leticia Dalvi",
       colorToken: "theory",
       targetTopicsCount: 10,
+      maxAbsences: 4,
     },
     {
       id: "sub-pic",
@@ -139,6 +142,7 @@ export function buildInitialSeed(referenceDate = new Date()): SeedPayload {
       professor: "José Lucas Souza Ramos",
       colorToken: "theory",
       targetTopicsCount: 8,
+      maxAbsences: 4,
     },
     {
       id: "sub-cirurgia-especializada",
@@ -147,6 +151,7 @@ export function buildInitialSeed(referenceDate = new Date()): SeedPayload {
       professor: "Helena / Clauder",
       colorToken: "theory",
       targetTopicsCount: 12,
+      maxAbsences: 5,
     },
     {
       id: "sub-aps-vi",
@@ -155,6 +160,7 @@ export function buildInitialSeed(referenceDate = new Date()): SeedPayload {
       professor: "Marina Broschetti",
       colorToken: "practice",
       targetTopicsCount: 10,
+      maxAbsences: 6,
     },
     {
       id: "sub-to",
@@ -163,6 +169,7 @@ export function buildInitialSeed(referenceDate = new Date()): SeedPayload {
       professor: "Mauricio Guerra",
       colorToken: "practice",
       targetTopicsCount: 8,
+      maxAbsences: 4,
     },
     {
       id: "sub-diagnostico-imagem",
@@ -171,6 +178,7 @@ export function buildInitialSeed(referenceDate = new Date()): SeedPayload {
       professor: "Ernesto",
       colorToken: "theory",
       targetTopicsCount: 10,
+      maxAbsences: 4,
     },
     {
       id: "sub-otorrino",
@@ -179,6 +187,7 @@ export function buildInitialSeed(referenceDate = new Date()): SeedPayload {
       professor: "Gustavo Rossoni",
       colorToken: "theory",
       targetTopicsCount: 8,
+      maxAbsences: 4,
     },
   ];
 

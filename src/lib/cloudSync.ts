@@ -1,6 +1,8 @@
 import { db, type MedFlowDatabase } from "../db/medflowDb";
 import type {
+  AttendanceStatus,
   ChecklistState,
+  ClassAttendance,
   ClassSession,
   Exam,
   FieldNote,
@@ -30,6 +32,7 @@ export interface LocalSnapshot {
   subjects: Subject[];
   classes: ClassSession[];
   checklistStates: ChecklistState[];
+  classAttendance?: ClassAttendance[];
   exams: Exam[];
   studyTopics: StudyTopic[];
   reviews: SpacedReview[];
@@ -43,6 +46,7 @@ export const EMPTY_SNAPSHOT: LocalSnapshot = {
   subjects: [],
   classes: [],
   checklistStates: [],
+  classAttendance: [],
   exams: [],
   studyTopics: [],
   reviews: [],
@@ -98,6 +102,11 @@ export function remapLegacyIdsToUuids(snapshot: LocalSnapshot): LocalSnapshot {
   for (const r of snapshot.reviews) normalizeUuid(r.id, idMap);
   for (const n of snapshot.fieldNotes) normalizeUuid(n.id, idMap);
   for (const b of snapshot.freeWindowBlocks ?? []) normalizeUuid(b.id, idMap);
+  for (const a of snapshot.classAttendance ?? []) {
+    normalizeUuid(a.semesterId, idMap);
+    normalizeUuid(a.subjectId, idMap);
+    normalizeUuid(a.classId, idMap);
+  }
 
   const semesters: Semester[] = snapshot.semesters.map((s) => ({
     ...s,
@@ -128,6 +137,17 @@ export function remapLegacyIdsToUuids(snapshot: LocalSnapshot): LocalSnapshot {
     return {
       ...cs,
       id: `${classId}:${cs.dateKey}`,
+      classId,
+    };
+  });
+
+  const classAttendance: ClassAttendance[] = (snapshot.classAttendance ?? []).map((att) => {
+    const classId = normalizeUuid(att.classId, idMap);
+    return {
+      ...att,
+      id: `${classId}:${att.dateKey}`,
+      semesterId: normalizeUuid(att.semesterId, idMap),
+      subjectId: normalizeUuid(att.subjectId, idMap),
       classId,
     };
   });
@@ -176,6 +196,7 @@ export function remapLegacyIdsToUuids(snapshot: LocalSnapshot): LocalSnapshot {
     subjects,
     classes,
     checklistStates,
+    classAttendance,
     exams,
     studyTopics,
     reviews,
@@ -190,6 +211,8 @@ export type SyncOutboxOperation =
   | { type: "upsert_subject"; subject: Subject }
   | { type: "upsert_class"; classSession: ClassSession }
   | { type: "upsert_checklist"; checklist: ChecklistState }
+  | { type: "upsert_attendance"; attendance: ClassAttendance }
+  | { type: "delete_attendance"; classId: string; dateKey: string }
   | { type: "upsert_exam"; exam: Exam }
   | { type: "upsert_topic_and_reviews"; topic: StudyTopic; reviews: SpacedReview[] }
   | { type: "upsert_review"; review: SpacedReview }
@@ -345,6 +368,7 @@ export async function readLocalSnapshot(
     subjects,
     classes,
     checklistStates,
+    classAttendance,
     exams,
     studyTopics,
     reviews,
@@ -356,6 +380,7 @@ export async function readLocalSnapshot(
     database.subjects.toArray(),
     database.classes.toArray(),
     database.checklistStates.toArray(),
+    database.classAttendance.toArray(),
     database.exams.toArray(),
     database.studyTopics.toArray(),
     database.reviews.toArray(),
@@ -369,6 +394,7 @@ export async function readLocalSnapshot(
     subjects,
     classes,
     checklistStates,
+    classAttendance,
     exams,
     studyTopics,
     reviews,
@@ -382,6 +408,7 @@ export async function replaceLocalSnapshot(
   database: MedFlowDatabase = db,
 ): Promise<void> {
   const blocks = snapshot.freeWindowBlocks ?? [];
+  const attendance = snapshot.classAttendance ?? [];
   await database.transaction(
     "rw",
     [
@@ -390,6 +417,7 @@ export async function replaceLocalSnapshot(
       database.subjects,
       database.classes,
       database.checklistStates,
+      database.classAttendance,
       database.exams,
       database.studyTopics,
       database.reviews,
@@ -402,6 +430,7 @@ export async function replaceLocalSnapshot(
       await database.subjects.clear();
       await database.classes.clear();
       await database.checklistStates.clear();
+      await database.classAttendance.clear();
       await database.exams.clear();
       await database.studyTopics.clear();
       await database.reviews.clear();
@@ -416,6 +445,9 @@ export async function replaceLocalSnapshot(
       if (snapshot.classes.length > 0) await database.classes.bulkAdd(snapshot.classes);
       if (snapshot.checklistStates.length > 0) {
         await database.checklistStates.bulkAdd(snapshot.checklistStates);
+      }
+      if (attendance.length > 0) {
+        await database.classAttendance.bulkAdd(attendance);
       }
       if (snapshot.exams.length > 0) await database.exams.bulkAdd(snapshot.exams);
       if (snapshot.studyTopics.length > 0) await database.studyTopics.bulkAdd(snapshot.studyTopics);
@@ -462,6 +494,7 @@ function toSubjectRow(s: Subject, userId: string) {
     professor: s.professor,
     color_token: s.colorToken,
     target_topics_count: s.targetTopicsCount,
+    max_absences: s.maxAbsences ?? 6,
   };
 }
 
@@ -489,6 +522,18 @@ function toChecklistRow(cs: ChecklistState, userId: string) {
     class_id: cs.classId,
     date_key: cs.dateKey,
     checked_items: cs.checkedItems,
+  };
+}
+
+function toAttendanceRow(a: ClassAttendance, userId: string) {
+  return {
+    user_id: userId,
+    semester_id: a.semesterId,
+    subject_id: a.subjectId,
+    class_id: a.classId,
+    date_key: a.dateKey,
+    status: a.status,
+    updated_at: a.updatedAt,
   };
 }
 
@@ -563,6 +608,7 @@ function toFreeWindowBlockRow(b: FreeWindowBlock, userId: string) {
     notes: b.notes,
     completed_dates: b.completedDates,
     logged_minutes: b.loggedMinutes,
+    focus_logs: b.focusLogs ?? {},
     created_at: b.createdAt,
   };
 }
@@ -613,6 +659,16 @@ export async function pushSnapshotToCloud(
     const { error } = await supabase
       .from("class_checklist_states")
       .upsert(snapshot.checklistStates.map((cs) => toChecklistRow(cs, userId)), {
+        onConflict: "user_id,class_id,date_key",
+      });
+    assertNoError(error);
+  }
+
+  const attendanceRows = snapshot.classAttendance ?? [];
+  if (attendanceRows.length > 0) {
+    const { error } = await supabase
+      .from("class_attendance")
+      .upsert(attendanceRows.map((a) => toAttendanceRow(a, userId)), {
         onConflict: "user_id,class_id,date_key",
       });
     assertNoError(error);
@@ -675,6 +731,12 @@ export async function executeOutboxOperation(
       return;
     case "upsert_checklist":
       await cloudMutations.upsertChecklist(operation.checklist, userId);
+      return;
+    case "upsert_attendance":
+      await cloudMutations.upsertAttendance(operation.attendance, userId);
+      return;
+    case "delete_attendance":
+      await cloudMutations.deleteAttendance(operation.classId, operation.dateKey, userId);
       return;
     case "upsert_exam":
       await cloudMutations.upsertExam(operation.exam, userId);
@@ -804,13 +866,14 @@ export async function pullCloudToLocal(
 async function fetchRemoteSnapshotFromSupabase(userId: string): Promise<LocalSnapshot> {
   if (!supabase) return EMPTY_SNAPSHOT;
 
-  const [semRes, locRes, subRes, clsRes, chkRes, exmRes, topRes, revRes, noteRes, freeRes] =
+  const [semRes, locRes, subRes, clsRes, chkRes, attRes, exmRes, topRes, revRes, noteRes, freeRes] =
     await Promise.all([
       supabase.from("semesters").select("*").eq("user_id", userId),
       supabase.from("practice_locations").select("*").eq("user_id", userId),
       supabase.from("subjects").select("*").eq("user_id", userId),
       supabase.from("classes").select("*").eq("user_id", userId),
       supabase.from("class_checklist_states").select("*").eq("user_id", userId),
+      supabase.from("class_attendance").select("*").eq("user_id", userId),
       supabase.from("exams").select("*").eq("user_id", userId),
       supabase.from("study_topics").select("*").eq("user_id", userId),
       supabase.from("reviews").select("*").eq("user_id", userId),
@@ -823,6 +886,7 @@ async function fetchRemoteSnapshotFromSupabase(userId: string): Promise<LocalSna
   assertNoError(subRes.error);
   assertNoError(clsRes.error);
   assertNoError(chkRes.error);
+  assertNoError(attRes.error);
   assertNoError(exmRes.error);
   assertNoError(topRes.error);
   assertNoError(revRes.error);
@@ -857,6 +921,7 @@ async function fetchRemoteSnapshotFromSupabase(userId: string): Promise<LocalSna
       professor: String(r.professor ?? ""),
       colorToken: r.color_token === "practice" ? "practice" : "theory",
       targetTopicsCount: Number(r.target_topics_count ?? 10),
+      maxAbsences: r.max_absences != null ? Number(r.max_absences) : 6,
     })),
     classes: (clsRes.data ?? []).map((r) => ({
       id: String(r.id),
@@ -880,6 +945,19 @@ async function fetchRemoteSnapshotFromSupabase(userId: string): Promise<LocalSna
         classId,
         dateKey,
         checkedItems: Array.isArray(r.checked_items) ? r.checked_items.map(String) : [],
+      };
+    }),
+    classAttendance: (attRes.data ?? []).map((r) => {
+      const classId = String(r.class_id);
+      const dateKey = String(r.date_key).slice(0, 10);
+      return {
+        id: `${classId}:${dateKey}`,
+        semesterId: String(r.semester_id),
+        subjectId: String(r.subject_id),
+        classId,
+        dateKey,
+        status: (r.status === "absent" ? "absent" : "present") as AttendanceStatus,
+        updatedAt: String(r.updated_at ?? new Date().toISOString()),
       };
     }),
     exams: (exmRes.data ?? []).map((r) => ({
@@ -935,6 +1013,14 @@ async function fetchRemoteSnapshotFromSupabase(userId: string): Promise<LocalSna
       notes: String(r.notes ?? ""),
       completedDates: Array.isArray(r.completed_dates) ? r.completed_dates.map(String) : [],
       loggedMinutes: Number(r.logged_minutes ?? 0),
+      focusLogs:
+        r.focus_logs && typeof r.focus_logs === "object" && !Array.isArray(r.focus_logs)
+          ? Object.fromEntries(
+              Object.entries(r.focus_logs as Record<string, unknown>)
+                .filter(([, v]) => Number.isFinite(Number(v)) && Number(v) > 0)
+                .map(([k, v]) => [k, Math.round(Number(v))]),
+            )
+          : {},
       createdAt: String(r.created_at),
     })),
   };
@@ -948,6 +1034,7 @@ async function deleteAllCloudRowsForUser(userId: string): Promise<void> {
     "reviews",
     "study_topics",
     "exams",
+    "class_attendance",
     "class_checklist_states",
     "classes",
     "subjects",
@@ -1118,6 +1205,23 @@ export const cloudMutations = {
     const { error } = await supabase
       .from("class_checklist_states")
       .upsert(toChecklistRow(cs, userId), { onConflict: "user_id,class_id,date_key" });
+    assertNoError(error);
+  },
+  async upsertAttendance(att: ClassAttendance, userId: string): Promise<void> {
+    if (!supabase) return;
+    const { error } = await supabase
+      .from("class_attendance")
+      .upsert(toAttendanceRow(att, userId), { onConflict: "user_id,class_id,date_key" });
+    assertNoError(error);
+  },
+  async deleteAttendance(classId: string, dateKey: string, userId: string): Promise<void> {
+    if (!supabase) return;
+    const { error } = await supabase
+      .from("class_attendance")
+      .delete()
+      .eq("user_id", userId)
+      .eq("class_id", classId)
+      .eq("date_key", dateKey);
     assertNoError(error);
   },
   async upsertExam(exam: Exam, userId: string): Promise<void> {

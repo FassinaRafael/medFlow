@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { useLiveQuery } from "dexie-react-hooks";
+import { AttendanceHistorySheet } from "./components/AttendanceHistorySheet";
 import { AuthModal } from "./components/AuthModal";
 import { BottomTabBar } from "./components/BottomTabBar";
 import { ClassDetailSheet } from "./components/ClassDetailSheet";
 import { ClassFormModal } from "./components/ClassFormModal";
 import { ExamModal } from "./components/ExamModal";
+import { ExamPrepSheet } from "./components/ExamPrepSheet";
 import { FieldNoteModal } from "./components/FieldNoteModal";
 import { FreeWindowPlannerSheet } from "./components/FreeWindowPlannerSheet";
 import { LocationModal } from "./components/LocationModal";
@@ -37,14 +39,21 @@ import {
   saveExam,
   saveFieldNote,
   saveFreeWindowBlock,
+  saveFreeWindowBlocksBatch,
   savePracticeLocation,
   saveSubject,
   seedIfEmpty,
+  setClassAttendance,
   toggleChecklistItem,
   toggleFreeWindowBlockCompleted,
   toggleReviewCompleted,
   updateSemester,
+  updateSubjectMaxAbsences,
 } from "./db/repository";
+import {
+  computeSubjectAttendanceStats,
+  getAttendanceForOccurrence,
+} from "./lib/attendanceEngine";
 import {
   pullCloudToLocal,
   resetCloudSyncState,
@@ -235,6 +244,8 @@ export function App() {
     open: boolean;
     location: PracticeLocation | null;
   }>({ open: false, location: null });
+  const [attendanceHistorySubjectId, setAttendanceHistorySubjectId] = useState<string | null>(null);
+  const [examPrepExamId, setExamPrepExamId] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubscribeSync = subscribeCloudSyncState(setSyncState);
@@ -331,6 +342,7 @@ export function App() {
   const reviews = useLiveQuery(() => db.reviews.toArray(), []) ?? [];
   const fieldNotes = useLiveQuery(() => db.fieldNotes.toArray(), []) ?? [];
   const freeWindowBlocks = useLiveQuery(() => db.freeWindowBlocks.toArray(), []) ?? [];
+  const classAttendance = useLiveQuery(() => db.classAttendance.toArray(), []) ?? [];
 
   const activeSemester = semesters.find((s) => s.isActive) ?? semesters[0];
   const currentSemester =
@@ -353,6 +365,7 @@ export function App() {
   const currentTopics = studyTopics.filter((t) => t.semesterId === currentSemesterId);
   const currentReviews = reviews.filter((r) => r.semesterId === currentSemesterId);
   const currentFreeBlocks = freeWindowBlocks.filter((b) => b.semesterId === currentSemesterId);
+  const currentAttendance = classAttendance.filter((a) => a.semesterId === currentSemesterId);
 
   const pendingReviewsCount = getPendingReviewsCount(currentReviews, todayKey);
   const dueReviewsToday = getDueReviewsForDate(currentReviews, todayKey);
@@ -418,11 +431,24 @@ export function App() {
   const detailLocation = detailClassLive?.locationId
     ? locations.find((l) => l.id === detailClassLive.locationId)
     : undefined;
+  const detailDateKey = detailTarget?.dateKey ?? todayKey;
   const detailChecklist = detailClassLive
     ? checklistStates.find(
-        (cs) => cs.classId === detailClassLive.id && cs.dateKey === (detailTarget?.dateKey ?? todayKey),
+        (cs) => cs.classId === detailClassLive.id && cs.dateKey === detailDateKey,
       )?.checkedItems ?? []
     : [];
+  const detailAttendanceStatus = detailClassLive
+    ? getAttendanceForOccurrence(classAttendance, detailClassLive.id, detailDateKey)
+    : null;
+  const detailAttendanceStats = detailSubject
+    ? computeSubjectAttendanceStats(detailSubject, classAttendance)
+    : undefined;
+  const attendanceHistorySubject = attendanceHistorySubjectId
+    ? subjects.find((s) => s.id === attendanceHistorySubjectId) ?? null
+    : null;
+  const examPrepExam = examPrepExamId
+    ? exams.find((e) => e.id === examPrepExamId) ?? null
+    : null;
 
   if (!seeded) {
     return (
@@ -603,6 +629,7 @@ export function App() {
                 classes={currentClasses}
                 subjects={currentSubjects}
                 locations={locations}
+                exams={currentExams}
                 freeWindowBlocks={currentFreeBlocks}
                 onOpenAddClass={() => {
                   setEditingClass(null);
@@ -610,6 +637,8 @@ export function App() {
                 }}
                 onOpenClassDetail={(cls, dateKey) => setDetailTarget({ cls, dateKey })}
                 onOpenWindowPlanner={(ctx) => setPlannerContext(ctx)}
+                onOpenExamModal={(exam) => setExamModalState({ open: true, exam })}
+                onPlanExamPrep={(exam) => setExamPrepExamId(exam.id)}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 onStartImport={() => openImportFrom("none")}
               />
@@ -622,6 +651,8 @@ export function App() {
                 reviews={currentReviews}
                 topics={currentTopics}
                 subjects={currentSubjects}
+                classAttendance={currentAttendance}
+                freeWindowBlocks={currentFreeBlocks}
                 onOpenAddTopic={(defaultSubjectId) =>
                   setTopicModalState({ open: true, defaultSubjectId })
                 }
@@ -630,6 +661,8 @@ export function App() {
                   setSubjectModalState({ open: true, subject })
                 }
                 onToggleReview={handleToggleReview}
+                onOpenAttendanceHistory={(subId) => setAttendanceHistorySubjectId(subId)}
+                onPlanExamPrep={(exam) => setExamPrepExamId(exam.id)}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 onStartImport={() => openImportFrom("none")}
               />
@@ -678,9 +711,12 @@ export function App() {
       {/* Tela 5: Bottom Sheet (mobile) / Side Drawer 360px (lg:) */}
       <ClassDetailSheet
         classSession={detailClassLive}
+        dateKey={detailDateKey}
         subject={detailSubject}
         location={detailLocation}
         checkedItems={detailChecklist}
+        attendanceStatus={detailAttendanceStatus}
+        attendanceStats={detailAttendanceStats}
         isReadOnly={detailSemester?.isArchived ?? false}
         onClose={() => setDetailTarget(null)}
         onEdit={(cls) => {
@@ -692,9 +728,34 @@ export function App() {
           if (!detailClassLive || detailSemester?.isArchived) return;
           void toggleChecklistItem(
             detailClassLive.id,
-            detailTarget?.dateKey ?? todayKey,
+            detailDateKey,
             item,
           );
+        }}
+        onSetAttendance={async (status) => {
+          if (!detailClassLive || detailSemester?.isArchived) return;
+          try {
+            await setClassAttendance({
+              semesterId: detailClassLive.semesterId,
+              subjectId: detailClassLive.subjectId,
+              classId: detailClassLive.id,
+              dateKey: detailDateKey,
+              status,
+            });
+            showToast(
+              status === "present"
+                ? "Presença registrada."
+                : status === "absent"
+                  ? "Falta registrada."
+                  : "Registro de frequência removido.",
+            );
+          } catch (err) {
+            showToast(formatErrorMessage(err, "Erro ao registrar frequência."), "error");
+          }
+        }}
+        onOpenAttendanceHistory={(subjectId) => {
+          setDetailTarget(null);
+          setAttendanceHistorySubjectId(subjectId);
         }}
       />
 
@@ -757,8 +818,8 @@ export function App() {
             );
           }
         }}
-        onLogFocusMinutes={async (blockId, minutes) => {
-          await logFreeWindowBlockMinutes(blockId, minutes);
+        onLogFocusMinutes={async (blockId, minutes, dateKey) => {
+          await logFreeWindowBlockMinutes(blockId, minutes, dateKey);
         }}
         onToggleReview={handleToggleReview}
         onNotify={showToast}
@@ -792,6 +853,7 @@ export function App() {
           await deleteStudyTopic(topicId);
           showToast("Tema de estudo excluído.");
         }}
+        onOpenAttendanceHistory={(subId) => setAttendanceHistorySubjectId(subId)}
       />
 
       <ExamModal
@@ -808,6 +870,50 @@ export function App() {
         onDelete={async (id) => {
           await deleteExam(id);
           showToast("Prova excluída.");
+        }}
+        onPlanExamPrep={(ex) => setExamPrepExamId(ex.id)}
+      />
+
+      <AttendanceHistorySheet
+        open={Boolean(attendanceHistorySubject)}
+        subject={attendanceHistorySubject}
+        classes={classes.filter((c) => c.semesterId === attendanceHistorySubject?.semesterId)}
+        records={classAttendance}
+        readOnly={
+          semesters.find((s) => s.id === attendanceHistorySubject?.semesterId)?.isArchived ?? false
+        }
+        onClose={() => setAttendanceHistorySubjectId(null)}
+        onUpdateMaxAbsences={async (subjectId, maxAbsences) => {
+          await updateSubjectMaxAbsences(subjectId, maxAbsences);
+          showToast("Limite de faltas atualizado.");
+        }}
+        onSetAttendance={async (input) => {
+          await setClassAttendance(input);
+          showToast(
+            input.status === "present"
+              ? "Presença registrada."
+              : input.status === "absent"
+                ? "Falta registrada."
+                : "Registro removido.",
+          );
+        }}
+      />
+
+      <ExamPrepSheet
+        open={Boolean(examPrepExam)}
+        exam={examPrepExam}
+        semester={semesters.find((s) => s.id === examPrepExam?.semesterId) ?? currentSemester}
+        subjects={subjects}
+        classes={classes.filter((c) => c.semesterId === examPrepExam?.semesterId)}
+        topics={studyTopics.filter((t) => t.semesterId === examPrepExam?.semesterId)}
+        reviews={reviews.filter((r) => r.semesterId === examPrepExam?.semesterId)}
+        existingBlocks={freeWindowBlocks.filter((b) => b.semesterId === examPrepExam?.semesterId)}
+        onClose={() => setExamPrepExamId(null)}
+        onSaveBlocks={async (inputs) => {
+          await saveFreeWindowBlocksBatch(inputs);
+          showToast(
+            `${inputs.length} bloco${inputs.length === 1 ? "" : "s"} de preparo adicionado${inputs.length === 1 ? "" : "s"} na Grade.`,
+          );
         }}
       />
 
