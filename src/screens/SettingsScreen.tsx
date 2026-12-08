@@ -8,6 +8,7 @@ import {
   Plus,
   RefreshCw,
   ScanLine,
+  Share2,
   Trash2,
   X,
 } from "lucide-react";
@@ -26,6 +27,8 @@ interface SettingsScreenProps {
   onSyncNow: () => Promise<void>;
   onBack: () => void;
   onStartImport: () => void;
+  onShareSchedule?: () => Promise<void>;
+  canShareSchedule?: boolean;
   onOpenSemesterModal: (semester: Semester | null) => void;
   onOpenLocationModal: (location: PracticeLocation | null) => void;
   onClearAllData: () => Promise<void>;
@@ -42,6 +45,8 @@ export function SettingsScreen({
   onSyncNow,
   onBack,
   onStartImport,
+  onShareSchedule,
+  canShareSchedule = false,
   onOpenSemesterModal,
   onOpenLocationModal,
   onClearAllData,
@@ -166,9 +171,9 @@ export function SettingsScreen({
                   Importar grade com IA
                 </h3>
                 <p className="font-body text-body-md text-on-surface-secondary text-pretty">
-                  Copie o prompt pronto, envie a foto ou PDF da sua grade no ChatGPT ou Gemini e cole o resultado aqui
+                  Extraia sua grade via ChatGPT ou Gemini em 3 passos ou cole a grade compartilhada por um colega
                 </p>
-                <div className="pt-xs">
+                <div className="pt-xs flex flex-wrap items-center gap-sm">
                   <button
                     type="button"
                     onClick={onStartImport}
@@ -176,6 +181,16 @@ export function SettingsScreen({
                   >
                     Abrir importador
                   </button>
+                  {canShareSchedule && onShareSchedule ? (
+                    <button
+                      type="button"
+                      onClick={() => void onShareSchedule()}
+                      className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-surface-subtle text-primary border border-outline rounded-md font-label text-body-medium transition-colors duration-120 ease-out hover:bg-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      <Share2 className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                      <span>Compartilhar grade</span>
+                    </button>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -304,7 +319,7 @@ export function SettingsScreen({
                   Ver tutorial de boas-vindas
                 </span>
                 <span className="font-label text-label-sm text-on-surface-secondary">
-                  Tour rápido em 4 passos pelo MedFlow
+                  Tour rápido em 5 passos pelo MedFlow
                 </span>
               </div>
             </div>

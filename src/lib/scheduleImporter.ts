@@ -1,9 +1,13 @@
 import { z } from "zod";
 import type {
   ClassFrequency,
+  ClassSession,
   ClassType,
   DayOfWeek,
   DetectedClassDraft,
+  PracticeLocation,
+  Semester,
+  Subject,
 } from "../types/domain";
 
 const timeWithOptionalLeadingZero = /^([01]?\d|2[0-3]):[0-5]\d$/;
@@ -13,6 +17,36 @@ function padTime(raw: string): string | null {
   if (!timeWithOptionalLeadingZero.test(trimmed)) return null;
   const [h, m] = trimmed.split(":");
   return `${(h ?? "").padStart(2, "0")}:${m ?? "00"}`;
+}
+
+function stripMarkdownWrappers(raw: string): string {
+  return raw.replace(/[*_`]+/g, "").trim();
+}
+
+function normalizeTimeToken(raw: string): string | null {
+  const cleaned = stripMarkdownWrappers(raw).toLowerCase().replace(/\s+/g, "");
+  // Accept 07:00, 7:00, 07h00, 7h30, 7h, 11h
+  const colonOrHMatch = cleaned.match(/^(\d{1,2})(?::(\d{2})|h(\d{2})?)$/);
+  if (!colonOrHMatch) return null;
+  const hour = Number(colonOrHMatch[1]);
+  const minute = Number(colonOrHMatch[2] ?? colonOrHMatch[3] ?? "00");
+  if (!Number.isInteger(hour) || !Number.isInteger(minute)) return null;
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+export function parseTimeRange(
+  raw: string,
+): { startTime: string; endTime: string } | null {
+  const cleaned = stripMarkdownWrappers(raw);
+  const match = cleaned.match(
+    /(\d{1,2}(?::\d{2}|h(?:\d{2})?))\s*(?:[-–—]|às|as|ate|até|a)\s*(\d{1,2}(?::\d{2}|h(?:\d{2})?))/i,
+  );
+  if (!match) return null;
+  const startTime = normalizeTimeToken(match[1]);
+  const endTime = normalizeTimeToken(match[2]);
+  if (!startTime || !endTime) return null;
+  return { startTime, endTime };
 }
 
 const geminiClassItemSchema = z.object({
@@ -31,22 +65,20 @@ const geminiClassItemSchema = z.object({
 const geminiResponseSchema = z.array(geminiClassItemSchema);
 
 function normalizeDayOfWeek(raw: string): DayOfWeek | null {
-  const clean = raw
-    .trim()
+  const clean = stripMarkdownWrappers(raw)
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
-  if (clean.startsWith("seg") || clean === "1") return 1;
-  if (clean.startsWith("ter") || clean === "2") return 2;
-  if (clean.startsWith("qua") || clean === "3") return 3;
-  if (clean.startsWith("qui") || clean === "4") return 4;
-  if (clean.startsWith("sex") || clean === "5") return 5;
+  if (clean.startsWith("seg") || clean === "1" || /^2[aª°]?$/.test(clean)) return 1;
+  if (clean.startsWith("ter") || clean === "2" || /^3[aª°]?$/.test(clean)) return 2;
+  if (clean.startsWith("qua") || clean === "3" || /^4[aª°]?$/.test(clean)) return 3;
+  if (clean.startsWith("qui") || clean === "4" || /^5[aª°]?$/.test(clean)) return 4;
+  if (clean.startsWith("sex") || clean === "5" || /^6[aª°]?$/.test(clean)) return 5;
   return null;
 }
 
 export function normalizeFrequency(raw: string): ClassFrequency {
-  const clean = raw
-    .trim()
+  const clean = stripMarkdownWrappers(raw)
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
@@ -71,8 +103,7 @@ export function normalizeFrequency(raw: string): ClassFrequency {
 }
 
 export function normalizeClassType(raw: string): ClassType {
-  const clean = raw
-    .trim()
+  const clean = stripMarkdownWrappers(raw)
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
@@ -127,16 +158,45 @@ export function buildScheduleAiPrompt(subgroupFilter: string): string {
   ].join("\n");
 }
 
-export function parseScheduleFromTextOrJson(
+export function buildScheduleAiRepairPrompt(subgroupFilter: string): string {
+  const cleanGroup = subgroupFilter.trim() || "Subgrupo 3";
+  return [
+    "Por favor, reescreva a sua resposta anterior seguindo ESTRITAMENTE uma aula por linha, sem título, sem tabela markdown, sem numeração e sem comentários.",
+    "Use exatamente este modelo separado por |:",
+    "DIA | HH:MM-HH:MM | DISCIPLINA | TIPO | GRUPO | LOCAL | FREQUENCIA | PROFESSOR",
+    `Exemplo: SEG | 07:00-11:00 | Cirurgia Geral | Prática | ${cleanGroup} | CME Aprígio | Semanal | Dr. Silva`,
+  ].join("\n");
+}
+
+export function buildSampleScheduleExample(subgroupFilter: string): string {
+  const cleanGroup = subgroupFilter.trim() || "Subgrupo 3";
+  return [
+    `SEG | 07:00-11:00 | Cirurgia Geral | Prática | ${cleanGroup} | CME Aprígio | Quinzenal A | Dr. Silva`,
+    "QUA | 14:00-16:00 | Pediatria | Teórica | TODOS | Sala 204 | Semanal | Dra. Ana",
+  ].join("\n");
+}
+
+export interface ScheduleParseResult {
+  drafts: DetectedClassDraft[];
+  totalValidBeforeFilter: number;
+  filteredOutCount: number;
+}
+
+export function parseScheduleWithDiagnostics(
   input: string,
   subgroupFilter: string,
-): DetectedClassDraft[] {
+  options?: { ignoreSubgroupFilter?: boolean },
+): ScheduleParseResult {
   const withoutFences = input
     .trim()
     .replace(/^```(?:json|text|txt|csv|markdown)?\s*/i, "")
     .replace(/\s*```$/i, "")
     .trim();
-  if (!withoutFences) return [];
+  if (!withoutFences) {
+    return { drafts: [], totalValidBeforeFilter: 0, filteredOutCount: 0 };
+  }
+
+  const ignoreFilter = options?.ignoreSubgroupFilter ?? false;
 
   if (withoutFences.startsWith("[")) {
     let rawJson: unknown;
@@ -146,22 +206,29 @@ export function parseScheduleFromTextOrJson(
       throw new Error("JSON inválido. Verifique aspas, vírgulas e colchetes.");
     }
     const parsedJson = geminiResponseSchema.parse(rawJson);
-    return parsedJson
-      .filter((item) => matchesSubgroupFilter(item.groupLabel, subgroupFilter))
-      .map((item, idx) => ({
-        tempId: `draft-json-${idx + 1}`,
-        selected: true,
-        dayOfWeek: item.dayOfWeek as DayOfWeek,
-        startTime: padTime(item.startTime) ?? item.startTime,
-        endTime: padTime(item.endTime) ?? item.endTime,
-        subjectName: item.subjectName,
-        classType: item.classType,
-        groupLabel: item.groupLabel,
-        locationName: item.locationName,
-        frequency: item.frequency,
-        professor: item.professor,
-        roomOrObs: item.roomOrObs,
-      }));
+    const allDrafts: DetectedClassDraft[] = parsedJson.map((item, idx) => ({
+      tempId: `draft-json-${idx + 1}`,
+      selected: true,
+      dayOfWeek: item.dayOfWeek as DayOfWeek,
+      startTime: padTime(item.startTime) ?? item.startTime,
+      endTime: padTime(item.endTime) ?? item.endTime,
+      subjectName: stripMarkdownWrappers(item.subjectName),
+      classType: item.classType,
+      groupLabel: stripMarkdownWrappers(item.groupLabel),
+      locationName: stripMarkdownWrappers(item.locationName),
+      frequency: item.frequency,
+      professor: stripMarkdownWrappers(item.professor),
+      roomOrObs: stripMarkdownWrappers(item.roomOrObs),
+    }));
+
+    const filtered = ignoreFilter
+      ? allDrafts
+      : allDrafts.filter((item) => matchesSubgroupFilter(item.groupLabel, subgroupFilter));
+    return {
+      drafts: filtered,
+      totalValidBeforeFilter: allDrafts.length,
+      filteredOutCount: allDrafts.length - filtered.length,
+    };
   }
 
   // Line-based parser: "SEG | 07:00-11:00 | Cirurgia Geral | Prática | SUBGRUPO 3/4 | CME Aprígio | Quinzenal | Prof. X"
@@ -177,35 +244,31 @@ export function parseScheduleFromTextOrJson(
     )
     .filter((line) => line.length > 0 && !line.startsWith("#") && !/^[\s|:-]+$/.test(line));
 
-  const drafts: DetectedClassDraft[] = [];
+  const allDrafts: DetectedClassDraft[] = [];
 
   lines.forEach((line, index) => {
-    const parts = line.split(/[|;]/).map((p) => p.trim());
+    const parts = line.split(/[|;]/).map((p) => stripMarkdownWrappers(p));
     if (parts.length < 3) return;
 
     const day = normalizeDayOfWeek(parts[0]);
-    const timeMatch = parts[1].match(/(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})/);
-    if (!day || !timeMatch) return;
-
-    const startTime = padTime(timeMatch[1]);
-    const endTime = padTime(timeMatch[2]);
-    if (!startTime || !endTime) return;
+    const timeRange = parseTimeRange(parts[1]);
+    if (!day || !timeRange) return;
 
     const subjectName = parts[2];
+    if (!subjectName) return;
     const classType = normalizeClassType(parts[3] ?? "theory");
     const groupLabel = parts[4] || "TODOS";
-    const locationName = parts[5] || (classType === "practice" ? "Local a definir" : "Sala de aula");
+    const locationName =
+      parts[5] || (classType === "practice" ? "Local a definir" : "Sala de aula");
     const frequency = normalizeFrequency(parts[6] ?? "weekly");
     const professor = parts[7] ?? "";
 
-    if (!matchesSubgroupFilter(groupLabel, subgroupFilter)) return;
-
-    drafts.push({
+    allDrafts.push({
       tempId: `draft-line-${index + 1}`,
       selected: true,
       dayOfWeek: day,
-      startTime,
-      endTime,
+      startTime: timeRange.startTime,
+      endTime: timeRange.endTime,
       subjectName,
       classType,
       groupLabel,
@@ -216,5 +279,83 @@ export function parseScheduleFromTextOrJson(
     });
   });
 
-  return drafts;
+  const filtered = ignoreFilter
+    ? allDrafts
+    : allDrafts.filter((d) => matchesSubgroupFilter(d.groupLabel, subgroupFilter));
+
+  return {
+    drafts: filtered,
+    totalValidBeforeFilter: allDrafts.length,
+    filteredOutCount: allDrafts.length - filtered.length,
+  };
+}
+
+export function parseScheduleFromTextOrJson(
+  input: string,
+  subgroupFilter: string,
+): DetectedClassDraft[] {
+  return parseScheduleWithDiagnostics(input, subgroupFilter).drafts;
+}
+
+const DAY_SHARE_CODE: Record<DayOfWeek, string> = {
+  1: "SEG",
+  2: "TER",
+  3: "QUA",
+  4: "QUI",
+  5: "SEX",
+};
+
+const FREQ_SHARE_LABEL: Record<ClassFrequency, string> = {
+  weekly: "Semanal",
+  week_a: "Quinzenal A",
+  week_b: "Quinzenal B",
+};
+
+export function formatScheduleForSharing(params: {
+  semester: Semester;
+  classes: ClassSession[];
+  subjects: Subject[];
+  locations: PracticeLocation[];
+}): string {
+  const { semester, classes, subjects, locations } = params;
+  const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+  const locationMap = new Map(locations.map((l) => [l.id, l]));
+
+  const sortedClasses = classes.slice().sort((a, b) => {
+    if (a.dayOfWeek !== b.dayOfWeek) return a.dayOfWeek - b.dayOfWeek;
+    return a.startTime.localeCompare(b.startTime);
+  });
+
+  const lines = [
+    `# Grade ${semester.name} (${semester.code}) — MedFlow`,
+    "# Copie esta mensagem e cole no MedFlow em: Importar Grade -> Recebi de um colega",
+    `# Inclui aulas de TODOS e práticas de ${semester.subgroup} (outros subgrupos podem desmarcar ou editar na revisão)`,
+  ];
+
+  for (const cls of sortedClasses) {
+    const subject = subjectMap.get(cls.subjectId);
+    const location = cls.locationId ? locationMap.get(cls.locationId) : undefined;
+    const isPractice = cls.classType === "practice";
+    const dayCode = DAY_SHARE_CODE[cls.dayOfWeek];
+    const subjectName = (subject?.name || "Disciplina").replace(/[|;\r\n]+/g, " ").trim();
+    const classTypeLabel = isPractice ? "Prática" : "Teórica";
+    const groupLabel = (cls.groupLabel || "TODOS").replace(/[|;\r\n]+/g, " ").trim();
+    const locationLabel = (
+      location?.name ||
+      cls.roomOrObs ||
+      (isPractice ? "Local a definir" : "Sala de aula")
+    )
+      .replace(/[|;\r\n]+/g, " ")
+      .trim();
+    const freqLabel = FREQ_SHARE_LABEL[cls.frequency];
+    const professorLabel = (cls.professorOverride || subject?.professor || "A definir")
+      .replace(/[|;\r\n]+/g, " ")
+      .trim();
+
+    lines.push(
+      `${dayCode} | ${cls.startTime}-${cls.endTime} | ${subjectName} | ${classTypeLabel} | ${groupLabel} | ${locationLabel} | ${freqLabel} | ${professorLabel}`,
+    );
+  }
+
+  return lines.join("\n");
 }

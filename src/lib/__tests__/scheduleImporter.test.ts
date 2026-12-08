@@ -3,11 +3,16 @@ import { ZodError } from "zod";
 import { classInputSchema, detectedClassDraftSchema } from "../../types/domain";
 import { formatErrorMessage } from "../errorUtils";
 import {
+  buildSampleScheduleExample,
   buildScheduleAiPrompt,
+  buildScheduleAiRepairPrompt,
+  formatScheduleForSharing,
   normalizeClassType,
   normalizeFrequency,
   parseScheduleFromTextOrJson,
+  parseScheduleWithDiagnostics,
 } from "../scheduleImporter";
+import type { ClassSession, PracticeLocation, Semester, Subject } from "../../types/domain";
 
 describe("scheduleImporter & domain validation", () => {
   it("pads single-digit hours like 8:00-12:00 to HH:mm", () => {
@@ -141,5 +146,161 @@ describe("scheduleImporter & domain validation", () => {
     expect(normalizeClassType("Laboratório")).toBe("practice");
     expect(normalizeClassType("Teórica")).toBe("theory");
     expect(normalizeClassType("Aula expositiva")).toBe("theory");
+  });
+
+  it("parses flexible time ranges (às, h, em-dash) and markdown-wrapped days/ordinals", () => {
+    const input = [
+      "**SEG** | 07:00 às 11:00 | **Cirurgia Geral** | Prática | SUBGRUPO 3 | CME Aprígio | Semanal | Dr. Silva",
+      "2ª | 7h-9h | Pediatria | Teórica | TODOS | Sala 101 | Semanal | Dra. Ana",
+      "QUA | 13h30 — 15h30 | Ginecologia | Prática | Subgrupo 3 | Ambulatório | Quinzenal B | Dr. Carlos",
+      "QUI | 8:00 a 10:00 | Clínica Médica | Teórica | TODOS | Auditório | Semanal | Dr. Pedro",
+    ].join("\n");
+
+    const drafts = parseScheduleFromTextOrJson(input, "Subgrupo 3");
+    expect(drafts).toHaveLength(4);
+    expect(drafts[0]).toMatchObject({
+      dayOfWeek: 1,
+      startTime: "07:00",
+      endTime: "11:00",
+      subjectName: "Cirurgia Geral",
+    });
+    expect(drafts[1]).toMatchObject({
+      dayOfWeek: 1,
+      startTime: "07:00",
+      endTime: "09:00",
+      subjectName: "Pediatria",
+    });
+    expect(drafts[2]).toMatchObject({
+      dayOfWeek: 3,
+      startTime: "13:30",
+      endTime: "15:30",
+      frequency: "week_b",
+    });
+    expect(drafts[3]).toMatchObject({
+      dayOfWeek: 4,
+      startTime: "08:00",
+      endTime: "10:00",
+    });
+  });
+
+  it("reports diagnostic counts when subgroup filter excludes valid lines and supports ignoreSubgroupFilter", () => {
+    const input = [
+      "SEG | 08:00-12:00 | Cirurgia | Prática | SUBGRUPO 1 | CME | Semanal | Dr. A",
+      "TER | 14:00-18:00 | Pediatria | Prática | SUBGRUPO 2 | UBS | Semanal | Dra. B",
+    ].join("\n");
+
+    const filteredRes = parseScheduleWithDiagnostics(input, "Subgrupo 5");
+    expect(filteredRes.drafts).toHaveLength(0);
+    expect(filteredRes.totalValidBeforeFilter).toBe(2);
+    expect(filteredRes.filteredOutCount).toBe(2);
+
+    const unfilteredRes = parseScheduleWithDiagnostics(input, "Subgrupo 5", {
+      ignoreSubgroupFilter: true,
+    });
+    expect(unfilteredRes.drafts).toHaveLength(2);
+    expect(unfilteredRes.filteredOutCount).toBe(0);
+  });
+
+  it("builds repair prompt and valid example output for a subgroup", () => {
+    const repair = buildScheduleAiRepairPrompt("Subgrupo 2");
+    expect(repair).toContain("DIA | HH:MM-HH:MM");
+    expect(repair).toContain("Subgrupo 2");
+
+    const sample = buildSampleScheduleExample("Subgrupo 2");
+    const parsed = parseScheduleFromTextOrJson(sample, "Subgrupo 2");
+    expect(parsed).toHaveLength(2);
+  });
+
+  it("round-trips formatScheduleForSharing through parseScheduleWithDiagnostics ignoring # comments", () => {
+    const semester: Semester = {
+      id: "sem-1",
+      name: "7º Período (2027/1)",
+      shortName: "7º Período",
+      code: "P7",
+      subgroup: "Subgrupo 3",
+      weekAStartDate: "2027-02-01",
+      isActive: true,
+      isArchived: false,
+      createdAt: "2027-02-01T10:00:00.000Z",
+    };
+    const subjects: Subject[] = [
+      {
+        id: "sub-1",
+        semesterId: "sem-1",
+        name: "Clínica Médica",
+        professor: "Dr. João",
+        colorToken: "practice",
+        targetTopicsCount: 10,
+        maxAbsences: 10,
+      },
+    ];
+    const locations: PracticeLocation[] = [
+      {
+        id: "loc-1",
+        name: "HUCAM",
+        address: "Av. Marechal Campos",
+        mapsUrl: "",
+        defaultChecklist: [],
+      },
+    ];
+    const classes: ClassSession[] = [
+      {
+        id: "cls-1",
+        semesterId: "sem-1",
+        subjectId: "sub-1",
+        locationId: "loc-1",
+        dayOfWeek: 2,
+        startTime: "08:00",
+        endTime: "12:00",
+        classType: "practice",
+        groupLabel: "Subgrupo 3",
+        frequency: "week_b",
+        roomOrObs: "Enfermaria B",
+      },
+      {
+        id: "cls-2",
+        semesterId: "sem-1",
+        subjectId: "sub-1",
+        locationId: null,
+        dayOfWeek: 1,
+        startTime: "14:00",
+        endTime: "16:00",
+        classType: "theory",
+        groupLabel: "TODOS",
+        frequency: "weekly",
+        roomOrObs: "Sala 102",
+      },
+    ];
+
+    const sharedText = formatScheduleForSharing({
+      semester,
+      classes,
+      subjects,
+      locations,
+    });
+    expect(sharedText).toContain("# Grade 7º Período (2027/1) (P7)");
+    expect(sharedText).toContain("Recebi de um colega");
+
+    const parsed = parseScheduleWithDiagnostics(sharedText, "Subgrupo 1", {
+      ignoreSubgroupFilter: true,
+    });
+    expect(parsed.drafts).toHaveLength(2);
+    expect(parsed.drafts[0]).toMatchObject({
+      dayOfWeek: 1,
+      startTime: "14:00",
+      endTime: "16:00",
+      classType: "theory",
+      frequency: "weekly",
+      groupLabel: "TODOS",
+    });
+    expect(parsed.drafts[1]).toMatchObject({
+      dayOfWeek: 2,
+      startTime: "08:00",
+      endTime: "12:00",
+      classType: "practice",
+      frequency: "week_b",
+      locationName: "HUCAM",
+      groupLabel: "Subgrupo 3",
+    });
   });
 });

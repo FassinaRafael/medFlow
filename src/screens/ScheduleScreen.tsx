@@ -8,6 +8,7 @@ import {
   MapPin,
   Plus,
   ScanLine,
+  Share2,
   User,
 } from "lucide-react";
 import { FreeBlockCategoryIcon } from "../components/FreeWindowPlannerSheet";
@@ -71,6 +72,7 @@ interface ScheduleScreenProps {
   onPlanExamPrep?: (exam: Exam) => void;
   onCreateSemester?: () => void;
   onStartImport?: () => void;
+  onShareSchedule?: () => Promise<void>;
 }
 
 const DAYS: DayOfWeek[] = [1, 2, 3, 4, 5];
@@ -97,6 +99,7 @@ export function ScheduleScreen({
   onPlanExamPrep,
   onCreateSemester,
   onStartImport,
+  onShareSchedule,
 }: ScheduleScreenProps) {
   const [semesterMenuOpen, setSemesterMenuOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"week" | "month">("week");
@@ -1023,14 +1026,24 @@ export function ScheduleScreen({
 
         {/* Resumo Semanal Discreto */}
         <section aria-label="Resumo semanal">
-          <div className="bg-surface-card border border-outline rounded-lg px-page-margin py-md flex items-center justify-between gap-sm">
-            <div className="flex items-center gap-sm text-on-surface-secondary">
+          <div className="bg-surface-card border border-outline rounded-lg px-page-margin py-md flex flex-wrap items-center justify-between gap-sm">
+            <div className="flex items-center gap-sm text-on-surface-secondary min-w-0">
               <Layers className="w-4 h-4 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />
               <p className="font-label text-label-md text-on-surface-secondary tabular-nums">
                 {summary.practicesCount} Práticas • {summary.theoriesCount} Teóricas •{" "}
                 {summary.freeShiftsCount} Turnos Livres
               </p>
             </div>
+            {classes.length > 0 && onShareSchedule ? (
+              <button
+                type="button"
+                onClick={() => void onShareSchedule()}
+                className="shrink-0 inline-flex items-center gap-xs px-sm py-xs min-h-[36px] rounded-md bg-surface-subtle border border-outline font-label text-label-sm text-primary hover:bg-primary-container transition-colors"
+              >
+                <Share2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>Compartilhar grade</span>
+              </button>
+            ) : null}
           </div>
         </section>
           </>

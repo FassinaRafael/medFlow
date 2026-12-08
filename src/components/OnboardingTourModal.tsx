@@ -10,25 +10,30 @@ import {
   Compass,
   ListChecks,
   Navigation,
+  ScanLine,
   Stethoscope,
+  Users,
   X,
 } from "lucide-react";
 import { AdaptivePanel } from "./AdaptivePanel";
+import { ImportFlowStoryboard } from "./ImportFlowStoryboard";
 
 interface OnboardingTourModalProps {
   open: boolean;
   isSignedIn: boolean;
   onComplete: () => void;
   onOpenAuth: () => void;
+  onStartImport?: () => void;
 }
 
-const TOTAL_STEPS = 4;
+const TOTAL_STEPS = 5;
 
 export function OnboardingTourModal({
   open,
   isSignedIn,
   onComplete,
   onOpenAuth,
+  onStartImport,
 }: OnboardingTourModalProps) {
   const [step, setStep] = useState(0);
 
@@ -41,6 +46,9 @@ export function OnboardingTourModal({
   const handleNext = (): void => {
     if (step < TOTAL_STEPS - 1) {
       setStep((s) => s + 1);
+    } else if (onStartImport) {
+      onComplete();
+      onStartImport();
     } else {
       onComplete();
     }
@@ -89,8 +97,8 @@ export function OnboardingTourModal({
       </header>
 
       {/* Progress Indicator */}
-      <div className="grid grid-cols-4 gap-xs shrink-0" aria-hidden="true">
-        {[0, 1, 2, 3].map((idx) => (
+      <div className="grid grid-cols-5 gap-xs shrink-0" aria-hidden="true">
+        {[0, 1, 2, 3, 4].map((idx) => (
           <div
             key={idx}
             className={`h-1 rounded-full transition-colors duration-120 ease-out ${
@@ -102,189 +110,216 @@ export function OnboardingTourModal({
 
       {/* Step Content */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain -mx-1 px-1">
-      {step === 0 ? (
-        <div className="flex flex-col gap-md">
-          <div className="flex items-center gap-xs text-primary">
-            <CalendarCheck className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-            <h3 className="font-title text-title-md text-on-surface">
-              Radar diário e código de cores
-            </h3>
-          </div>
-          <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
-            A aba <strong>Hoje</strong> mostra suas aulas do dia, janelas livres para estudo com
-            timer de foco e o atalho da próxima prática externa.
-          </p>
+        {step === 0 ? (
+          <div className="flex flex-col gap-md">
+            <div className="flex items-center gap-xs text-primary">
+              <CalendarCheck className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <h3 className="font-title text-title-md text-on-surface">
+                Radar diário, janelas livres e foco
+              </h3>
+            </div>
+            <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
+              A aba <strong>Hoje</strong> mostra suas aulas, registra presença/faltas, planeja
+              blocos nos horários livres com timer de foco e destaca a próxima prática com rota no
+              Maps.
+            </p>
 
-          <div className="flex flex-col gap-sm">
-            <div className="bg-surface-card border border-outline rounded-lg overflow-hidden flex">
-              <div className="w-[3px] shrink-0 bg-practice" aria-hidden="true" />
-              <div className="p-md flex-1 flex items-center justify-between gap-sm">
-                <div>
-                  <span className="font-label text-label-sm text-on-practice-container">
-                    Prática Externa
+            <div className="flex flex-col gap-sm">
+              <div className="bg-surface-card border border-outline rounded-lg overflow-hidden flex">
+                <div className="w-[3px] shrink-0 bg-practice" aria-hidden="true" />
+                <div className="p-md flex-1 flex items-center justify-between gap-sm">
+                  <div>
+                    <span className="font-label text-label-sm text-on-practice-container">
+                      Prática Externa
+                    </span>
+                    <p className="font-body text-body-medium text-on-surface tabular-nums">
+                      07:00 – 11:00 • CME Aprígio
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-xs text-primary font-label text-label-sm">
+                    <Navigation className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Maps</span>
                   </span>
-                  <p className="font-body text-body-medium text-on-surface tabular-nums">
-                    07:00 – 11:00 • CME Aprígio
-                  </p>
                 </div>
-                <span className="inline-flex items-center gap-xs text-primary font-label text-label-sm">
-                  <Navigation className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
-                  <span>Maps</span>
+              </div>
+
+              <div className="bg-surface-card border border-outline rounded-lg overflow-hidden flex">
+                <div className="w-[3px] shrink-0 bg-theory" aria-hidden="true" />
+                <div className="p-md flex-1 flex items-center justify-between gap-sm">
+                  <div>
+                    <span className="font-label text-label-sm text-theory">Aula Teórica</span>
+                    <p className="font-body text-body-medium text-on-surface tabular-nums">
+                      13:30 – 15:30 • Sala de aula
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-md flex items-center justify-between gap-sm">
+                <span className="font-body text-body-md text-on-surface tabular-nums">
+                  11:00 – 13:30 • Janela livre (2h30)
+                </span>
+                <span className="font-label text-label-sm text-primary">Planejar & Foco</span>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {step === 1 ? (
+          <div className="flex flex-col gap-md">
+            <div className="flex items-center gap-xs text-primary">
+              <CalendarDays className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <h3 className="font-title text-title-md text-on-surface">
+                Grade quinzenal, visão mensal e faltas
+              </h3>
+            </div>
+            <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
+              Alterne entre <strong>Semana A / B</strong> ou abra o modo <strong>Mês</strong> na
+              aba <strong>Grade</strong> para enxergar provas e práticas futuras. Toque em qualquer
+              aula para registrar presença/falta, abrir rota e checar o checklist pré-saída.
+            </p>
+
+            <div className="bg-surface border border-outline rounded-lg p-md flex flex-col gap-sm">
+              <div className="grid grid-cols-2 p-xs bg-surface-subtle border border-outline rounded-md gap-xs">
+                <div className="py-xs text-center rounded-sm bg-surface-card text-on-surface font-label text-label-sm shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+                  Semana A / B
+                </div>
+                <div className="py-xs text-center rounded-sm text-on-surface-secondary font-label text-label-sm">
+                  Visão Mensal
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-xs">
+                <span className="inline-flex items-center gap-xs font-label text-label-md text-on-surface">
+                  <ListChecks className="w-4 h-4 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Checklist + Controle de faltas</span>
+                </span>
+                <span className="font-label text-label-sm text-primary tabular-nums">3/4</span>
+              </div>
+              <p className="font-body text-body-md text-on-surface-secondary">
+                Jaleco, estetoscópio e carimbo salvos por local, com alertas automáticos quando uma
+                disciplina se aproxima do limite de faltas.
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        {step === 2 ? (
+          <div className="flex flex-col gap-md">
+            <div className="flex items-center gap-xs text-primary">
+              <BookOpen className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <h3 className="font-title text-title-md text-on-surface">
+                Provas, revisões e progresso diário
+              </h3>
+            </div>
+            <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
+              Na aba <strong>Estudos</strong>, cadastre suas provas, gere o{" "}
+              <strong>Plano de véspera</strong> nas janelas livres e acompanhe sua meta diária na
+              visão <strong>Progresso</strong>. Cada tema estudado agenda 3 revisões automáticas:
+            </p>
+
+            <div className="grid grid-cols-4 gap-xs text-center tabular-nums">
+              <div className="p-sm rounded-md bg-surface border border-outline">
+                <p className="font-label text-label-sm text-on-surface">Hoje</p>
+                <p className="font-label text-label-sm text-on-surface-secondary">Estudo</p>
+              </div>
+              <div className="p-sm rounded-md bg-warning-container border border-outline">
+                <p className="font-label text-label-sm text-warning">D+1</p>
+                <p className="font-label text-label-sm text-warning">Amanhã</p>
+              </div>
+              <div className="p-sm rounded-md bg-warning-container border border-outline">
+                <p className="font-label text-label-sm text-warning">D+7</p>
+                <p className="font-label text-label-sm text-warning">7 dias</p>
+              </div>
+              <div className="p-sm rounded-md bg-warning-container border border-outline">
+                <p className="font-label text-label-sm text-warning">D+15</p>
+                <p className="font-label text-label-sm text-warning">15 dias</p>
+              </div>
+            </div>
+
+            <div className="bg-warning-container border border-outline rounded-lg p-md flex items-center gap-sm">
+              <BellRing className="w-4 h-4 text-warning shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <p className="font-body text-body-md text-on-surface">
+                As revisões do dia aparecem em <strong>Para Revisar Hoje</strong> e podem ser
+                encaixadas na grade ou adiadas em 1 toque.
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        {step === 3 ? (
+          <div className="flex flex-col gap-md">
+            <div className="flex items-center gap-xs text-primary">
+              <Stethoscope className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <h3 className="font-title text-title-md text-on-surface">
+                Caderno clínico e nuvem
+              </h3>
+            </div>
+            <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
+              Use a aba <strong>Prática</strong> para registrar condutas da UPA, UBS ou CME. Dúvidas
+              marcadas com <strong>#pesquisar</strong> viram temas de estudo em 1 clique — e suas
+              anotações continuam pesquisáveis mesmo após trocar de semestre.
+            </p>
+
+            <div className="bg-surface border border-outline rounded-lg p-md flex flex-col gap-sm">
+              <div className="flex items-center gap-sm">
+                <Cloud className="w-4 h-4 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span className="font-body text-body-medium text-on-surface">
+                  {isSignedIn
+                    ? "Sua conta já está conectada e sincronizada na nuvem."
+                    : "Sincronize entre celular e iPad quando quiser"}
                 </span>
               </div>
-            </div>
-
-            <div className="bg-surface-card border border-outline rounded-lg overflow-hidden flex">
-              <div className="w-[3px] shrink-0 bg-theory" aria-hidden="true" />
-              <div className="p-md flex-1 flex items-center justify-between gap-sm">
-                <div>
-                  <span className="font-label text-label-sm text-theory">Aula Teórica</span>
-                  <p className="font-body text-body-medium text-on-surface tabular-nums">
-                    13:30 – 15:30 • Sala de aula
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-md flex items-center justify-between gap-sm">
-              <span className="font-body text-body-md text-on-surface tabular-nums">
-                11:00 – 13:30 • Janela livre (2h30)
-              </span>
-              <span className="font-label text-label-sm text-primary">Timer de foco</span>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {step === 1 ? (
-        <div className="flex flex-col gap-md">
-          <div className="flex items-center gap-xs text-primary">
-            <CalendarDays className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-            <h3 className="font-title text-title-md text-on-surface">
-              Grade quinzenal e checklists
-            </h3>
-          </div>
-          <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
-            Alterne entre <strong>Semana A</strong> e <strong>Semana B</strong> na aba{" "}
-            <strong>Grade</strong> para exibir apenas as práticas da sua semana. Toque em qualquer
-            aula para abrir endereço, rota no Maps e o checklist pré-saída.
-          </p>
-
-          <div className="bg-surface border border-outline rounded-lg p-md flex flex-col gap-sm">
-            <div className="grid grid-cols-2 p-xs bg-surface-subtle border border-outline rounded-md gap-xs">
-              <div className="py-xs text-center rounded-sm bg-surface-card text-on-surface font-label text-label-sm shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-                Semana A
-              </div>
-              <div className="py-xs text-center rounded-sm text-on-surface-secondary font-label text-label-sm">
-                Semana B
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between pt-xs">
-              <span className="inline-flex items-center gap-xs font-label text-label-md text-on-surface">
-                <ListChecks className="w-4 h-4 text-primary" strokeWidth={1.75} aria-hidden="true" />
-                <span>Checklist antes de sair</span>
-              </span>
-              <span className="font-label text-label-sm text-primary tabular-nums">3/4</span>
-            </div>
-            <p className="font-body text-body-md text-on-surface-secondary">
-              Jaleco branco, estetoscópio, carimbo e crachá salvos por local de prática. No iPad
-              deitado, a grade aparece completa em 5 colunas.
-            </p>
-          </div>
-        </div>
-      ) : null}
-
-      {step === 2 ? (
-        <div className="flex flex-col gap-md">
-          <div className="flex items-center gap-xs text-primary">
-            <BookOpen className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-            <h3 className="font-title text-title-md text-on-surface">
-              Provas e revisão espaçada
-            </h3>
-          </div>
-          <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
-            Na aba <strong>Estudos</strong>, cadastre suas provas para acompanhar a contagem
-            regressiva. Sempre que registrar um tema estudado, o app agenda automaticamente 3
-            revisões:
-          </p>
-
-          <div className="grid grid-cols-4 gap-xs text-center tabular-nums">
-            <div className="p-sm rounded-md bg-surface border border-outline">
-              <p className="font-label text-label-sm text-on-surface">Hoje</p>
-              <p className="font-label text-label-sm text-on-surface-secondary">Estudo</p>
-            </div>
-            <div className="p-sm rounded-md bg-warning-container border border-outline">
-              <p className="font-label text-label-sm text-warning">D+1</p>
-              <p className="font-label text-label-sm text-warning">Amanhã</p>
-            </div>
-            <div className="p-sm rounded-md bg-warning-container border border-outline">
-              <p className="font-label text-label-sm text-warning">D+7</p>
-              <p className="font-label text-label-sm text-warning">7 dias</p>
-            </div>
-            <div className="p-sm rounded-md bg-warning-container border border-outline">
-              <p className="font-label text-label-sm text-warning">D+15</p>
-              <p className="font-label text-label-sm text-warning">15 dias</p>
-            </div>
-          </div>
-
-          <div className="bg-warning-container border border-outline rounded-lg p-md flex items-center gap-sm">
-            <BellRing className="w-4 h-4 text-warning shrink-0" strokeWidth={1.75} aria-hidden="true" />
-            <p className="font-body text-body-md text-on-surface">
-              Os lembretes do dia aparecem em <strong>Para Revisar Hoje</strong> e na aba{" "}
-              <strong>Hoje</strong>.
-            </p>
-          </div>
-        </div>
-      ) : null}
-
-      {step === 3 ? (
-        <div className="flex flex-col gap-md">
-          <div className="flex items-center gap-xs text-primary">
-            <Stethoscope className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-            <h3 className="font-title text-title-md text-on-surface">
-              Caderno clínico e nuvem
-            </h3>
-          </div>
-          <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
-            Use a aba <strong>Prática</strong> para registrar condutas e casos da UPA, UBS ou CME
-            com a tag <strong>#pesquisar</strong>. Mesmo na virada de semestre (em Ajustes), suas
-            anotações antigas continuam pesquisáveis.
-          </p>
-
-          <div className="bg-surface border border-outline rounded-lg p-md flex flex-col gap-sm">
-            <div className="flex items-center gap-sm">
-              <Cloud className="w-4 h-4 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <span className="font-body text-body-medium text-on-surface">
+              <p className="font-body text-body-md text-on-surface-secondary">
                 {isSignedIn
-                  ? "Sua conta já está conectada e sincronizada na nuvem."
-                  : "Sincronize entre celular e iPad quando quiser"}
-              </span>
+                  ? "Tudo o que você editar aqui aparece nos seus outros aparelhos."
+                  : "Você pode explorar o app com o exemplo P6A ou entrar com e-mail e senha para sincronizar entre seus aparelhos."}
+              </p>
+              {!isSignedIn ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onComplete();
+                    onOpenAuth();
+                  }}
+                  className="self-start inline-flex items-center px-md py-sm min-h-[40px] bg-primary-container text-primary rounded-md font-label text-label-md hover:opacity-85"
+                >
+                  Entrar ou criar conta agora
+                </button>
+              ) : null}
             </div>
-            <p className="font-body text-body-md text-on-surface-secondary">
-              {isSignedIn
-                ? "Tudo o que você editar aqui aparece nos seus outros aparelhos."
-                : "Você pode explorar o app agora com o exemplo P6A. Ao entrar com e-mail e senha, sua conta começa limpa e sincronizada na nuvem."}
-            </p>
-            {!isSignedIn ? (
-              <button
-                type="button"
-                onClick={() => {
-                  onComplete();
-                  onOpenAuth();
-                }}
-                className="self-start inline-flex items-center px-md py-sm min-h-[40px] bg-primary-container text-primary rounded-md font-label text-label-md hover:opacity-85"
-              >
-                Entrar ou criar conta agora
-              </button>
-            ) : null}
           </div>
-        </div>
-      ) : null}
+        ) : null}
+
+        {step === 4 ? (
+          <div className="flex flex-col gap-md">
+            <div className="flex items-center gap-xs text-primary">
+              <ScanLine className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <h3 className="font-title text-title-md text-on-surface">
+                Coloque sua grade em 2 minutos
+              </h3>
+            </div>
+            <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
+              Você não precisa digitar aula por aula. Use o comando pronto do MedFlow no{" "}
+              <strong>ChatGPT ou Gemini gratuito</strong> para ler a foto/PDF da sua grade:
+            </p>
+
+            <ImportFlowStoryboard compact />
+
+            <div className="bg-surface border border-outline rounded-lg p-sm flex items-start gap-sm">
+              <Users className="w-4 h-4 text-primary shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
+              <p className="font-body text-body-md text-on-surface-secondary">
+                <strong>Dica da turma:</strong> se um colega já importou, ele pode tocar em{" "}
+                <strong>Compartilhar grade</strong> e mandar no WhatsApp para você colar em{" "}
+                <strong>Recebi de um colega</strong>.
+              </p>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {/* Footer Navigation */}
-      <footer className="flex items-center justify-between gap-sm pt-sm border-t border-outline shrink-0">
+      <footer className="flex flex-wrap items-center justify-between gap-sm pt-sm border-t border-outline shrink-0">
         <button
           type="button"
           disabled={step === 0}
@@ -295,16 +330,38 @@ export function OnboardingTourModal({
           <span>Anterior</span>
         </button>
 
-        <button
-          type="button"
-          onClick={handleNext}
-          className="inline-flex items-center gap-xs px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
-        >
-          <span>{step === TOTAL_STEPS - 1 ? "Começar a usar" : "Próximo"}</span>
-          {step < TOTAL_STEPS - 1 ? (
-            <ArrowRight className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-          ) : null}
-        </button>
+        <div className="flex flex-wrap items-center gap-xs ml-auto">
+          {step === TOTAL_STEPS - 1 && onStartImport ? (
+            <>
+              <button
+                type="button"
+                onClick={onComplete}
+                className="inline-flex items-center px-md py-sm min-h-[40px] bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium hover:bg-surface-subtle"
+              >
+                Explorar primeiro
+              </button>
+              <button
+                type="button"
+                onClick={handleNext}
+                className="inline-flex items-center gap-xs px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
+              >
+                <ScanLine className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>Importar minha grade</span>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={handleNext}
+              className="inline-flex items-center gap-xs px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
+            >
+              <span>{step === TOTAL_STEPS - 1 ? "Começar a usar" : "Próximo"}</span>
+              {step < TOTAL_STEPS - 1 ? (
+                <ArrowRight className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              ) : null}
+            </button>
+          )}
+        </div>
       </footer>
     </AdaptivePanel>
   );

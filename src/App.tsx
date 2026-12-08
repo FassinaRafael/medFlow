@@ -55,6 +55,7 @@ import {
   computeSubjectAttendanceStats,
   getAttendanceForOccurrence,
 } from "./lib/attendanceEngine";
+import { shareOrCopyText } from "./lib/clipboardUtils";
 import {
   pullCloudToLocal,
   resetCloudSyncState,
@@ -74,6 +75,7 @@ import {
 import { suggestNextFreeBlockForReview } from "./lib/examPrepEngine";
 import { DAILY_FOCUS_GOAL_MINUTES } from "./lib/progressEngine";
 import { computeWeekParity, invertWeekParity } from "./lib/scheduleEngine";
+import { formatScheduleForSharing } from "./lib/scheduleImporter";
 import { getDueReviewsForDate, getPendingReviewsCount } from "./lib/studyEngine";
 import { supabase } from "./lib/supabaseClient";
 import { ImportScheduleScreen } from "./screens/ImportScheduleScreen";
@@ -510,6 +512,30 @@ export function App() {
     setOverlay("import");
   };
 
+  const handleShareSchedule = async (): Promise<void> => {
+    if (!currentSemester || currentClasses.length === 0) {
+      showToast("Nenhuma aula cadastrada neste período para compartilhar.", "error");
+      return;
+    }
+    const text = formatScheduleForSharing({
+      semester: currentSemester,
+      classes: currentClasses,
+      subjects: currentSubjects,
+      locations,
+    });
+    const outcome = await shareOrCopyText({
+      title: `Grade ${currentSemester.shortName} — MedFlow`,
+      text,
+    });
+    if (outcome === "shared") {
+      showToast("Grade pronta para compartilhar.");
+    } else if (outcome === "copied") {
+      showToast("Grade copiada! Cole no WhatsApp da turma.");
+    } else if (outcome === "failed") {
+      showToast("Não foi possível compartilhar ou copiar a grade.", "error");
+    }
+  };
+
   const handleCompleteOnboarding = (): void => {
     setOnboardingOpen(false);
     try {
@@ -685,6 +711,8 @@ export function App() {
             onSyncNow={handleSyncNow}
             onBack={() => setOverlay("none")}
             onStartImport={() => openImportFrom("settings")}
+            onShareSchedule={handleShareSchedule}
+            canShareSchedule={Boolean(currentSemester && currentClasses.length > 0)}
             onOpenSemesterModal={(semester) =>
               setSemesterModalState({ open: true, semester })
             }
@@ -807,6 +835,7 @@ export function App() {
                 onPlanExamPrep={(exam) => setExamPrepExamId(exam.id)}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 onStartImport={() => openImportFrom("none")}
+                onShareSchedule={handleShareSchedule}
               />
             ) : null}
 
@@ -962,6 +991,7 @@ export function App() {
         isSignedIn={Boolean(authUser)}
         onComplete={handleCompleteOnboarding}
         onOpenAuth={() => setAuthModalOpen(true)}
+        onStartImport={() => openImportFrom("none")}
       />
 
       {/* Modais CRUD (adaptativos via AdaptivePanel) */}
