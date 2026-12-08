@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
 import { AlertCircle, CheckCircle2, Cloud, LogOut, RefreshCw } from "lucide-react";
 import type { CloudSyncState } from "../lib/cloudSync";
@@ -9,7 +9,9 @@ interface AuthModalProps {
   open: boolean;
   user: User | null;
   syncState: CloudSyncState;
-  onClose: () => void;
+  initialMode?: "login" | "signup";
+  reason?: "default" | "import";
+  onClose: (authenticated?: boolean) => void;
   onSyncNow: () => Promise<void>;
   onSignedOut: () => Promise<void>;
   onNotify?: (message: string, kind?: "success" | "error") => void;
@@ -39,17 +41,27 @@ export function AuthModal({
   open,
   user,
   syncState,
+  initialMode = "login",
+  reason = "default",
   onClose,
   onSyncNow,
   onSignedOut,
   onNotify,
 }: AuthModalProps) {
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [mode, setMode] = useState<"login" | "signup">(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setMode(initialMode);
+      setError(null);
+      setNotice(null);
+    }
+  }, [open, initialMode]);
 
   const handleSubmit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -72,7 +84,7 @@ export function AuthModal({
         });
         if (signInErr) throw signInErr;
         onNotify?.("Sessão iniciada. Sincronizando dados...");
-        onClose();
+        onClose(true);
       } else {
         const { data, error: signUpErr } = await supabase.auth.signUp({
           email: cleanEmail,
@@ -81,7 +93,7 @@ export function AuthModal({
         if (signUpErr) throw signUpErr;
         if (data.session) {
           onNotify?.("Conta criada e autenticada.");
-          onClose();
+          onClose(true);
         } else {
           setNotice(
             "Conta criada. Verifique sua caixa de entrada para confirmar o e-mail e depois entre no app.",
@@ -106,22 +118,32 @@ export function AuthModal({
       await supabase.auth.signOut();
       await onSignedOut();
       onNotify?.("Você saiu da conta.");
-      onClose();
+      onClose(false);
     } finally {
       setSubmitting(false);
     }
   };
 
+  const isImportGate = reason === "import" && !user;
+  const modalTitle = user
+    ? "Conta e Sincronização"
+    : isImportGate
+      ? mode === "signup"
+        ? "Crie sua conta para importar"
+        : "Entre para importar sua grade"
+      : "Sincronizar na nuvem";
+  const modalSubtitle = user
+    ? "Seus dados ficam salvos no aparelho e sincronizados entre celular e iPad"
+    : isImportGate
+      ? "Salve sua grade com segurança na nuvem — sem risco de perder o trabalho feito no modo demonstração."
+      : "Entre para sincronizar sua grade, checklists, revisões e caderno entre aparelhos";
+
   return (
     <ModalSheet
       open={open}
-      onClose={onClose}
-      title={user ? "Conta e Sincronização" : "Sincronizar na nuvem"}
-      subtitle={
-        user
-          ? "Seus dados ficam salvos no aparelho e sincronizados entre celular e iPad"
-          : "Entre para sincronizar sua grade, checklists, revisões e caderno entre aparelhos"
-      }
+      onClose={() => onClose(false)}
+      title={modalTitle}
+      subtitle={modalSubtitle}
     >
       {!isSupabaseConfigured ? (
         <div className="p-md rounded-lg bg-warning-container border border-outline text-warning font-body text-body-md">
@@ -191,6 +213,13 @@ export function AuthModal({
         </div>
       ) : (
         <div className="flex flex-col gap-md">
+          {isImportGate ? (
+            <div className="bg-primary-container border border-primary/25 rounded-lg p-sm font-body text-body-md text-on-primary-container">
+              Você está no modo demonstração (<strong>P6A</strong>). Crie sua conta gratuita ou
+              entre para abrir o importador direto na sua conta limpa.
+            </div>
+          ) : null}
+
           <div
             role="tablist"
             aria-label="Modo de autenticação"
@@ -289,9 +318,13 @@ export function AuthModal({
             >
               {submitting
                 ? "Autenticando..."
-                : mode === "login"
-                  ? "Entrar e sincronizar"
-                  : "Criar conta e sincronizar"}
+                : isImportGate
+                  ? mode === "login"
+                    ? "Entrar e abrir importador"
+                    : "Criar conta e abrir importador"
+                  : mode === "login"
+                    ? "Entrar e sincronizar"
+                    : "Criar conta e sincronizar"}
             </button>
           </form>
         </div>

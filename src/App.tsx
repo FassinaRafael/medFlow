@@ -77,7 +77,7 @@ import { DAILY_FOCUS_GOAL_MINUTES } from "./lib/progressEngine";
 import { computeWeekParity, invertWeekParity } from "./lib/scheduleEngine";
 import { formatScheduleForSharing } from "./lib/scheduleImporter";
 import { getDueReviewsForDate, getPendingReviewsCount } from "./lib/studyEngine";
-import { supabase } from "./lib/supabaseClient";
+import { isSupabaseConfigured, supabase } from "./lib/supabaseClient";
 import { ImportScheduleScreen } from "./screens/ImportScheduleScreen";
 import { PracticeNotesScreen } from "./screens/PracticeNotesScreen";
 import { ScheduleScreen } from "./screens/ScheduleScreen";
@@ -152,8 +152,20 @@ export function App() {
   const [previewMondayOnWeekend, setPreviewMondayOnWeekend] = useState(false);
 
   const [authUser, setAuthUser] = useState<User | null>(null);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalState, setAuthModalState] = useState<{
+    open: boolean;
+    initialMode: "login" | "signup";
+    reason: "default" | "import";
+  }>({ open: false, initialMode: "login", reason: "default" });
+  const pendingImportOriginRef = useRef<"none" | "settings" | null>(null);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+
+  const openAuthModal = (
+    initialMode: "login" | "signup" = "login",
+    reason: "default" | "import" = "default",
+  ): void => {
+    setAuthModalState({ open: true, initialMode, reason });
+  };
   const [syncState, setSyncState] = useState<CloudSyncState>({
     status: "idle",
     errorMessage: null,
@@ -326,6 +338,8 @@ export function App() {
 
       if (!nextUser) {
         syncedUserIdRef.current = null;
+        pendingImportOriginRef.current = null;
+        setOverlay((prev) => (prev === "import" ? "none" : prev));
         resetCloudSyncState();
         return;
       }
@@ -335,9 +349,27 @@ export function App() {
         syncedUserIdRef.current !== nextUser.id
       ) {
         syncedUserIdRef.current = nextUser.id;
-        void syncOnSignIn(nextUser.id).catch(() => {
-          // Handled in sync state
-        });
+        void syncOnSignIn(nextUser.id)
+          .then(() => {
+            if (pendingImportOriginRef.current !== null) {
+              const pendingOrigin = pendingImportOriginRef.current;
+              pendingImportOriginRef.current = null;
+              setSelectedSemesterId(null);
+              clearWeekParityOverrides();
+              setImportReturnOverlay(pendingOrigin);
+              setOverlay("import");
+              showToast("Conta conectada! Agora você pode importar sua grade com segurança.");
+            }
+          })
+          .catch(() => {
+            if (pendingImportOriginRef.current !== null) {
+              pendingImportOriginRef.current = null;
+              showToast(
+                "Não foi possível sincronizar a conta antes de importar. Tente novamente.",
+                "error",
+              );
+            }
+          });
       }
     });
 
@@ -501,6 +533,8 @@ export function App() {
 
   const handleSignedOut = async (): Promise<void> => {
     syncedUserIdRef.current = null;
+    pendingImportOriginRef.current = null;
+    setOverlay((prev) => (prev === "import" ? "none" : prev));
     resetCloudSyncState();
     await resetLocalToSeedOnly();
     setSelectedSemesterId(null);
@@ -508,6 +542,11 @@ export function App() {
   };
 
   const openImportFrom = (origin: "none" | "settings"): void => {
+    if (isSupabaseConfigured && !authUser) {
+      pendingImportOriginRef.current = origin;
+      openAuthModal("signup", "import");
+      return;
+    }
     setImportReturnOverlay(origin);
     setOverlay("import");
   };
@@ -664,7 +703,7 @@ export function App() {
           setActiveTab(tab);
         }}
         onOpenSettings={() => setOverlay("settings")}
-        onOpenAuth={() => setAuthModalOpen(true)}
+        onOpenAuth={() => openAuthModal("login", "default")}
         user={authUser}
         syncState={syncState}
         weekParity={effectiveWeekParity}
@@ -706,7 +745,7 @@ export function App() {
             locations={locations}
             user={authUser}
             syncState={syncState}
-            onOpenAuth={() => setAuthModalOpen(true)}
+            onOpenAuth={() => openAuthModal("login", "default")}
             onOpenOnboarding={() => setOnboardingOpen(true)}
             onSyncNow={handleSyncNow}
             onBack={() => setOverlay("none")}
@@ -800,7 +839,7 @@ export function App() {
                 }}
                 user={authUser}
                 syncState={syncState}
-                onOpenAuth={() => setAuthModalOpen(true)}
+                onOpenAuth={() => openAuthModal("login", "default")}
               />
             ) : null}
 
@@ -981,10 +1020,17 @@ export function App() {
       />
 
       <AuthModal
-        open={authModalOpen}
+        open={authModalState.open}
         user={authUser}
         syncState={syncState}
-        onClose={() => setAuthModalOpen(false)}
+        initialMode={authModalState.initialMode}
+        reason={authModalState.reason}
+        onClose={(authenticated) => {
+          setAuthModalState((prev) => ({ ...prev, open: false }));
+          if (!authenticated) {
+            pendingImportOriginRef.current = null;
+          }
+        }}
         onSyncNow={handleSyncNow}
         onSignedOut={handleSignedOut}
         onNotify={showToast}
@@ -994,7 +1040,7 @@ export function App() {
         open={onboardingOpen}
         isSignedIn={Boolean(authUser)}
         onComplete={handleCompleteOnboarding}
-        onOpenAuth={() => setAuthModalOpen(true)}
+        onOpenAuth={() => openAuthModal("login", "default")}
         onStartImport={() => openImportFrom("none")}
       />
 

@@ -314,6 +314,16 @@ export function OnboardingTourModal({
                 <strong>Recebi de um colega</strong>.
               </p>
             </div>
+
+            {!isSignedIn ? (
+              <div className="bg-primary-container border border-primary/25 rounded-lg p-sm flex items-start gap-sm">
+                <Cloud className="w-4 h-4 text-primary shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
+                <p className="font-body text-body-md text-on-primary-container">
+                  Você está no modo demonstração (<strong>P6A</strong>). Ao tocar abaixo, você cria
+                  sua conta gratuita primeiro para não perder sua grade.
+                </p>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -346,7 +356,7 @@ export function OnboardingTourModal({
                 className="inline-flex items-center gap-xs px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
               >
                 <ScanLine className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                <span>Importar minha grade</span>
+                <span>{isSignedIn ? "Importar minha grade" : "Criar conta e importar"}</span>
               </button>
             </>
           ) : (

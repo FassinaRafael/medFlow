@@ -161,8 +161,16 @@ export function ImportScheduleScreen({
   useEffect(() => {
     if (importMode === "existing" && availableSemesters.length === 0) {
       setImportMode("new");
+      return;
     }
-  }, [importMode, availableSemesters.length]);
+    if (
+      availableSemesters.length > 0 &&
+      (!existingSemesterId || !availableSemesters.some((s) => s.id === existingSemesterId))
+    ) {
+      setExistingSemesterId(availableSemesters[0].id);
+      setSubgroupFilter(availableSemesters[0].subgroup);
+    }
+  }, [importMode, availableSemesters, existingSemesterId]);
 
   useEffect(() => {
     if (!copiedPrompt) return;

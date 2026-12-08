@@ -167,9 +167,16 @@ export function SettingsScreen({
                 <ScanLine className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
               </div>
               <div className="flex flex-col gap-xs">
-                <h3 className="font-title text-title-md text-on-surface text-balance">
-                  Importar grade com IA
-                </h3>
+                <div className="flex items-center gap-xs flex-wrap">
+                  <h3 className="font-title text-title-md text-on-surface text-balance">
+                    Importar grade com IA
+                  </h3>
+                  {!user ? (
+                    <span className="px-xs py-[2px] rounded-full bg-primary-container text-primary font-label text-[11px]">
+                      Requer conta gratuita
+                    </span>
+                  ) : null}
+                </div>
                 <p className="font-body text-body-md text-on-surface-secondary text-pretty">
                   Extraia sua grade via ChatGPT ou Gemini em 3 passos ou cole a grade compartilhada por um colega
                 </p>
@@ -179,7 +186,7 @@ export function SettingsScreen({
                     onClick={onStartImport}
                     className="inline-flex items-center justify-center px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 active:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   >
-                    Abrir importador
+                    {user ? "Abrir importador" : "Entrar e importar grade"}
                   </button>
                   {canShareSchedule && onShareSchedule ? (
                     <button
