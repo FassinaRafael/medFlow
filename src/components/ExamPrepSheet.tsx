@@ -104,7 +104,7 @@ export function ExamPrepSheet({
         dayOfWeek: s.dayOfWeek,
         startTime: s.startTime,
         endTime: s.endTime,
-        category: "study",
+        category: s.reviewId ? "review" : "study",
         title: s.title,
         recurrence: "once",
         dateKey: s.dateKey,

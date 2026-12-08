@@ -257,9 +257,9 @@ export function StudiesProgressView({
               Distribuição por formato
             </h2>
 
-            {summary.totalWeekMinutes === 0 ? (
+            {summary.formatBreakdown.every((item) => item.minutes === 0) ? (
               <p className="font-body text-body-md text-on-surface-secondary bg-surface-subtle border border-outline rounded-md p-md">
-                Registre minutos de foco nos blocos da sua Grade semanal para visualizar como seu tempo foi distribuído.
+                Registre minutos de foco nos blocos de estudo ou revisão para visualizar como seu tempo foi distribuído.
               </p>
             ) : (
               <>
@@ -276,7 +276,7 @@ export function StudiesProgressView({
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-sm">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-sm">
                   {summary.formatBreakdown.map((item) => (
                     <div
                       key={item.format}

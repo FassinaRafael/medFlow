@@ -63,6 +63,7 @@ export function StudiesScreen({
   onStartImport,
 }: StudiesScreenProps) {
   const [viewMode, setViewMode] = useState<"routine" | "progress">("routine");
+  const [busyReviewId, setBusyReviewId] = useState<string | null>(null);
   const todayKey = toDateKey(new Date());
   const hasSemester = Boolean(semester);
   const isReadOnly = semester?.isArchived ?? false;
@@ -432,15 +433,27 @@ export function StudiesScreen({
                             <div className="flex items-center gap-xs">
                               <button
                                 type="button"
-                                onClick={() => void onRescheduleReview(review.id, 1)}
-                                className="min-h-[30px] px-sm rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface"
+                                disabled={busyReviewId === review.id}
+                                onClick={() => {
+                                  setBusyReviewId(review.id);
+                                  void onRescheduleReview(review.id, 1).finally(() =>
+                                    setBusyReviewId((prev) => (prev === review.id ? null : prev)),
+                                  );
+                                }}
+                                className="min-h-[30px] px-sm rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
                               >
                                 +1d
                               </button>
                               <button
                                 type="button"
-                                onClick={() => void onRescheduleReview(review.id, 3)}
-                                className="min-h-[30px] px-sm rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface"
+                                disabled={busyReviewId === review.id}
+                                onClick={() => {
+                                  setBusyReviewId(review.id);
+                                  void onRescheduleReview(review.id, 3).finally(() =>
+                                    setBusyReviewId((prev) => (prev === review.id ? null : prev)),
+                                  );
+                                }}
+                                className="min-h-[30px] px-sm rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
                               >
                                 +3d
                               </button>
@@ -455,8 +468,14 @@ export function StudiesScreen({
                           ) : onScheduleReviewInWindow ? (
                             <button
                               type="button"
-                              onClick={() => void onScheduleReviewInWindow(review)}
-                              className="inline-flex items-center gap-xs min-h-[30px] px-sm rounded-sm bg-primary-container text-primary font-label text-label-sm hover:opacity-85"
+                              disabled={busyReviewId === review.id}
+                              onClick={() => {
+                                setBusyReviewId(review.id);
+                                void onScheduleReviewInWindow(review).finally(() =>
+                                  setBusyReviewId((prev) => (prev === review.id ? null : prev)),
+                                );
+                              }}
+                              className="inline-flex items-center gap-xs min-h-[30px] px-sm rounded-sm bg-primary-container text-primary font-label text-label-sm hover:opacity-85 disabled:opacity-45"
                             >
                               <CalendarPlus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                               <span>Encaixar na Grade</span>

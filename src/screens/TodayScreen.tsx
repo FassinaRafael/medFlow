@@ -147,6 +147,7 @@ export function TodayScreen({
   syncState,
   onOpenAuth,
 }: TodayScreenProps) {
+  const [busyReviewId, setBusyReviewId] = useState<string | null>(null);
   const [syncBannerDismissed, setSyncBannerDismissed] = useState<boolean>(() => {
     try {
       return window.sessionStorage.getItem(SYNC_BANNER_DISMISSED_KEY) === "1";
@@ -253,20 +254,20 @@ export function TodayScreen({
     return (
       <div className="flex flex-wrap items-center gap-xs pt-xxs">
         {attStatus === "present" ? (
-          <span className="inline-flex items-center gap-xxs px-xs py-xxs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">
+          <span className="inline-flex items-center gap-xs px-xs py-xxs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">
             <CheckCircle2 className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             <span>Presente</span>
           </span>
         ) : null}
         {attStatus === "absent" ? (
-          <span className="inline-flex items-center gap-xxs px-xs py-xxs rounded-full bg-error-container text-error font-label text-label-sm">
+          <span className="inline-flex items-center gap-xs px-xs py-xxs rounded-full bg-error-container text-error font-label text-label-sm">
             <XCircle className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             <span>Falta</span>
           </span>
         ) : null}
         {attStats && attStats.statusVariant !== "neutral" ? (
           <span
-            className={`inline-flex items-center gap-xxs px-xs py-xxs rounded-full font-label text-label-sm tabular-nums ${
+            className={`inline-flex items-center gap-xs px-xs py-xxs rounded-full font-label text-label-sm tabular-nums ${
               attStats.statusVariant === "error"
                 ? "bg-error-container text-error"
                 : "bg-warning-container text-warning"
@@ -626,23 +627,25 @@ export function TodayScreen({
                     >
                       Ver prévia de Segunda
                     </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onOpenWindowPlanner({
-                          dayOfWeek: 1,
-                          dateKey: todayKey,
-                          weekParity,
-                          startTime: "08:00",
-                          endTime: "12:00",
-                          shiftLabel: "FIM DE SEMANA",
-                          initialMode: "focus",
-                        })
-                      }
-                      className="px-md py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
-                    >
-                      Iniciar foco
-                    </button>
+                    {!isReadOnly ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenWindowPlanner({
+                            dayOfWeek: 1,
+                            dateKey: todayKey,
+                            weekParity,
+                            startTime: "08:00",
+                            endTime: "12:00",
+                            shiftLabel: "FIM DE SEMANA",
+                            initialMode: "focus",
+                          })
+                        }
+                        className="px-md py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
+                      >
+                        Iniciar foco
+                      </button>
+                    ) : null}
                   </div>
                 </article>
               ) : (
@@ -664,24 +667,26 @@ export function TodayScreen({
                         <p className="font-body text-body-md text-on-surface-secondary">
                           Nenhuma atividade restante agendada para hoje.
                         </p>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onOpenWindowPlanner({
-                              dayOfWeek: effectiveDay ?? 1,
-                              dateKey: timelineDateKey,
-                              weekParity: effectiveParity,
-                              startTime: "08:00",
-                              endTime: "12:00",
-                              shiftLabel: "MANHÃ",
-                              initialMode: "focus",
-                            })
-                          }
-                          className="self-start inline-flex items-center gap-xs px-md py-2 min-h-[40px] bg-surface-card border border-outline rounded-md font-label text-label-md text-primary hover:bg-surface-subtle"
-                        >
-                          <Play className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
-                          <span>Iniciar bloco de foco</span>
-                        </button>
+                        {!isReadOnly ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenWindowPlanner({
+                                dayOfWeek: effectiveDay ?? 1,
+                                dateKey: timelineDateKey,
+                                weekParity: effectiveParity,
+                                startTime: "08:00",
+                                endTime: "12:00",
+                                shiftLabel: "MANHÃ",
+                                initialMode: "focus",
+                              })
+                            }
+                            className="self-start inline-flex items-center gap-xs px-md py-2 min-h-[40px] bg-surface-card border border-outline rounded-md font-label text-label-md text-primary hover:bg-surface-subtle"
+                          >
+                            <Play className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                            <span>Iniciar bloco de foco</span>
+                          </button>
+                        ) : null}
                       </article>
                     ) : (
                       mobileTimeline.map((block) => {
@@ -726,23 +731,25 @@ export function TodayScreen({
                                       </span>
                                     ) : null}
                                   </div>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      onOpenWindowPlanner({
-                                        dayOfWeek: effectiveDay ?? 1,
-                                        dateKey: timelineDateKey,
-                                        weekParity: effectiveParity,
-                                        startTime: block.startTime,
-                                        endTime: block.endTime,
-                                        shiftLabel: inferShiftLabel(block.startTime),
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-xs px-sm py-2 min-h-[40px] rounded-md bg-surface-card border border-outline font-label text-label-md text-primary transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                                  >
-                                    <Play className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                                    <span>{plannedBlocks.length > 0 ? "Gerenciar" : "Planejar"}</span>
-                                  </button>
+                                  {!isReadOnly || plannedBlocks.length > 0 ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onOpenWindowPlanner({
+                                          dayOfWeek: effectiveDay ?? 1,
+                                          dateKey: timelineDateKey,
+                                          weekParity: effectiveParity,
+                                          startTime: block.startTime,
+                                          endTime: block.endTime,
+                                          shiftLabel: inferShiftLabel(block.startTime),
+                                        })
+                                      }
+                                      className="inline-flex items-center gap-xs px-sm py-2 min-h-[40px] rounded-md bg-surface-card border border-outline font-label text-label-md text-primary transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                    >
+                                      <Play className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                      <span>{plannedBlocks.length > 0 ? "Gerenciar" : "Planejar"}</span>
+                                    </button>
+                                  ) : null}
                                 </div>
 
                                 {plannedBlocks.length > 0 ? (
@@ -879,23 +886,25 @@ export function TodayScreen({
                         <p className="font-body text-body-md text-on-surface-secondary">
                           Nenhuma aula agendada para este dia na semana selecionada.
                         </p>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onOpenWindowPlanner({
-                              dayOfWeek: effectiveDay ?? 1,
-                              dateKey: timelineDateKey,
-                              weekParity: effectiveParity,
-                              startTime: "08:00",
-                              endTime: "12:00",
-                              shiftLabel: "MANHÃ",
-                            })
-                          }
-                          className="shrink-0 inline-flex items-center gap-xs px-md py-sm bg-surface-card text-primary border border-outline rounded-md font-label text-body-medium hover:bg-surface-subtle"
-                        >
-                          <Play className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
-                          <span>Planejar janela</span>
-                        </button>
+                        {!isReadOnly ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenWindowPlanner({
+                                dayOfWeek: effectiveDay ?? 1,
+                                dateKey: timelineDateKey,
+                                weekParity: effectiveParity,
+                                startTime: "08:00",
+                                endTime: "12:00",
+                                shiftLabel: "MANHÃ",
+                              })
+                            }
+                            className="shrink-0 inline-flex items-center gap-xs px-md py-sm bg-surface-card text-primary border border-outline rounded-md font-label text-body-medium hover:bg-surface-subtle"
+                          >
+                            <Play className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                            <span>Planejar janela</span>
+                          </button>
+                        ) : null}
                       </article>
                     ) : (
                       fullTimeline.map((block) => {
@@ -941,23 +950,25 @@ export function TodayScreen({
                                     ) : null}
                                   </div>
 
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      onOpenWindowPlanner({
-                                        dayOfWeek: effectiveDay ?? 1,
-                                        dateKey: timelineDateKey,
-                                        weekParity: effectiveParity,
-                                        startTime: block.startTime,
-                                        endTime: block.endTime,
-                                        shiftLabel: inferShiftLabel(block.startTime),
-                                      })
-                                    }
-                                    className="shrink-0 inline-flex items-center gap-xs px-md py-sm bg-surface-card text-primary border border-outline rounded-md font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                                  >
-                                    <Play className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                                    <span>{plannedBlocks.length > 0 ? "Gerenciar" : "Planejar"}</span>
-                                  </button>
+                                  {!isReadOnly || plannedBlocks.length > 0 ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onOpenWindowPlanner({
+                                          dayOfWeek: effectiveDay ?? 1,
+                                          dateKey: timelineDateKey,
+                                          weekParity: effectiveParity,
+                                          startTime: block.startTime,
+                                          endTime: block.endTime,
+                                          shiftLabel: inferShiftLabel(block.startTime),
+                                        })
+                                      }
+                                      className="shrink-0 inline-flex items-center gap-xs px-md py-sm bg-surface-card text-primary border border-outline rounded-md font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                    >
+                                      <Play className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                      <span>{plannedBlocks.length > 0 ? "Gerenciar" : "Planejar"}</span>
+                                    </button>
+                                  ) : null}
                                 </div>
 
                                 {plannedBlocks.length > 0 ? (
@@ -1355,15 +1366,27 @@ export function TodayScreen({
                                 <div className="flex items-center gap-xs">
                                   <button
                                     type="button"
-                                    onClick={() => void onRescheduleReview(review.id, 1)}
-                                    className="px-xs py-xxs rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface"
+                                    disabled={busyReviewId === review.id}
+                                    onClick={() => {
+                                      setBusyReviewId(review.id);
+                                      void onRescheduleReview(review.id, 1).finally(() =>
+                                        setBusyReviewId((prev) => (prev === review.id ? null : prev)),
+                                      );
+                                    }}
+                                    className="px-xs py-xxs rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
                                   >
                                     +1d
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => void onRescheduleReview(review.id, 3)}
-                                    className="px-xs py-xxs rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface"
+                                    disabled={busyReviewId === review.id}
+                                    onClick={() => {
+                                      setBusyReviewId(review.id);
+                                      void onRescheduleReview(review.id, 3).finally(() =>
+                                        setBusyReviewId((prev) => (prev === review.id ? null : prev)),
+                                      );
+                                    }}
+                                    className="px-xs py-xxs rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
                                   >
                                     +3d
                                   </button>
@@ -1377,8 +1400,14 @@ export function TodayScreen({
                               ) : onScheduleReviewInWindow ? (
                                 <button
                                   type="button"
-                                  onClick={() => void onScheduleReviewInWindow(review)}
-                                  className="inline-flex items-center gap-xxs px-xs py-xxs rounded-sm bg-primary-container text-primary font-label text-label-sm hover:opacity-85"
+                                  disabled={busyReviewId === review.id}
+                                  onClick={() => {
+                                    setBusyReviewId(review.id);
+                                    void onScheduleReviewInWindow(review).finally(() =>
+                                      setBusyReviewId((prev) => (prev === review.id ? null : prev)),
+                                    );
+                                  }}
+                                  className="inline-flex items-center gap-xxs px-xs py-xxs rounded-sm bg-primary-container text-primary font-label text-label-sm hover:opacity-85 disabled:opacity-45"
                                 >
                                   <CalendarPlus className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                                   <span>Encaixar</span>

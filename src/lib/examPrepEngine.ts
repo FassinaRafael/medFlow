@@ -425,6 +425,9 @@ export function suggestNextFreeBlockForReview(params: {
   } = params;
 
   if (!semester) return null;
+  if (existingBlocks.some((b) => b.reviewId === review.id)) {
+    return null;
+  }
 
   const targetDuration = Math.max(30, Math.min(90, durationMinutes));
 

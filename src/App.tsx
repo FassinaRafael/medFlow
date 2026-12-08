@@ -843,6 +843,7 @@ export function App() {
                 notes={fieldNotes}
                 semesters={semesters}
                 locations={locations}
+                subjects={subjects}
                 activeSemesterId={activeSemesterId}
                 onOpenNoteModal={(note) => setNoteModalState({ open: true, note })}
                 onSaveNote={async (payload, options) => {
@@ -903,7 +904,9 @@ export function App() {
             detailClassLive.id,
             detailDateKey,
             item,
-          );
+          ).catch((err) => {
+            showToast(formatErrorMessage(err, "Erro ao atualizar checklist."), "error");
+          });
         }}
         onSetAttendance={async (status) => {
           if (!detailClassLive || detailSemester?.isArchived) return;

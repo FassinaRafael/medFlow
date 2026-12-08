@@ -7,6 +7,7 @@ import {
   clearSyncOutbox,
   EMPTY_SNAPSHOT,
   enqueueSyncOutbox,
+  flushPendingOutbox,
   isUuid,
   pullCloudToLocal,
   readLocalSnapshot,
@@ -153,6 +154,7 @@ describe("cloudSync", () => {
       expect(after.reviews).toHaveLength(0);
       expect(after.fieldNotes).toHaveLength(0);
       expect(after.freeWindowBlocks).toHaveLength(0);
+      expect(after.classAttendance).toHaveLength(0);
     } finally {
       await testDb.delete();
     }
@@ -246,6 +248,84 @@ describe("cloudSync", () => {
     } finally {
       clearSyncOutbox(storage);
       await testDb.delete();
+    }
+  });
+
+  it("flushes upsert_free_window_blocks as a single batched outbox operation", async () => {
+    const storage = createMemoryStorage();
+    const userId = "user-batch-789";
+    const flushedOps: SyncOutboxOperation[] = [];
+
+    try {
+      enqueueSyncOutbox(
+        userId,
+        {
+          type: "upsert_free_window_blocks",
+          blocks: [
+            {
+              id: "blk-batch-1",
+              semesterId: "sem-1",
+              dayOfWeek: 1,
+              startTime: "08:00",
+              endTime: "09:00",
+              category: "study",
+              title: "Bloco 1",
+              recurrence: "once",
+              dateKey: "2026-08-17",
+              subjectId: "sub-1",
+              studyFormat: "questions",
+              examId: "ex-1",
+              reviewId: null,
+              subtypeLabel: "Véspera de prova",
+              notes: "",
+              completedDates: [],
+              loggedMinutes: 0,
+              focusLogs: {},
+              createdAt: "2026-08-16T10:00:00.000Z",
+            },
+            {
+              id: "blk-batch-2",
+              semesterId: "sem-1",
+              dayOfWeek: 2,
+              startTime: "10:00",
+              endTime: "11:00",
+              category: "review",
+              title: "Bloco 2",
+              recurrence: "once",
+              dateKey: "2026-08-18",
+              subjectId: "sub-1",
+              studyFormat: "summary",
+              examId: "ex-1",
+              reviewId: "rev-1",
+              subtypeLabel: "Véspera de prova",
+              notes: "",
+              completedDates: [],
+              loggedMinutes: 0,
+              focusLogs: {},
+              createdAt: "2026-08-16T10:00:00.000Z",
+            },
+          ],
+        },
+        storage,
+      );
+
+      expect(readSyncOutbox(storage)).toHaveLength(1);
+      const count = await flushPendingOutbox(userId, {
+        storage,
+        executor: async (_uid, op) => {
+          flushedOps.push(op);
+        },
+      });
+
+      expect(count).toBe(1);
+      expect(flushedOps).toHaveLength(1);
+      expect(flushedOps[0]?.type).toBe("upsert_free_window_blocks");
+      if (flushedOps[0]?.type === "upsert_free_window_blocks") {
+        expect(flushedOps[0].blocks.map((b) => b.id)).toEqual(["blk-batch-1", "blk-batch-2"]);
+      }
+      expect(readSyncOutbox(storage)).toHaveLength(0);
+    } finally {
+      clearSyncOutbox(storage);
     }
   });
 });

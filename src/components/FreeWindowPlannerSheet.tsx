@@ -243,8 +243,16 @@ export function FreeWindowPlannerSheet({
       currentBlocks,
     );
 
-    setMode(isReadOnly ? "plan" : (windowContext.initialMode ?? "plan"));
-    setFormOpen(!isReadOnly && currentBlocks.length === 0 && windowContext.initialMode !== "focus");
+    const isWeekendFocusOnly = windowContext.shiftLabel === "FIM DE SEMANA";
+    setMode(
+      isReadOnly ? "plan" : isWeekendFocusOnly ? "focus" : (windowContext.initialMode ?? "plan"),
+    );
+    setFormOpen(
+      !isReadOnly &&
+        !isWeekendFocusOnly &&
+        currentBlocks.length === 0 &&
+        windowContext.initialMode !== "focus",
+    );
     setEditingBlockId(null);
     setFormError(null);
     setCategory("study");
@@ -270,7 +278,7 @@ export function FreeWindowPlannerSheet({
       currentBlocks.find((b) => b.category === "study" || b.category === "review")?.id ??
       "";
     setLinkedFocusBlockId(firstFocusable);
-  }, [isReadOnly, windowContext?.dayOfWeek, windowContext?.startTime, windowContext?.endTime, windowContext?.dateKey, windowContext?.initialMode, windowContext?.initialBlockId]);
+  }, [isReadOnly, windowContext?.dayOfWeek, windowContext?.startTime, windowContext?.endTime, windowContext?.dateKey, windowContext?.shiftLabel, windowContext?.initialMode, windowContext?.initialBlockId]);
 
   useEffect(() => {
     if (!running) return;
@@ -428,7 +436,12 @@ export function FreeWindowPlannerSheet({
           category === "study" || category === "review"
             ? subjectId || null
             : null,
-        studyFormat: category === "study" ? studyFormat : null,
+        studyFormat:
+          category === "study"
+            ? studyFormat
+            : category === "review"
+              ? (existingBlock?.studyFormat ?? null)
+              : null,
         examId: category === "review" ? examId : null,
         reviewId: category === "review" ? reviewId : null,
         subtypeLabel:
@@ -576,7 +589,7 @@ export function FreeWindowPlannerSheet({
           </div>
         </div>
 
-        {!isReadOnly ? (
+        {!isReadOnly && windowContext.shiftLabel !== "FIM DE SEMANA" ? (
           <div
             role="tablist"
             aria-label="Modo da janela livre"

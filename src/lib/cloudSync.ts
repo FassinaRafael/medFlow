@@ -218,6 +218,7 @@ export type SyncOutboxOperation =
   | { type: "upsert_review"; review: SpacedReview }
   | { type: "upsert_field_note"; note: FieldNote }
   | { type: "upsert_free_window_block"; block: FreeWindowBlock }
+  | { type: "upsert_free_window_blocks"; blocks: FreeWindowBlock[] }
   | {
       type: "delete_by_id";
       table:
@@ -753,6 +754,9 @@ export async function executeOutboxOperation(
     case "upsert_free_window_block":
       await cloudMutations.upsertFreeWindowBlock(operation.block, userId);
       return;
+    case "upsert_free_window_blocks":
+      await cloudMutations.upsertFreeWindowBlocks(operation.blocks, userId);
+      return;
     case "delete_by_id":
       await cloudMutations.deleteById(operation.table, operation.id, userId);
       return;
@@ -1048,25 +1052,6 @@ async function deleteAllCloudRowsForUser(userId: string): Promise<void> {
   }
 }
 
-export async function clearCloudUserData(userId: string): Promise<void> {
-  if (!supabase) return;
-  updateSyncState({ status: "syncing", errorMessage: null });
-  try {
-    await deleteAllCloudRowsForUser(userId);
-    updateSyncState({
-      status: "synced",
-      errorMessage: null,
-      lastSyncedAt: new Date().toISOString(),
-    });
-  } catch (err) {
-    updateSyncState({
-      status: "error",
-      errorMessage: err instanceof Error ? err.message : "Erro ao limpar dados na nuvem.",
-    });
-    throw err;
-  }
-}
-
 export async function syncOnSignIn(
   userId: string,
   database: MedFlowDatabase = db,
@@ -1085,61 +1070,10 @@ export async function syncOnSignIn(
   return { action: hasAnyCloudData ? "pulled_cloud" : "started_clean" };
 }
 
-export async function replaceCloudWithLocalReset(
-  userId: string,
-  database: MedFlowDatabase = db,
-): Promise<void> {
-  if (!supabase) return;
-  updateSyncState({ status: "syncing", errorMessage: null });
-  try {
-    await deleteAllCloudRowsForUser(userId);
-
-    const local = await readLocalSnapshot(database);
-    const remapped = remapLegacyIdsToUuids(local);
-    await replaceLocalSnapshot(remapped, database);
-    await pushSnapshotToCloud(userId, remapped);
-    updateSyncState({
-      status: "synced",
-      errorMessage: null,
-      lastSyncedAt: new Date().toISOString(),
-    });
-  } catch (err) {
-    updateSyncState({
-      status: "error",
-      errorMessage: err instanceof Error ? err.message : "Erro ao sincronizar reset.",
-    });
-  }
-}
-
 async function getAuthenticatedUserId(): Promise<string | null> {
   if (!supabase) return null;
   const { data } = await supabase.auth.getSession();
   return data.session?.user?.id ?? null;
-}
-
-export async function runCloudMutation(
-  task: (userId: string) => Promise<void>,
-): Promise<void> {
-  if (!supabase) return;
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return;
-
-  await enqueueSerializedSync(async () => {
-    updateSyncState({ status: "syncing", errorMessage: null });
-    try {
-      await task(userId);
-      updateSyncState({
-        status: "synced",
-        errorMessage: null,
-        lastSyncedAt: new Date().toISOString(),
-      });
-    } catch (err) {
-      updateSyncState({
-        status: "error",
-        errorMessage: err instanceof Error ? err.message : "Erro ao salvar alteração na nuvem.",
-      });
-    }
-  });
 }
 
 export async function queueCloudOperation(
@@ -1267,6 +1201,13 @@ export const cloudMutations = {
     const { error } = await supabase
       .from("free_window_blocks")
       .upsert(toFreeWindowBlockRow(block, userId), { onConflict: "id" });
+    assertNoError(error);
+  },
+  async upsertFreeWindowBlocks(blocks: FreeWindowBlock[], userId: string): Promise<void> {
+    if (!supabase || blocks.length === 0) return;
+    const { error } = await supabase
+      .from("free_window_blocks")
+      .upsert(blocks.map((b) => toFreeWindowBlockRow(b, userId)), { onConflict: "id" });
     assertNoError(error);
   },
   async deleteById(

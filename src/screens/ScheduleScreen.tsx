@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   CalendarPlus,
   Check,
@@ -55,7 +55,7 @@ interface ScheduleScreenProps {
   selectedSemester: Semester | undefined;
   onSelectSemester: (semesterId: string) => void;
   weekParity: WeekParity;
-  onSelectWeekParity: (parity: WeekParity) => void;
+  onSelectWeekParity?: (parity: WeekParity) => void;
   selectedDay: DayOfWeek;
   onSelectDay: (day: DayOfWeek) => void;
   selectedClassId: string | null;
@@ -82,7 +82,6 @@ export function ScheduleScreen({
   selectedSemester,
   onSelectSemester,
   weekParity,
-  onSelectWeekParity,
   selectedDay,
   onSelectDay,
   selectedClassId,
@@ -101,8 +100,13 @@ export function ScheduleScreen({
 }: ScheduleScreenProps) {
   const [semesterMenuOpen, setSemesterMenuOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"week" | "month">("week");
+  const [viewedWeekParity, setViewedWeekParity] = useState<WeekParity>(weekParity);
   const closeSemesterMenu = useCallback(() => setSemesterMenuOpen(false), []);
   const semesterMenuRef = useDismissable<HTMLDivElement>(semesterMenuOpen, closeSemesterMenu);
+
+  useEffect(() => {
+    setViewedWeekParity(weekParity);
+  }, [selectedSemester?.id, weekParity]);
 
   const now = new Date();
   const todayKey = toDateKey(now);
@@ -111,24 +115,24 @@ export function ScheduleScreen({
   const isArchived = selectedSemester?.isArchived ?? false;
   const baseParity = selectedSemester
     ? computeWeekParity(todayKey, selectedSemester.weekAStartDate)
-    : weekParity;
+    : viewedWeekParity;
   // On weekends the relevant week is the upcoming one (whose parity is inverted)
   const isWeekendToday = currentIsoDay > 5;
   const getDateKeyForDay = (day: DayOfWeek): string => {
     if (isWeekendToday) {
       const nextMondayOffset = 8 - currentIsoDay;
       const nextWeekParity = baseParity === "week_a" ? "week_b" : "week_a";
-      const extraWeek = weekParity === nextWeekParity ? 0 : 7;
+      const extraWeek = viewedWeekParity === nextWeekParity ? 0 : 7;
       return addDays(todayKey, nextMondayOffset + (day - 1) + extraWeek);
     }
-    const extraWeek = weekParity !== baseParity ? 7 : 0;
+    const extraWeek = viewedWeekParity !== baseParity ? 7 : 0;
     return addDays(todayKey, day - currentIsoDay + extraWeek);
   };
   const subjectMap = new Map(subjects.map((s) => [s.id, s]));
   const locationMap = new Map(locations.map((l) => [l.id, l]));
 
-  const summary = computeWeeklySummary(classes, weekParity);
-  const desktopGrid = computeDesktopTimeGrid(classes, weekParity);
+  const summary = computeWeeklySummary(classes, viewedWeekParity);
+  const desktopGrid = computeDesktopTimeGrid(classes, viewedWeekParity);
   const mobileShiftSections = buildMobileShiftTimeline(desktopGrid.days[selectedDay]);
   const gridStartMin = desktopGrid.gridStartHour * 60;
   const gridTotalHeight =
@@ -246,6 +250,16 @@ export function ScheduleScreen({
           </div>
 
           {viewMode === "week" ? (
+          <div className="flex items-center gap-xs">
+          {viewedWeekParity !== weekParity ? (
+            <button
+              type="button"
+              onClick={() => setViewedWeekParity(weekParity)}
+              className="px-sm py-xs rounded-full bg-primary-container text-primary font-label text-label-sm hover:opacity-85"
+            >
+              Ciclo atual: {weekParity === "week_a" ? "Sem A" : "Sem B"} · Voltar
+            </button>
+          ) : null}
           <div
             role="tablist"
             aria-label="Alternar semana"
@@ -254,10 +268,10 @@ export function ScheduleScreen({
             <button
               type="button"
               role="tab"
-              aria-selected={weekParity === "week_a"}
-              onClick={() => onSelectWeekParity("week_a")}
+              aria-selected={viewedWeekParity === "week_a"}
+              onClick={() => setViewedWeekParity("week_a")}
               className={`px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
-                weekParity === "week_a"
+                viewedWeekParity === "week_a"
                   ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
@@ -267,16 +281,17 @@ export function ScheduleScreen({
             <button
               type="button"
               role="tab"
-              aria-selected={weekParity === "week_b"}
-              onClick={() => onSelectWeekParity("week_b")}
+              aria-selected={viewedWeekParity === "week_b"}
+              onClick={() => setViewedWeekParity("week_b")}
               className={`px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
-                weekParity === "week_b"
+                viewedWeekParity === "week_b"
                   ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
             >
               Semana B
             </button>
+          </div>
           </div>
           ) : null}
 
@@ -401,7 +416,7 @@ export function ScheduleScreen({
             }}
             onOpenWindowPlanner={onOpenWindowPlanner}
             onJumpToWeekDay={(day, parity) => {
-              onSelectWeekParity(parity);
+              setViewedWeekParity(parity);
               onSelectDay(day);
               setViewMode("week");
             }}
@@ -410,6 +425,15 @@ export function ScheduleScreen({
           <>
         {/* Mobile: Filtros de Semana A/B e Dia Único (< lg) */}
         <section aria-label="Filtros da grade semanal" className="lg:hidden flex flex-col gap-md">
+          {viewedWeekParity !== weekParity ? (
+            <button
+              type="button"
+              onClick={() => setViewedWeekParity(weekParity)}
+              className="self-start px-sm py-xs rounded-full bg-primary-container text-primary font-label text-label-sm hover:opacity-85"
+            >
+              Ciclo atual: {weekParity === "week_a" ? "Sem A" : "Sem B"} · Voltar
+            </button>
+          ) : null}
           <div
             role="tablist"
             aria-label="Alternar semana"
@@ -418,10 +442,10 @@ export function ScheduleScreen({
             <button
               type="button"
               role="tab"
-              aria-selected={weekParity === "week_a"}
-              onClick={() => onSelectWeekParity("week_a")}
+              aria-selected={viewedWeekParity === "week_a"}
+              onClick={() => setViewedWeekParity("week_a")}
               className={`py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                weekParity === "week_a"
+                viewedWeekParity === "week_a"
                   ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
@@ -431,10 +455,10 @@ export function ScheduleScreen({
             <button
               type="button"
               role="tab"
-              aria-selected={weekParity === "week_b"}
-              onClick={() => onSelectWeekParity("week_b")}
+              aria-selected={viewedWeekParity === "week_b"}
+              onClick={() => setViewedWeekParity("week_b")}
               className={`py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                weekParity === "week_b"
+                viewedWeekParity === "week_b"
                   ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
@@ -493,7 +517,7 @@ export function ScheduleScreen({
                     ? getBlocksForWindow(freeWindowBlocks, {
                         semesterId: selectedSemester.id,
                         dayOfWeek: selectedDay,
-                        weekParity,
+                        weekParity: viewedWeekParity,
                         dateKey: mobileDateKey,
                         windowStart: slot.startTime,
                         windowEnd: slot.endTime,
@@ -575,7 +599,7 @@ export function ScheduleScreen({
                           onOpenWindowPlanner({
                             dayOfWeek: selectedDay,
                             dateKey: mobileDateKey,
-                            weekParity,
+                            weekParity: viewedWeekParity,
                             startTime: slot.startTime,
                             endTime: slot.endTime,
                             shiftLabel: slot.shiftLabel,
@@ -766,7 +790,7 @@ export function ScheduleScreen({
                         ? getBlocksForWindow(freeWindowBlocks, {
                             semesterId: selectedSemester.id,
                             dayOfWeek: day,
-                            weekParity,
+                            weekParity: viewedWeekParity,
                             dateKey: dayDateKey,
                             windowStart: slot.startTime,
                             windowEnd: slot.endTime,
@@ -787,7 +811,7 @@ export function ScheduleScreen({
                             onOpenWindowPlanner({
                               dayOfWeek: day,
                               dateKey: dayDateKey,
-                              weekParity,
+                              weekParity: viewedWeekParity,
                               startTime: slot.startTime,
                               endTime: slot.endTime,
                               shiftLabel: slot.shiftLabel,
@@ -907,9 +931,9 @@ export function ScheduleScreen({
                             } flex-1 flex flex-col justify-between min-w-0`}
                           >
                             <div className="min-w-0">
-                              <div className="flex items-center justify-between gap-1">
+                              <div className="flex items-center justify-between gap-x-1 gap-y-0.5 flex-wrap">
                                 <span
-                                  className={`font-label tabular-nums truncate ${
+                                  className={`font-label tabular-nums shrink-0 whitespace-nowrap ${
                                     isCompact ? "text-[11px] leading-[14px]" : "text-label-sm"
                                   } ${isSelected ? "text-primary" : "text-on-surface-secondary"}`}
                                 >
@@ -926,7 +950,7 @@ export function ScheduleScreen({
                                       {badgeHint}
                                     </span>
                                   ) : (
-                                    <span className="shrink-0 font-label text-[10px] leading-[13px] text-on-surface-secondary truncate max-w-[68px]">
+                                    <span className="min-w-0 font-label text-[10px] leading-[13px] text-on-surface-secondary truncate">
                                       {badgeHint}
                                     </span>
                                   )

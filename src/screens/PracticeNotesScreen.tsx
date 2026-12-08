@@ -3,12 +3,13 @@ import { BookPlus, ChevronDown, Plus, ScanLine, Search, Trash2 } from "lucide-re
 import { useDismissable } from "../hooks/useDismissable";
 import { formatShortPtDate, toDateKey } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
-import type { FieldNote, PracticeLocation, Semester } from "../types/domain";
+import type { FieldNote, PracticeLocation, Semester, Subject } from "../types/domain";
 
 interface PracticeNotesScreenProps {
   notes: FieldNote[];
   semesters: Semester[];
   locations: PracticeLocation[];
+  subjects?: Subject[];
   activeSemesterId: string;
   onOpenNoteModal: (note: FieldNote | null) => void;
   onSaveNote: (
@@ -45,6 +46,7 @@ export function PracticeNotesScreen({
   notes,
   semesters,
   locations,
+  subjects = [],
   activeSemesterId,
   onOpenNoteModal,
   onSaveNote,
@@ -214,11 +216,18 @@ export function PracticeNotesScreen({
     const nextTags = parseTags(next.tagsRaw, next.researchLater);
     const nextLocationId = next.locationId || null;
     const nextSemesterId = next.semesterId || targetNote.semesterId;
+    const nextSubjectId =
+      nextSemesterId !== targetNote.semesterId &&
+      targetNote.subjectId &&
+      !subjects.some((s) => s.id === targetNote.subjectId && s.semesterId === nextSemesterId)
+        ? null
+        : targetNote.subjectId;
     const isUnchanged =
       cleanTitle === targetNote.title &&
       next.content === targetNote.content &&
       nextLocationId === targetNote.locationId &&
       nextSemesterId === targetNote.semesterId &&
+      nextSubjectId === targetNote.subjectId &&
       next.researchLater === targetNote.researchLater &&
       nextTags.length === targetNote.tags.length &&
       nextTags.every((t, i) => t === targetNote.tags[i]);
@@ -233,7 +242,7 @@ export function PracticeNotesScreen({
           id: targetNote.id,
           createdAt: targetNote.createdAt,
           semesterId: nextSemesterId,
-          subjectId: targetNote.subjectId,
+          subjectId: nextSubjectId,
           locationId: nextLocationId,
           title: cleanTitle,
           content: next.content,
@@ -750,6 +759,16 @@ export function PracticeNotesScreen({
                       researchLater: draftResearchLater,
                     });
                   }}
+                  onBlur={() =>
+                    void commitInlineSave(activeNote, {
+                      title: draftTitle,
+                      content: draftContent,
+                      tagsRaw: draftTagsRaw,
+                      locationId: draftLocationId,
+                      semesterId: draftSemesterId,
+                      researchLater: draftResearchLater,
+                    })
+                  }
                   placeholder="conduta, cirurgia..."
                   className="px-sm py-xs bg-surface border border-outline rounded-full font-label text-label-sm text-on-surface-secondary focus:border-primary focus:outline-none"
                 />

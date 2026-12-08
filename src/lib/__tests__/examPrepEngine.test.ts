@@ -326,4 +326,49 @@ describe("examPrepEngine", () => {
     });
     expect(replanned).toEqual([]);
   });
+
+  it("returns null in suggestNextFreeBlockForReview when reviewId is already scheduled", () => {
+    const review: SpacedReview = {
+      id: "rev-dup",
+      semesterId: "sem-1",
+      topicId: "top-1",
+      intervalDays: 1,
+      dueDate: "2026-08-19",
+      completedAt: null,
+    };
+    const existingBlocks: FreeWindowBlock[] = [
+      {
+        id: "b-existing",
+        semesterId: "sem-1",
+        dayOfWeek: 3,
+        startTime: "08:00",
+        endTime: "08:45",
+        category: "review",
+        title: "Revisão D+1: Sepse",
+        recurrence: "once",
+        dateKey: "2026-08-19",
+        subjectId: "sub-1",
+        studyFormat: "summary",
+        examId: null,
+        reviewId: "rev-dup",
+        subtypeLabel: "Revisão 1d",
+        notes: "",
+        loggedMinutes: 0,
+        completedDates: [],
+        createdAt: "2026-08-19T07:00:00Z",
+      },
+    ];
+
+    const suggestion = suggestNextFreeBlockForReview({
+      review,
+      topicTitle: "Sepse",
+      subjectId: "sub-1",
+      semester,
+      classes: [],
+      existingBlocks,
+      todayKey: "2026-08-19",
+    });
+
+    expect(suggestion).toBeNull();
+  });
 });

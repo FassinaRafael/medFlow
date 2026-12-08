@@ -394,6 +394,9 @@ export async function updateSubjectMaxAbsences(
   maxAbsences: number,
   database: MedFlowDatabase = db,
 ): Promise<Subject> {
+  if (!Number.isFinite(maxAbsences)) {
+    throw new Error("Informe um limite de faltas válido.");
+  }
   const existing = await database.subjects.get(subjectId);
   if (!existing) {
     throw new Error("Disciplina não encontrada.");
@@ -570,10 +573,15 @@ export async function setClassAttendance(
   const id = `${input.classId}:${input.dateKey}`;
 
   if (input.status === null) {
-    await database.classAttendance.delete(id);
+    const cleanClassId = input.classId.trim();
+    if (cleanClassId.length === 0 || !dateKeyPattern.test(input.dateKey)) {
+      throw new Error("Dados inválidos para remover registro de frequência.");
+    }
+    const cleanId = `${cleanClassId}:${input.dateKey}`;
+    await database.classAttendance.delete(cleanId);
     if (shouldSyncCloud(database)) {
       await queueCloudOperation(
-        { type: "delete_attendance", classId: input.classId, dateKey: input.dateKey },
+        { type: "delete_attendance", classId: cleanClassId, dateKey: input.dateKey },
         database,
       );
     }
@@ -866,9 +874,7 @@ export async function saveFreeWindowBlocksBatch(
   await database.freeWindowBlocks.bulkAdd(blocks);
 
   if (shouldSyncCloud(database)) {
-    for (const block of blocks) {
-      await queueCloudOperation({ type: "upsert_free_window_block", block }, database);
-    }
+    await queueCloudOperation({ type: "upsert_free_window_blocks", blocks }, database);
   }
 
   return blocks;
@@ -926,7 +932,24 @@ export async function logFreeWindowBlockMinutes(
   if (!existing) return null;
 
   const safeAdded = Math.max(0, Math.round(addedMinutes));
-  const nextFocusLogs = { ...(existing.focusLogs ?? {}) };
+  const existingLogs = existing.focusLogs ?? {};
+  const hasPositiveEntries = Object.values(existingLogs).some(
+    (mins) => typeof mins === "number" && Number.isFinite(mins) && mins > 0,
+  );
+  const nextFocusLogs: Record<string, number> = { ...existingLogs };
+  if (!hasPositiveEntries && (existing.loggedMinutes ?? 0) > 0) {
+    const parsedCreated = new Date(existing.createdAt);
+    const createdFallback = Number.isNaN(parsedCreated.getTime())
+      ? dateKey
+      : toDateKey(parsedCreated);
+    const fallbackDate =
+      existing.dateKey ||
+      existing.completedDates?.[existing.completedDates.length - 1] ||
+      createdFallback;
+    if (fallbackDate) {
+      nextFocusLogs[fallbackDate] = Math.round(existing.loggedMinutes);
+    }
+  }
   if (safeAdded > 0) {
     nextFocusLogs[dateKey] = (nextFocusLogs[dateKey] ?? 0) + safeAdded;
   }

@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import Dexie from "dexie";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MedFlowDatabase } from "../../db/medflowDb";
 import {
@@ -614,5 +615,166 @@ describe("repository & Dexie integration", () => {
       testDb,
     );
     expect(orphanNote.semesterId).toBe("");
+  });
+
+  it("preserves pre-v3 loggedMinutes into focusLogs on first v3 logFreeWindowBlockMinutes call", async () => {
+    await seedIfEmpty(testDb, new Date("2026-08-10T09:00:00"));
+    const sem = (await testDb.semesters.toArray())[0]!;
+
+    await testDb.freeWindowBlocks.add({
+      id: "legacy-block-1",
+      semesterId: sem.id,
+      dayOfWeek: 1,
+      startTime: "10:00",
+      endTime: "11:00",
+      category: "study",
+      title: "Bloco v2 legado",
+      recurrence: "weekly",
+      dateKey: null,
+      subjectId: null,
+      studyFormat: "theory",
+      examId: null,
+      reviewId: null,
+      subtypeLabel: "",
+      notes: "",
+      completedDates: [],
+      loggedMinutes: 30,
+      createdAt: "2026-08-10T10:00:00.000Z",
+    });
+
+    const updated = await logFreeWindowBlockMinutes("legacy-block-1", 15, "2026-08-17", testDb);
+    expect(updated?.loggedMinutes).toBe(45);
+    expect(updated?.focusLogs).toEqual({
+      "2026-08-10": 30,
+      "2026-08-17": 15,
+    });
+  });
+
+  it("rejects non-finite maxAbsences and invalid dateKey on attendance removal", async () => {
+    await seedIfEmpty(testDb, new Date("2026-08-10T09:00:00"));
+    const firstClass = (await testDb.classes.toArray())[0]!;
+
+    await expect(updateSubjectMaxAbsences(firstClass.subjectId, Number.NaN, testDb)).rejects.toThrow(
+      "limite de faltas válido",
+    );
+
+    await expect(
+      setClassAttendance(
+        {
+          semesterId: firstClass.semesterId,
+          subjectId: firstClass.subjectId,
+          classId: firstClass.id,
+          dateKey: "invalid-date",
+          status: null,
+        },
+        testDb,
+      ),
+    ).rejects.toThrow("Dados inválidos");
+  });
+
+  it("upgrades an existing Dexie v2 database to v3 cleanly and supports classAttendance writes", async () => {
+    const upgradeDbName = `medflow_v2_upgrade_${Math.random().toString(36).slice(2)}`;
+    const v2Db = new Dexie(upgradeDbName);
+    v2Db.version(1).stores({
+      semesters: "id, isActive, isArchived, createdAt",
+      practiceLocations: "id, name",
+      subjects: "id, semesterId, name",
+      classes: "id, semesterId, subjectId, locationId, dayOfWeek, frequency",
+      checklistStates: "id, classId, dateKey",
+      exams: "id, semesterId, subjectId, examDate",
+      studyTopics: "id, semesterId, subjectId, studiedAt",
+      reviews: "id, semesterId, topicId, dueDate, completedAt",
+      fieldNotes: "id, semesterId, subjectId, locationId, researchLater, createdAt",
+    });
+    v2Db.version(2).stores({
+      semesters: "id, isActive, isArchived, createdAt",
+      practiceLocations: "id, name",
+      subjects: "id, semesterId, name",
+      classes: "id, semesterId, subjectId, locationId, dayOfWeek, frequency",
+      checklistStates: "id, classId, dateKey",
+      exams: "id, semesterId, subjectId, examDate",
+      studyTopics: "id, semesterId, subjectId, studiedAt",
+      reviews: "id, semesterId, topicId, dueDate, completedAt",
+      fieldNotes: "id, semesterId, subjectId, locationId, researchLater, createdAt",
+      freeWindowBlocks: "id, semesterId, dayOfWeek, recurrence, dateKey, subjectId, examId, reviewId",
+    });
+
+    await v2Db.open();
+    await v2Db.table("semesters").add({
+      id: "sem-v2",
+      name: "6º Período",
+      shortName: "6º Período",
+      code: "P6",
+      subgroup: "Subgrupo 3",
+      weekAStartDate: "2026-08-03",
+      isActive: true,
+      isArchived: false,
+      createdAt: "2026-08-01T08:00:00.000Z",
+    });
+    await v2Db.table("subjects").add({
+      id: "sub-v2",
+      semesterId: "sem-v2",
+      name: "Cirurgia",
+      professor: "Dr. V2",
+      colorToken: "theory",
+      targetTopicsCount: 10,
+    });
+    await v2Db.table("classes").add({
+      id: "cls-v2",
+      semesterId: "sem-v2",
+      subjectId: "sub-v2",
+      locationId: null,
+      dayOfWeek: 1,
+      startTime: "08:00",
+      endTime: "10:00",
+      classType: "theory",
+      groupLabel: "TODOS",
+      frequency: "weekly",
+      roomOrObs: "Sala 1",
+    });
+    await v2Db.table("freeWindowBlocks").add({
+      id: "blk-v2",
+      semesterId: "sem-v2",
+      dayOfWeek: 2,
+      startTime: "14:00",
+      endTime: "15:00",
+      category: "study",
+      title: "Bloco V2",
+      recurrence: "once",
+      dateKey: "2026-08-11",
+      subjectId: "sub-v2",
+      studyFormat: "theory",
+      examId: null,
+      reviewId: null,
+      subtypeLabel: "",
+      notes: "",
+      completedDates: [],
+      loggedMinutes: 25,
+      createdAt: "2026-08-10T10:00:00.000Z",
+    });
+    v2Db.close();
+
+    const v3Db = new MedFlowDatabase(upgradeDbName);
+    try {
+      await v3Db.open();
+      expect(v3Db.verno).toBe(3);
+      expect((await v3Db.subjects.get("sub-v2"))?.maxAbsences).toBeUndefined();
+      expect((await v3Db.freeWindowBlocks.get("blk-v2"))?.loggedMinutes).toBe(25);
+
+      const att = await setClassAttendance(
+        {
+          semesterId: "sem-v2",
+          subjectId: "sub-v2",
+          classId: "cls-v2",
+          dateKey: "2026-08-10",
+          status: "present",
+        },
+        v3Db,
+      );
+      expect(att?.status).toBe("present");
+      expect(await v3Db.classAttendance.count()).toBe(1);
+    } finally {
+      await v3Db.delete();
+    }
   });
 });

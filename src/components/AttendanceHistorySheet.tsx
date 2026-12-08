@@ -173,7 +173,7 @@ export function AttendanceHistorySheet({
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
             <span>
               {stats.statusVariant === "error"
-                ? `Limite de ${stats.maxAbsences} faltas atingido nesta disciplina.`
+                ? `Limite de ${stats.maxAbsences} ${stats.maxAbsences === 1 ? "falta" : "faltas"} atingido nesta disciplina.`
                 : `Atenção: você já usou ${stats.usagePercent}% do limite de faltas.`}
             </span>
           </div>

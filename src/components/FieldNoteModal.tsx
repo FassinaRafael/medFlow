@@ -187,7 +187,16 @@ export function FieldNoteModal({
             <select
               id="note-semester"
               value={semesterId}
-              onChange={(e) => setSemesterId(e.target.value)}
+              onChange={(e) => {
+                const nextSemId = e.target.value;
+                setSemesterId(nextSemId);
+                if (
+                  subjectId &&
+                  !subjects.some((s) => s.id === subjectId && s.semesterId === nextSemId)
+                ) {
+                  setSubjectId("");
+                }
+              }}
               className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
             >
               {semesters.map((sem) => (
@@ -265,6 +274,15 @@ export function FieldNoteModal({
             type="button"
             disabled={submitting}
             onClick={() => {
+              const rawTags = tagsRaw
+                .split(",")
+                .map((t) => t.trim().replace(/^#/, "").toLowerCase())
+                .filter((t) => t.length > 0);
+              const parsedTags = researchLater
+                ? rawTags.includes("pesquisar")
+                  ? rawTags
+                  : [...rawTags, "pesquisar"]
+                : rawTags.filter((t) => t !== "pesquisar");
               onClose();
               onConvertToTopic({
                 ...initialNote,
@@ -273,6 +291,7 @@ export function FieldNoteModal({
                 semesterId: semesterId || initialNote.semesterId,
                 subjectId: subjectId || null,
                 locationId: locationId || null,
+                tags: parsedTags,
                 researchLater,
               });
             }}
