@@ -1,6 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
 import { AlertCircle, CheckCircle2, Cloud, LogOut, RefreshCw } from "lucide-react";
+import {
+  isAlreadyRegisteredAuthError,
+  isExistingAccountSignUpResponse,
+  translateAuthError,
+} from "../lib/authUtils";
 import type { CloudSyncState } from "../lib/cloudSync";
 import { isSupabaseConfigured, supabase } from "../lib/supabaseClient";
 import { ModalSheet } from "./ModalSheet";
@@ -15,26 +20,6 @@ interface AuthModalProps {
   onSyncNow: () => Promise<void>;
   onSignedOut: () => Promise<void>;
   onNotify?: (message: string, kind?: "success" | "error") => void;
-}
-
-function translateAuthError(message: string): string {
-  const lower = message.toLowerCase();
-  if (lower.includes("invalid login credentials")) {
-    return "E-mail ou senha incorretos.";
-  }
-  if (lower.includes("user already registered")) {
-    return "Este e-mail já está cadastrado. Tente entrar.";
-  }
-  if (lower.includes("email not confirmed")) {
-    return "Confirme seu e-mail pelo link enviado antes de entrar.";
-  }
-  if (lower.includes("at least 6 characters")) {
-    return "A senha deve ter pelo menos 6 caracteres.";
-  }
-  if (lower.includes("rate limit")) {
-    return "Muitas tentativas em sequência. Aguarde um instante.";
-  }
-  return message;
 }
 
 export function AuthModal({
@@ -91,6 +76,12 @@ export function AuthModal({
           password,
         });
         if (signUpErr) throw signUpErr;
+        if (isExistingAccountSignUpResponse(data)) {
+          setError("Este e-mail já possui uma conta cadastrada. Entre com sua senha abaixo.");
+          setMode("login");
+          onNotify?.("Este e-mail já possui uma conta cadastrada.", "error");
+          return;
+        }
         if (data.session) {
           onNotify?.("Conta criada e autenticada.");
           onClose(true);
@@ -103,9 +94,11 @@ export function AuthModal({
         }
       }
     } catch (err) {
-      setError(
-        translateAuthError(err instanceof Error ? err.message : "Erro ao autenticar."),
-      );
+      const rawMsg = err instanceof Error ? err.message : "Erro ao autenticar.";
+      if (isAlreadyRegisteredAuthError(rawMsg)) {
+        setMode("login");
+      }
+      setError(translateAuthError(rawMsg));
     } finally {
       setSubmitting(false);
     }
