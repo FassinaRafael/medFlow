@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildMonthCalendarGrid,
   generateExamPrepSuggestions,
+  getDefaultPrepDateKey,
   suggestNextFreeBlockForReview,
 } from "../examPrepEngine";
 import type {
@@ -370,5 +371,51 @@ describe("examPrepEngine", () => {
     });
 
     expect(suggestion).toBeNull();
+  });
+
+  it("places exam prep suggestions as close to the exam date as possible in chronological order", () => {
+    const subject: Subject = {
+      id: "sub-1",
+      semesterId: "sem-1",
+      name: "Cirurgia Geral",
+      professor: "Prof. Marcos",
+      colorToken: "practice",
+      targetTopicsCount: 5,
+    };
+    // Exam on Friday 2026-08-28, today is Tuesday 2026-08-18 -> closest weekday before exam is Thu 2026-08-27
+    const exam: Exam = {
+      id: "e-far",
+      semesterId: "sem-1",
+      subjectId: "sub-1",
+      title: "P2",
+      examDate: "2026-08-28",
+      examTime: "08:00",
+      room: "Sala 1",
+    };
+
+    const suggestions = generateExamPrepSuggestions({
+      exam,
+      subject,
+      semester,
+      classes: [],
+      topics: [],
+      reviews: [],
+      existingBlocks: [],
+      todayKey: "2026-08-18",
+      maxSuggestions: 4,
+    });
+
+    expect(suggestions).toHaveLength(4);
+    expect(suggestions.every((s) => s.dateKey >= "2026-08-26" && s.dateKey <= "2026-08-27")).toBe(true);
+    expect(suggestions.some((s) => s.dateKey === "2026-08-27")).toBe(true);
+    for (let i = 1; i < suggestions.length; i += 1) {
+      const prev = `${suggestions[i - 1].dateKey}T${suggestions[i - 1].startTime}`;
+      const curr = `${suggestions[i].dateKey}T${suggestions[i].startTime}`;
+      expect(prev <= curr).toBe(true);
+    }
+
+    expect(getDefaultPrepDateKey("2026-08-28", "2026-08-18")).toBe("2026-08-27");
+    // Exam on Monday 2026-08-24 -> skips Sun/Sat back to Friday 2026-08-21
+    expect(getDefaultPrepDateKey("2026-08-24", "2026-08-18")).toBe("2026-08-21");
   });
 });

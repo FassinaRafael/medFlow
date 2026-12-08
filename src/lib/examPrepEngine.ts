@@ -186,6 +186,29 @@ interface CandidatePrepItem {
   reviewId: string | null;
 }
 
+export function getDefaultPrepDateKey(examDate: string, todayKey: string): string {
+  const daysUntil = diffCalendarDays(todayKey, examDate);
+  if (daysUntil > 0) {
+    const startScan = addDays(examDate, -1);
+    const maxBack = Math.min(14, daysUntil - 1);
+    for (let offset = 0; offset <= maxBack; offset += 1) {
+      const candidate = addDays(startScan, -offset);
+      if (getIsoWeekday(parseDateKey(candidate)) <= 5) {
+        return candidate;
+      }
+    }
+  }
+
+  for (let offset = 0; offset <= 6; offset += 1) {
+    const candidate = addDays(todayKey, offset);
+    if (getIsoWeekday(parseDateKey(candidate)) <= 5 && candidate <= examDate) {
+      return candidate;
+    }
+  }
+
+  return todayKey;
+}
+
 export function generateExamPrepSuggestions(params: {
   exam: Exam;
   subject: Subject | undefined;
@@ -216,10 +239,10 @@ export function generateExamPrepSuggestions(params: {
     return [];
   }
 
-  const lastScanDate = addDays(exam.examDate, -1);
-  const maxHorizonDate = addDays(todayKey, 14);
-  const scanEndKey = lastScanDate < maxHorizonDate ? lastScanDate : maxHorizonDate;
-  const totalScanDays = Math.max(0, diffCalendarDays(todayKey, scanEndKey));
+  const scanEndKey = addDays(exam.examDate, -1);
+  const lookbackStart = addDays(exam.examDate, -14);
+  const scanStartKey = lookbackStart > todayKey ? lookbackStart : todayKey;
+  const totalScanDays = Math.max(0, diffCalendarDays(scanStartKey, scanEndKey));
 
   const subjectTopics = topics.filter((t) => t.subjectId === exam.subjectId);
   const topicMap = new Map(subjectTopics.map((t) => [t.id, t]));
@@ -318,7 +341,7 @@ export function generateExamPrepSuggestions(params: {
     candidateIdx < candidates.length;
     offset += 1
   ) {
-    const dateKey = addDays(todayKey, offset);
+    const dateKey = addDays(scanEndKey, -offset);
     const isoDay = getIsoWeekday(parseDateKey(dateKey));
     if (isoDay > 5) continue;
 
@@ -398,7 +421,9 @@ export function generateExamPrepSuggestions(params: {
     }
   }
 
-  return suggestions;
+  return suggestions.sort(
+    (a, b) => a.dateKey.localeCompare(b.dateKey) || a.startTime.localeCompare(b.startTime),
+  );
 }
 
 export function suggestNextFreeBlockForReview(params: {

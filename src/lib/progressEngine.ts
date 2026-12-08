@@ -1,4 +1,4 @@
-import { addDays, getIsoWeekday, parseDateKey, toDateKey } from "./dateUtils";
+import { addDays, getIsoWeekday, parseDateKey, timeToMinutes, toDateKey } from "./dateUtils";
 import {
   getDaysUntilExam,
   getExamUrgencyVariant,
@@ -73,27 +73,51 @@ export function getWeekDatesFromDateKey(dateKey: string): string[] {
   return Array.from({ length: 7 }, (_, idx) => addDays(mondayKey, idx));
 }
 
+function isStudyProgressBlock(block: FreeWindowBlock): boolean {
+  return (
+    block.category === "study" ||
+    block.category === "review" ||
+    block.studyFormat !== null
+  );
+}
+
 export function getBlockFocusMinutesByDate(block: FreeWindowBlock): Record<string, number> {
+  const perDate: Record<string, number> = {};
   const logs = block.focusLogs ?? {};
   const validEntries = Object.entries(logs).filter(
     ([, mins]) => typeof mins === "number" && Number.isFinite(mins) && mins > 0,
   );
-  if (validEntries.length > 0) {
-    return Object.fromEntries(validEntries.map(([k, v]) => [k, Math.round(v)]));
-  }
 
-  // Fallback for blocks created before per-date focusLogs were tracked
-  if (block.loggedMinutes > 0) {
+  if (validEntries.length > 0) {
+    for (const [k, v] of validEntries) {
+      perDate[k] = Math.round(v);
+    }
+  } else if (block.loggedMinutes > 0) {
+    // Fallback for blocks created before per-date focusLogs were tracked
     const fallbackDate =
       block.dateKey ||
       block.completedDates?.[block.completedDates.length - 1] ||
       isoTimestampToLocalDateKey(block.createdAt);
     if (fallbackDate) {
-      return { [fallbackDate]: block.loggedMinutes };
+      perDate[fallbackDate] = block.loggedMinutes;
     }
   }
 
-  return {};
+  // Count completed study/review blocks by their planned duration without double-counting
+  if (isStudyProgressBlock(block) && block.completedDates.length > 0) {
+    const plannedMinutes = Math.max(
+      0,
+      timeToMinutes(block.endTime) - timeToMinutes(block.startTime),
+    );
+    if (plannedMinutes > 0) {
+      for (const completedDate of block.completedDates) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(completedDate)) continue;
+        perDate[completedDate] = Math.max(perDate[completedDate] ?? 0, plannedMinutes);
+      }
+    }
+  }
+
+  return perDate;
 }
 
 export function formatMinutesReadable(totalMinutes: number): string {

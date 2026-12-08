@@ -200,4 +200,65 @@ describe("progressEngine", () => {
     });
     expect(customGoal.dailyGoalMinutes).toBe(90);
   });
+
+  it("counts completed study/review blocks without focus timer and ignores non-study blocks", () => {
+    const completedStudyBlock: FreeWindowBlock = {
+      id: "b-completed",
+      semesterId: "s1",
+      dayOfWeek: 3,
+      startTime: "14:00",
+      endTime: "15:15", // 75m planned
+      category: "study",
+      title: "Revisão Trauma",
+      recurrence: "once",
+      dateKey: "2026-08-19",
+      subjectId: "sub-1",
+      studyFormat: "questions",
+      examId: null,
+      reviewId: null,
+      subtypeLabel: "",
+      notes: "",
+      loggedMinutes: 0,
+      focusLogs: {},
+      completedDates: ["2026-08-19"],
+      createdAt: "2026-08-18T10:00:00Z",
+    };
+
+    const partialTimerBlock: FreeWindowBlock = {
+      ...completedStudyBlock,
+      id: "b-partial-timer",
+      startTime: "16:00",
+      endTime: "17:00", // 60m planned
+      studyFormat: "flashcards",
+      loggedMinutes: 25,
+      focusLogs: { "2026-08-19": 25 },
+      completedDates: ["2026-08-19"],
+    };
+
+    const workoutBlock: FreeWindowBlock = {
+      ...completedStudyBlock,
+      id: "b-workout",
+      category: "workout",
+      studyFormat: null,
+      title: "Academia",
+    };
+
+    expect(getBlockFocusMinutesByDate(completedStudyBlock)).toEqual({ "2026-08-19": 75 });
+    expect(getBlockFocusMinutesByDate(partialTimerBlock)).toEqual({ "2026-08-19": 60 });
+    expect(getBlockFocusMinutesByDate(workoutBlock)).toEqual({});
+
+    const summary = computeWeeklyProgress({
+      blocks: [completedStudyBlock, partialTimerBlock, workoutBlock],
+      reviews: [],
+      exams: [],
+      topics: [],
+      subjects: [],
+      todayKey: "2026-08-19",
+    });
+
+    expect(summary.totalWeekMinutes).toBe(135);
+    expect(summary.dailyBars.find((d) => d.dateKey === "2026-08-19")?.minutes).toBe(135);
+    expect(summary.formatBreakdown.find((f) => f.format === "questions")?.minutes).toBe(75);
+    expect(summary.formatBreakdown.find((f) => f.format === "flashcards")?.minutes).toBe(60);
+  });
 });

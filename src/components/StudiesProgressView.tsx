@@ -259,7 +259,7 @@ export function StudiesProgressView({
 
             {summary.formatBreakdown.every((item) => item.minutes === 0) ? (
               <p className="font-body text-body-md text-on-surface-secondary bg-surface-subtle border border-outline rounded-md p-md">
-                Registre minutos de foco nos blocos de estudo ou revisão para visualizar como seu tempo foi distribuído.
+                Conclua blocos de estudo na sua Grade ou registre minutos de foco para visualizar como seu tempo foi distribuído.
               </p>
             ) : (
               <>
