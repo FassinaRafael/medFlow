@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowUpRight,
+  BellRing,
   BookOpen,
   CalendarDays,
+  CalendarPlus,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -11,7 +13,7 @@ import {
   Sparkles,
   Stethoscope,
 } from "lucide-react";
-import { formatFullPtDate, parseDateKey, toDateKey } from "../lib/dateUtils";
+import { formatFullPtDate, formatShortPtDate, parseDateKey, toDateKey } from "../lib/dateUtils";
 import { buildMonthCalendarGrid } from "../lib/examPrepEngine";
 import { isBlockCompletedOnDate, resolveWindowContextForBlock } from "../lib/freeWindowEngine";
 import type {
@@ -22,6 +24,8 @@ import type {
   FreeWindowContext,
   PracticeLocation,
   Semester,
+  SpacedReview,
+  StudyTopic,
   Subject,
   WeekParity,
 } from "../types/domain";
@@ -33,12 +37,16 @@ interface MonthlyScheduleViewProps {
   locations: PracticeLocation[];
   exams: Exam[];
   freeWindowBlocks: FreeWindowBlock[];
+  reviews?: SpacedReview[];
+  topics?: StudyTopic[];
   isReadOnly: boolean;
   onOpenClassDetail: (cls: ClassSession, dateKey: string) => void;
   onOpenExamModal: (exam: Exam) => void;
   onPlanExamPrep: (exam: Exam) => void;
   onOpenWindowPlanner?: (context: FreeWindowContext) => void;
   onJumpToWeekDay?: (dayOfWeek: DayOfWeek, weekParity: WeekParity) => void;
+  onToggleReview?: (reviewId: string) => void;
+  onScheduleReviewInWindow?: (review: SpacedReview) => Promise<void>;
 }
 
 const WEEKDAY_HEADERS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"] as const;
@@ -50,12 +58,16 @@ export function MonthlyScheduleView({
   locations,
   exams,
   freeWindowBlocks,
+  reviews = [],
+  topics = [],
   isReadOnly,
   onOpenClassDetail,
   onOpenExamModal,
   onPlanExamPrep,
   onOpenWindowPlanner,
   onJumpToWeekDay,
+  onToggleReview,
+  onScheduleReviewInWindow,
 }: MonthlyScheduleViewProps) {
   const todayKey = toDateKey(new Date());
   const todayDate = parseDateKey(todayKey);
@@ -65,9 +77,11 @@ export function MonthlyScheduleView({
     monthIndex: todayDate.getMonth(),
   }));
   const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
+  const [busyReviewId, setBusyReviewId] = useState<string | null>(null);
 
   const subjectMap = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects]);
   const locationMap = useMemo(() => new Map(locations.map((l) => [l.id, l])), [locations]);
+  const topicMap = useMemo(() => new Map(topics.map((t) => [t.id, t])), [topics]);
 
   const grid = useMemo(
     () =>
@@ -79,8 +93,9 @@ export function MonthlyScheduleView({
         classes,
         exams,
         freeWindowBlocks,
+        reviews,
       }),
-    [cursor.year, cursor.monthIndex, todayKey, semester, classes, exams, freeWindowBlocks],
+    [cursor.year, cursor.monthIndex, todayKey, semester, classes, exams, freeWindowBlocks, reviews],
   );
 
   // Keep selected date inside visible month when navigating across months
@@ -144,14 +159,22 @@ export function MonthlyScheduleView({
           </div>
 
           <div className="flex items-center gap-sm flex-wrap">
-            <div className="flex items-center gap-md text-label-sm font-label text-on-surface-secondary">
+            <div className="flex flex-wrap items-center gap-md text-label-sm font-label text-on-surface-secondary">
               <span className="inline-flex items-center gap-xs">
                 <span className="w-2 h-2 rounded-full bg-warning" aria-hidden="true" />
                 Provas
               </span>
               <span className="inline-flex items-center gap-xs">
                 <span className="w-2 h-2 rounded-full bg-practice" aria-hidden="true" />
-                Prática quinz.
+                Práticas
+              </span>
+              <span className="inline-flex items-center gap-xs">
+                <span className="w-2 h-2 rounded-full bg-theory" aria-hidden="true" />
+                Teóricas
+              </span>
+              <span className="inline-flex items-center gap-xs">
+                <span className="w-2 h-2 rounded-full border-2 border-warning bg-warning-container" aria-hidden="true" />
+                Revisões
               </span>
               <span className="inline-flex items-center gap-xs">
                 <span className="w-2 h-2 rounded-full bg-primary" aria-hidden="true" />
@@ -202,8 +225,13 @@ export function MonthlyScheduleView({
                 {week.days.map((day) => {
                   const isSelected = selectedDay?.dateKey === day.dateKey;
                   const hasExam = day.exams.length > 0;
-                  const hasPractice = day.fortnightlyPractices.length > 0;
+                  const hasPractice = day.practiceClasses.length > 0;
+                  const hasTheory = day.theoryClasses.length > 0;
+                  const hasReviews = day.reviews.length > 0;
                   const hasBlocks = day.plannedBlocks.length > 0;
+
+                  const firstPractice = day.practiceClasses[0];
+                  const firstTheory = day.theoryClasses[0];
 
                   return (
                     <button
@@ -239,6 +267,15 @@ export function MonthlyScheduleView({
                         {hasPractice ? (
                           <span className="w-1.5 h-1.5 rounded-full bg-practice" aria-hidden="true" />
                         ) : null}
+                        {hasTheory ? (
+                          <span className="w-1.5 h-1.5 rounded-full bg-theory" aria-hidden="true" />
+                        ) : null}
+                        {hasReviews ? (
+                          <span
+                            className="w-1.5 h-1.5 rounded-full border border-warning bg-warning-container"
+                            aria-hidden="true"
+                          />
+                        ) : null}
                         {hasBlocks ? (
                           <span className="w-1.5 h-1.5 rounded-full bg-primary" aria-hidden="true" />
                         ) : null}
@@ -257,17 +294,25 @@ export function MonthlyScheduleView({
                             </span>
                           );
                         })}
-                        {day.fortnightlyPractices.slice(0, 1).map((cls) => {
-                          const sub = subjectMap.get(cls.subjectId);
-                          return (
-                            <span
-                              key={cls.id}
-                              className="px-1 py-[1px] rounded-sm bg-practice-container text-on-practice-container font-label text-[10px] truncate"
-                            >
-                              {sub?.name ?? "Prática"}
-                            </span>
-                          );
-                        })}
+                        {firstPractice ? (
+                          <span className="px-1 py-[1px] rounded-sm bg-practice-container text-on-practice-container font-label text-[10px] truncate tabular-nums">
+                            {subjectMap.get(firstPractice.subjectId)?.name ?? "Prática"}
+                            {day.practiceClasses.length > 1
+                              ? ` +${day.practiceClasses.length - 1}`
+                              : ""}
+                          </span>
+                        ) : null}
+                        {firstTheory ? (
+                          <span className="px-1 py-[1px] rounded-sm bg-theory-container text-theory font-label text-[10px] truncate tabular-nums">
+                            {subjectMap.get(firstTheory.subjectId)?.name ?? "Teórica"}
+                            {day.theoryClasses.length > 1 ? ` +${day.theoryClasses.length - 1}` : ""}
+                          </span>
+                        ) : null}
+                        {hasReviews ? (
+                          <span className="px-1 py-[1px] rounded-sm bg-warning-container/60 border border-warning/30 text-warning font-label text-[10px] truncate tabular-nums">
+                            {day.reviews.length} rev.
+                          </span>
+                        ) : null}
                         {hasBlocks ? (
                           <span className="px-1 py-[1px] rounded-sm bg-primary-container text-primary font-label text-[10px] truncate tabular-nums">
                             {day.plannedBlocks.length} estudo{day.plannedBlocks.length === 1 ? "" : "s"}
@@ -321,9 +366,10 @@ export function MonthlyScheduleView({
 
           {selectedDay.exams.length === 0 &&
           selectedDay.classes.length === 0 &&
+          selectedDay.reviews.length === 0 &&
           selectedDay.plannedBlocks.length === 0 ? (
             <p className="font-body text-body-md text-on-surface-secondary bg-surface-subtle border border-outline rounded-md p-md">
-              Nenhuma aula, prova ou bloco planejado para esta data.
+              Nenhuma aula, prova, revisão ou bloco planejado para esta data.
             </p>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-sm">
@@ -408,6 +454,87 @@ export function MonthlyScheduleView({
                       {loc?.name ?? cls.roomOrObs}
                     </p>
                   </button>
+                );
+              })}
+
+              {/* Spaced Reviews */}
+              {selectedDay.reviews.map((review) => {
+                const topic = topicMap.get(review.topicId);
+                const sub = topic ? subjectMap.get(topic.subjectId) : undefined;
+                const isDone = review.completedAt !== null;
+                const scheduledBlock = freeWindowBlocks.find((b) => b.reviewId === review.id);
+
+                return (
+                  <div
+                    key={review.id}
+                    className="min-w-0 bg-warning-container/25 border border-warning/30 rounded-md p-md flex flex-col gap-xs"
+                  >
+                    <div className="flex items-start justify-between gap-sm">
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={isDone}
+                        disabled={isReadOnly || !onToggleReview}
+                        onClick={() => {
+                          if (!isReadOnly && onToggleReview) onToggleReview(review.id);
+                        }}
+                        className={`text-left flex items-start gap-sm min-w-0 flex-1 ${
+                          isReadOnly || !onToggleReview ? "cursor-default" : "hover:opacity-85"
+                        }`}
+                      >
+                        <span
+                          className={`mt-0.5 w-4 h-4 rounded-full flex items-center justify-center shrink-0 border-2 ${
+                            isDone
+                              ? "border-primary bg-primary"
+                              : "border-warning bg-surface-card"
+                          }`}
+                        >
+                          {isDone ? (
+                            <Check className="w-2.5 h-2.5 text-on-primary" strokeWidth={2} aria-hidden="true" />
+                          ) : null}
+                        </span>
+                        <div className="flex flex-col gap-xxs min-w-0">
+                          <span className="inline-flex items-center gap-xs font-label text-label-sm text-warning">
+                            <BellRing className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                            <span>Revisão D+{review.intervalDays}</span>
+                          </span>
+                          <p
+                            className={`font-title text-title-md truncate ${
+                              isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
+                            }`}
+                          >
+                            {topic?.title ?? "Tema de estudo"}
+                          </p>
+                          <p className="font-body text-body-md text-on-surface-secondary truncate">
+                            {sub?.name ?? "Disciplina"}
+                          </p>
+                        </div>
+                      </button>
+
+                      {!isDone && !isReadOnly ? (
+                        scheduledBlock ? (
+                          <span className="shrink-0 px-xs py-xxs rounded-full bg-primary-container text-primary font-label text-[11px] tabular-nums">
+                            Na Grade · {formatShortPtDate(scheduledBlock.dateKey ?? selectedDay.dateKey)}
+                          </span>
+                        ) : onScheduleReviewInWindow ? (
+                          <button
+                            type="button"
+                            disabled={busyReviewId === review.id}
+                            onClick={() => {
+                              setBusyReviewId(review.id);
+                              void onScheduleReviewInWindow(review).finally(() =>
+                                setBusyReviewId((prev) => (prev === review.id ? null : prev)),
+                              );
+                            }}
+                            className="shrink-0 inline-flex items-center gap-xs px-sm py-xs min-h-[34px] rounded-md bg-surface-card border border-outline font-label text-label-sm text-primary hover:bg-primary-container disabled:opacity-45"
+                          >
+                            <CalendarPlus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                            <span>Encaixar</span>
+                          </button>
+                        ) : null
+                      ) : null}
+                    </div>
+                  </div>
                 );
               })}
 

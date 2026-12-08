@@ -57,7 +57,10 @@ export interface MonthCalendarDay {
   weekParity: WeekParity;
   exams: Exam[];
   classes: ClassSession[];
+  practiceClasses: ClassSession[];
+  theoryClasses: ClassSession[];
   fortnightlyPractices: ClassSession[];
+  reviews: SpacedReview[];
   plannedBlocks: FreeWindowBlock[];
 }
 
@@ -98,8 +101,18 @@ export function buildMonthCalendarGrid(params: {
   classes: ClassSession[];
   exams: Exam[];
   freeWindowBlocks: FreeWindowBlock[];
+  reviews?: SpacedReview[];
 }): MonthCalendarGrid {
-  const { year, monthIndex, todayKey, semester, classes, exams, freeWindowBlocks } = params;
+  const {
+    year,
+    monthIndex,
+    todayKey,
+    semester,
+    classes,
+    exams,
+    freeWindowBlocks,
+    reviews = [],
+  } = params;
 
   const firstOfMonth = new Date(year, monthIndex, 1, 12, 0, 0, 0);
   const firstIso = getIsoWeekday(firstOfMonth);
@@ -122,6 +135,20 @@ export function buildMonthCalendarGrid(params: {
     examsByDate.set(exam.examDate, list);
   }
 
+  const reviewsByDate = new Map<string, SpacedReview[]>();
+  for (const rev of reviews) {
+    const list = reviewsByDate.get(rev.dueDate) ?? [];
+    list.push(rev);
+    reviewsByDate.set(rev.dueDate, list);
+  }
+  for (const list of reviewsByDate.values()) {
+    list.sort((a, b) => {
+      const aDone = a.completedAt !== null ? 1 : 0;
+      const bDone = b.completedAt !== null ? 1 : 0;
+      return aDone - bDone || a.intervalDays - b.intervalDays;
+    });
+  }
+
   const weeks: MonthCalendarWeek[] = [];
 
   for (let offset = 0; offset < totalDays; offset += 7) {
@@ -138,9 +165,9 @@ export function buildMonthCalendarGrid(params: {
 
       const dayClasses =
         dayOfWeek <= 5 ? getClassesForDay(classes, dayOfWeek as DayOfWeek, weekParity) : [];
-      const fortnightlyPractices = dayClasses.filter(
-        (c) => c.classType === "practice" && c.frequency !== "weekly",
-      );
+      const practiceClasses = dayClasses.filter((c) => c.classType === "practice");
+      const theoryClasses = dayClasses.filter((c) => c.classType === "theory");
+      const fortnightlyPractices = practiceClasses.filter((c) => c.frequency !== "weekly");
 
       const plannedBlocks =
         semester && dayOfWeek <= 5
@@ -163,7 +190,10 @@ export function buildMonthCalendarGrid(params: {
         weekParity,
         exams: examsByDate.get(dateKey) ?? [],
         classes: dayClasses,
+        practiceClasses,
+        theoryClasses,
         fortnightlyPractices,
+        reviews: reviewsByDate.get(dateKey) ?? [],
         plannedBlocks,
       });
     }
@@ -455,9 +485,10 @@ export function suggestNextFreeBlockForReview(params: {
   }
 
   const targetDuration = Math.max(30, Math.min(90, durationMinutes));
+  const baseDateKey = review.dueDate > todayKey ? review.dueDate : todayKey;
 
   for (let offset = 0; offset <= 7; offset += 1) {
-    const dateKey = addDays(todayKey, offset);
+    const dateKey = addDays(baseDateKey, offset);
     const isoDay = getIsoWeekday(parseDateKey(dateKey));
     if (isoDay > 5) continue;
 
@@ -502,7 +533,7 @@ export function suggestNextFreeBlockForReview(params: {
 
       for (const gap of freeGaps) {
         let slotStart = gap.start;
-        if (offset === 0 && minStartTimeToday) {
+        if (dateKey === todayKey && minStartTimeToday) {
           slotStart = Math.max(slotStart, timeToMinutes(minStartTimeToday));
         }
 

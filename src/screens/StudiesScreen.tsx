@@ -1,11 +1,18 @@
 import { useState } from "react";
 import { CalendarPlus, Check, Plus, ScanLine, Sparkles } from "lucide-react";
 import { computeSubjectAttendanceStats } from "../lib/attendanceEngine";
-import { formatShortPtDate, toDateKey } from "../lib/dateUtils";
+import {
+  diffCalendarDays,
+  formatShortPtDate,
+  getIsoWeekday,
+  parseDateKey,
+  toDateKey,
+} from "../lib/dateUtils";
 import {
   getDaysUntilExam,
   getDueReviewsForDate,
   getExamUrgencyVariant,
+  getUpcomingWeekReviews,
   sortUpcomingExams,
 } from "../lib/studyEngine";
 import type {
@@ -74,6 +81,143 @@ export function StudiesScreen({
   const upcomingExams = sortUpcomingExams(exams, todayKey);
   const dueReviews = getDueReviewsForDate(reviews, todayKey);
   const pendingCount = dueReviews.filter((r) => r.completedAt === null).length;
+  const upcomingWeekReviews = getUpcomingWeekReviews(reviews, todayKey, 7);
+  const upcomingPendingCount = upcomingWeekReviews.filter((r) => r.completedAt === null).length;
+
+  const SHORT_ISO_WEEKDAY = ["", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"] as const;
+
+  const renderReviewCard = (review: SpacedReview, mode: "today" | "week") => {
+    const topic = topicMap.get(review.topicId);
+    const subject = topic ? subjectMap.get(topic.subjectId) : undefined;
+    const isDone = review.completedAt !== null;
+    const isOverdue = mode === "today" && !isDone && review.dueDate < todayKey;
+    const daysAhead = diffCalendarDays(todayKey, review.dueDate);
+    const isoDay = getIsoWeekday(parseDateKey(review.dueDate));
+    const dayBadgeLabel =
+      daysAhead === 1
+        ? "Amanhã"
+        : `${SHORT_ISO_WEEKDAY[isoDay] ?? ""} · ${formatShortPtDate(review.dueDate)}`;
+    const scheduledBlock = freeWindowBlocks.find((b) => b.reviewId === review.id);
+
+    return (
+      <div
+        key={review.id}
+        className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col"
+      >
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={isDone}
+          disabled={isReadOnly}
+          aria-label={`Marcar ${topic?.title ?? "revisão"} como revisado`}
+          onClick={() => {
+            if (!isReadOnly) onToggleReview(review.id);
+          }}
+          className={`w-full text-left p-md min-h-[52px] flex items-center gap-md transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+            isReadOnly ? "opacity-75 cursor-not-allowed" : "hover:bg-surface-subtle"
+          }`}
+        >
+          <span
+            className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors duration-120 ease-out ${
+              isDone
+                ? "border-2 border-primary bg-primary"
+                : "border-2 border-outline-dashed bg-surface-card"
+            }`}
+          >
+            {isDone ? (
+              <Check className="w-3 h-3 text-on-primary" strokeWidth={1.75} aria-hidden="true" />
+            ) : null}
+          </span>
+          <div className="flex-1 flex flex-col gap-xs min-w-0">
+            <h3
+              className={`font-body text-body-medium truncate ${
+                isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
+              }`}
+            >
+              {topic?.title ?? "Tópico de estudo"}
+            </h3>
+            <div className="flex flex-wrap items-center gap-sm">
+              <span className="font-label text-label-sm text-on-surface-secondary">
+                {subject?.name ?? "Disciplina"}
+              </span>
+              <span className="inline-flex items-center px-sm py-xs rounded-full bg-warning-container text-warning font-label text-label-sm tabular-nums">
+                Revisão {review.intervalDays}d
+              </span>
+              {mode === "week" ? (
+                <span className="inline-flex items-center px-sm py-xs rounded-full bg-surface-subtle border border-outline font-label text-label-sm text-on-surface-secondary tabular-nums">
+                  {dayBadgeLabel}
+                </span>
+              ) : null}
+              {isOverdue ? (
+                <span className="inline-flex items-center px-sm py-xs rounded-full bg-error-container text-error font-label text-label-sm">
+                  Atrasada
+                </span>
+              ) : null}
+            </div>
+          </div>
+        </button>
+
+        {!isDone && !isReadOnly && (onRescheduleReview || onScheduleReviewInWindow) ? (
+          <div className="px-md py-xs bg-surface-subtle/60 border-t border-outline/60 flex items-center justify-between gap-xs flex-wrap">
+            {onRescheduleReview ? (
+              <div className="flex items-center gap-xs">
+                <button
+                  type="button"
+                  disabled={busyReviewId === review.id}
+                  onClick={() => {
+                    setBusyReviewId(review.id);
+                    void onRescheduleReview(review.id, 1).finally(() =>
+                      setBusyReviewId((prev) => (prev === review.id ? null : prev)),
+                    );
+                  }}
+                  className="min-h-[30px] px-sm rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
+                >
+                  +1d
+                </button>
+                <button
+                  type="button"
+                  disabled={busyReviewId === review.id}
+                  onClick={() => {
+                    setBusyReviewId(review.id);
+                    void onRescheduleReview(review.id, 3).finally(() =>
+                      setBusyReviewId((prev) => (prev === review.id ? null : prev)),
+                    );
+                  }}
+                  className="min-h-[30px] px-sm rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
+                >
+                  +3d
+                </button>
+              </div>
+            ) : (
+              <span />
+            )}
+
+            {scheduledBlock ? (
+              <span className="px-sm py-xxs rounded-full bg-primary-container text-primary font-label text-label-sm tabular-nums">
+                Na Grade · {scheduledBlock.dateKey ? `${formatShortPtDate(scheduledBlock.dateKey)} ` : ""}
+                {scheduledBlock.startTime}
+              </span>
+            ) : onScheduleReviewInWindow ? (
+              <button
+                type="button"
+                disabled={busyReviewId === review.id}
+                onClick={() => {
+                  setBusyReviewId(review.id);
+                  void onScheduleReviewInWindow(review).finally(() =>
+                    setBusyReviewId((prev) => (prev === review.id ? null : prev)),
+                  );
+                }}
+                className="inline-flex items-center gap-xs min-h-[30px] px-sm rounded-sm bg-primary-container text-primary font-label text-label-sm hover:opacity-85 disabled:opacity-45"
+              >
+                <CalendarPlus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>Encaixar na Grade</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    );
+  };
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -324,10 +468,11 @@ export function StudiesScreen({
           </div>
         </section>
 
-        {/* Corpo em 2 Colunas no lg: (45% Para Revisar Hoje | 55% Disciplinas) */}
-        <div className="flex flex-col gap-lg lg:grid lg:grid-cols-[45fr_55fr] lg:gap-xl lg:items-start">
-          {/* Esquerda: Para Revisar Hoje */}
-          <section aria-labelledby="section-spaced-review" className="flex flex-col gap-sm">
+        {/* Corpo em 2 Colunas no lg: (45% Para Revisar | 55% Disciplinas) */}
+        <div className="flex flex-col gap-lg lg:grid lg:grid-cols-[minmax(0,45fr)_minmax(0,55fr)] lg:gap-xl lg:items-start">
+          {/* Esquerda: Para Revisar Hoje + Próximas da Semana */}
+          <div className="flex flex-col gap-lg min-w-0">
+          <section aria-labelledby="section-spaced-review" className="flex flex-col gap-sm min-w-0">
             <div className="flex items-center justify-between">
               <h2 id="section-spaced-review" className="font-title text-title-md text-on-surface">
                 Para Revisar Hoje
@@ -361,137 +506,37 @@ export function StudiesScreen({
               </article>
             ) : (
               <div className="flex flex-col gap-sm">
-                {dueReviews.map((review) => {
-                  const topic = topicMap.get(review.topicId);
-                  const subject = topic ? subjectMap.get(topic.subjectId) : undefined;
-                  const isDone = review.completedAt !== null;
-                  const isOverdue = !isDone && review.dueDate < todayKey;
-                  const scheduledBlock = freeWindowBlocks.find((b) => b.reviewId === review.id);
-
-                  return (
-                    <div
-                      key={review.id}
-                      className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col"
-                    >
-                      <button
-                        type="button"
-                        role="checkbox"
-                        aria-checked={isDone}
-                        disabled={isReadOnly}
-                        aria-label={`Marcar ${topic?.title ?? "revisão"} como revisado`}
-                        onClick={() => {
-                          if (!isReadOnly) onToggleReview(review.id);
-                        }}
-                        className={`w-full text-left p-md min-h-[52px] flex items-center gap-md transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                          isReadOnly
-                            ? "opacity-75 cursor-not-allowed"
-                            : "hover:bg-surface-subtle"
-                        }`}
-                      >
-                        <span
-                          className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors duration-120 ease-out ${
-                            isDone
-                              ? "border-2 border-primary bg-primary"
-                              : "border-2 border-outline-dashed bg-surface-card"
-                          }`}
-                        >
-                          {isDone ? (
-                            <Check
-                              className="w-3 h-3 text-on-primary"
-                              strokeWidth={1.75}
-                              aria-hidden="true"
-                            />
-                          ) : null}
-                        </span>
-                        <div className="flex-1 flex flex-col gap-xs min-w-0">
-                          <h3
-                            className={`font-body text-body-medium truncate ${
-                              isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
-                            }`}
-                          >
-                            {topic?.title ?? "Tópico de estudo"}
-                          </h3>
-                          <div className="flex flex-wrap items-center gap-sm">
-                            <span className="font-label text-label-sm text-on-surface-secondary">
-                              {subject?.name ?? "Disciplina"}
-                            </span>
-                            <span className="inline-flex items-center px-sm py-xs rounded-full bg-warning-container text-warning font-label text-label-sm tabular-nums">
-                              Revisão {review.intervalDays}d
-                            </span>
-                            {isOverdue ? (
-                              <span className="inline-flex items-center px-sm py-xs rounded-full bg-error-container text-error font-label text-label-sm">
-                                Atrasada
-                              </span>
-                            ) : null}
-                          </div>
-                        </div>
-                      </button>
-
-                      {!isDone && !isReadOnly && (onRescheduleReview || onScheduleReviewInWindow) ? (
-                        <div className="px-md py-xs bg-surface-subtle/60 border-t border-outline/60 flex items-center justify-between gap-xs flex-wrap">
-                          {onRescheduleReview ? (
-                            <div className="flex items-center gap-xs">
-                              <button
-                                type="button"
-                                disabled={busyReviewId === review.id}
-                                onClick={() => {
-                                  setBusyReviewId(review.id);
-                                  void onRescheduleReview(review.id, 1).finally(() =>
-                                    setBusyReviewId((prev) => (prev === review.id ? null : prev)),
-                                  );
-                                }}
-                                className="min-h-[30px] px-sm rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
-                              >
-                                +1d
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busyReviewId === review.id}
-                                onClick={() => {
-                                  setBusyReviewId(review.id);
-                                  void onRescheduleReview(review.id, 3).finally(() =>
-                                    setBusyReviewId((prev) => (prev === review.id ? null : prev)),
-                                  );
-                                }}
-                                className="min-h-[30px] px-sm rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
-                              >
-                                +3d
-                              </button>
-                            </div>
-                          ) : <span />}
-
-                          {scheduledBlock ? (
-                            <span className="px-sm py-xxs rounded-full bg-primary-container text-primary font-label text-label-sm tabular-nums">
-                              Na Grade · {scheduledBlock.dateKey ? `${formatShortPtDate(scheduledBlock.dateKey)} ` : ""}
-                              {scheduledBlock.startTime}
-                            </span>
-                          ) : onScheduleReviewInWindow ? (
-                            <button
-                              type="button"
-                              disabled={busyReviewId === review.id}
-                              onClick={() => {
-                                setBusyReviewId(review.id);
-                                void onScheduleReviewInWindow(review).finally(() =>
-                                  setBusyReviewId((prev) => (prev === review.id ? null : prev)),
-                                );
-                              }}
-                              className="inline-flex items-center gap-xs min-h-[30px] px-sm rounded-sm bg-primary-container text-primary font-label text-label-sm hover:opacity-85 disabled:opacity-45"
-                            >
-                              <CalendarPlus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                              <span>Encaixar na Grade</span>
-                            </button>
-                          ) : null}
-                        </div>
-                      ) : null}
-                    </div>
-                  );
-                })}
+                {dueReviews.map((review) => renderReviewCard(review, "today"))}
               </div>
             )}
           </section>
 
+          {upcomingWeekReviews.length > 0 ? (
+            <section aria-labelledby="section-upcoming-week-reviews" className="flex flex-col gap-sm min-w-0">
+              <div className="flex items-center justify-between">
+                <h2
+                  id="section-upcoming-week-reviews"
+                  className="font-title text-title-md text-on-surface"
+                >
+                  Próximas da Semana (7 dias)
+                </h2>
+                <span
+                  role="status"
+                  className="inline-flex items-center justify-center min-w-[20px] h-5 px-xs rounded-full bg-surface-subtle border border-outline font-label text-label-sm text-on-surface-secondary tabular-nums"
+                >
+                  {upcomingPendingCount}
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-sm">
+                {upcomingWeekReviews.map((review) => renderReviewCard(review, "week"))}
+              </div>
+            </section>
+          ) : null}
+          </div>
+
           {/* Direita: Grid de Disciplinas */}
-          <section aria-labelledby="section-subjects" className="flex flex-col gap-sm">
+          <section aria-labelledby="section-subjects" className="flex flex-col gap-sm min-w-0">
             <div className="flex items-center justify-between">
               <h2 id="section-subjects" className="font-title text-title-md text-on-surface">
                 Disciplinas{semester ? ` · ${semester.shortName}` : ""}

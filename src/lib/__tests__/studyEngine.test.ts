@@ -5,6 +5,7 @@ import {
   getDaysUntilExam,
   getDueReviewsForDate,
   getExamUrgencyVariant,
+  getUpcomingWeekReviews,
   isoTimestampToLocalDateKey,
   sortUpcomingExams,
 } from "../studyEngine";
@@ -116,5 +117,61 @@ describe("studyEngine", () => {
       localTodayKey,
     );
     expect(due.map((r) => r.id)).toEqual(["r-late"]);
+  });
+
+  it("returns upcoming week reviews (D+1..D+7) sorted chronologically while excluding today/completed-today and D+15", () => {
+    const reviews = [
+      {
+        id: "r-overdue",
+        semesterId: "s1",
+        topicId: "t1",
+        intervalDays: 1 as const,
+        dueDate: "2026-08-09",
+        completedAt: null,
+      },
+      {
+        id: "r-today",
+        semesterId: "s1",
+        topicId: "t1",
+        intervalDays: 1 as const,
+        dueDate: "2026-08-10",
+        completedAt: null,
+      },
+      {
+        id: "r-done-today-rescheduled",
+        semesterId: "s1",
+        topicId: "t1",
+        intervalDays: 1 as const,
+        dueDate: "2026-08-12",
+        completedAt: "2026-08-10T14:00:00.000Z",
+      },
+      {
+        id: "r-d7",
+        semesterId: "s1",
+        topicId: "t1",
+        intervalDays: 7 as const,
+        dueDate: "2026-08-17",
+        completedAt: null,
+      },
+      {
+        id: "r-d1",
+        semesterId: "s1",
+        topicId: "t1",
+        intervalDays: 1 as const,
+        dueDate: "2026-08-11",
+        completedAt: null,
+      },
+      {
+        id: "r-d15",
+        semesterId: "s1",
+        topicId: "t1",
+        intervalDays: 15 as const,
+        dueDate: "2026-08-25",
+        completedAt: null,
+      },
+    ];
+
+    const upcoming = getUpcomingWeekReviews(reviews, "2026-08-10", 7);
+    expect(upcoming.map((r) => r.id)).toEqual(["r-d1", "r-d7"]);
   });
 });

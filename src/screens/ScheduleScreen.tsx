@@ -46,6 +46,8 @@ import type {
   FreeWindowContext,
   PracticeLocation,
   Semester,
+  SpacedReview,
+  StudyTopic,
   Subject,
   WeekParity,
 } from "../types/domain";
@@ -65,6 +67,10 @@ interface ScheduleScreenProps {
   locations: PracticeLocation[];
   exams?: Exam[];
   freeWindowBlocks: FreeWindowBlock[];
+  reviews?: SpacedReview[];
+  topics?: StudyTopic[];
+  onToggleReview?: (reviewId: string) => void;
+  onScheduleReviewInWindow?: (review: SpacedReview) => Promise<void>;
   onOpenAddClass: () => void;
   onOpenClassDetail: (cls: ClassSession, dateKey: string) => void;
   onOpenWindowPlanner: (context: FreeWindowContext) => void;
@@ -92,6 +98,10 @@ export function ScheduleScreen({
   locations,
   exams = [],
   freeWindowBlocks,
+  reviews = [],
+  topics = [],
+  onToggleReview,
+  onScheduleReviewInWindow,
   onOpenAddClass,
   onOpenClassDetail,
   onOpenWindowPlanner,
@@ -405,6 +415,8 @@ export function ScheduleScreen({
             locations={locations}
             exams={exams}
             freeWindowBlocks={freeWindowBlocks}
+            reviews={reviews}
+            topics={topics}
             isReadOnly={isArchived}
             onOpenClassDetail={onOpenClassDetail}
             onOpenExamModal={(ex) => {
@@ -418,6 +430,8 @@ export function ScheduleScreen({
               }
             }}
             onOpenWindowPlanner={onOpenWindowPlanner}
+            onToggleReview={onToggleReview}
+            onScheduleReviewInWindow={onScheduleReviewInWindow}
             onJumpToWeekDay={(day, parity) => {
               setViewedWeekParity(parity);
               onSelectDay(day);

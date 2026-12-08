@@ -59,6 +59,30 @@ export function getPendingReviewsCount(
   return reviews.filter((r) => r.completedAt === null && r.dueDate <= todayKey).length;
 }
 
+export function getUpcomingWeekReviews(
+  reviews: SpacedReview[],
+  todayKey: string,
+  daysAhead = 7,
+): SpacedReview[] {
+  const endKey = addDays(todayKey, daysAhead);
+  return reviews
+    .filter((r) => {
+      if (r.dueDate <= todayKey || r.dueDate > endKey) return false;
+      if (r.completedAt !== null && isoTimestampToLocalDateKey(r.completedAt) === todayKey) {
+        return false;
+      }
+      return true;
+    })
+    .slice()
+    .sort((a, b) => {
+      const dateCmp = a.dueDate.localeCompare(b.dueDate);
+      if (dateCmp !== 0) return dateCmp;
+      const aDone = a.completedAt !== null ? 1 : 0;
+      const bDone = b.completedAt !== null ? 1 : 0;
+      return aDone - bDone;
+    });
+}
+
 export function getDaysUntilExam(examDate: string, todayKey: string): number {
   return diffCalendarDays(todayKey, examDate);
 }

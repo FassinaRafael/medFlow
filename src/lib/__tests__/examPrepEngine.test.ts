@@ -418,4 +418,100 @@ describe("examPrepEngine", () => {
     // Exam on Monday 2026-08-24 -> skips Sun/Sat back to Friday 2026-08-21
     expect(getDefaultPrepDateKey("2026-08-24", "2026-08-18")).toBe("2026-08-21");
   });
+
+  it("populates theoryClasses, practiceClasses (weekly + fortnightly), and spaced reviews including weekends in monthly grid", () => {
+    const classes: ClassSession[] = [
+      {
+        id: "c-prac-weekly",
+        semesterId: "sem-1",
+        subjectId: "sub-1",
+        locationId: "loc-1",
+        dayOfWeek: 1,
+        startTime: "08:00",
+        endTime: "10:00",
+        classType: "practice",
+        groupLabel: "Subgrupo 3",
+        frequency: "weekly",
+        roomOrObs: "",
+      },
+      {
+        id: "c-theo-weekly",
+        semesterId: "sem-1",
+        subjectId: "sub-2",
+        locationId: null,
+        dayOfWeek: 1,
+        startTime: "14:00",
+        endTime: "16:00",
+        classType: "theory",
+        groupLabel: "TODOS",
+        frequency: "weekly",
+        roomOrObs: "Sala 101",
+      },
+    ];
+    const reviews: SpacedReview[] = [
+      {
+        id: "rev-mon",
+        semesterId: "sem-1",
+        topicId: "top-1",
+        intervalDays: 1,
+        dueDate: "2026-08-17",
+        completedAt: null,
+      },
+      {
+        id: "rev-sat",
+        semesterId: "sem-1",
+        topicId: "top-1",
+        intervalDays: 7,
+        dueDate: "2026-08-22", // Saturday
+        completedAt: null,
+      },
+    ];
+
+    const grid = buildMonthCalendarGrid({
+      year: 2026,
+      monthIndex: 7,
+      todayKey: "2026-08-17",
+      semester,
+      classes,
+      exams: [],
+      freeWindowBlocks: [],
+      reviews,
+    });
+
+    const allDays = grid.weeks.flatMap((w) => w.days);
+    const aug17 = allDays.find((d) => d.dateKey === "2026-08-17");
+    expect(aug17?.practiceClasses).toHaveLength(1);
+    expect(aug17?.theoryClasses).toHaveLength(1);
+    expect(aug17?.reviews.map((r) => r.id)).toEqual(["rev-mon"]);
+
+    const aug22 = allDays.find((d) => d.dateKey === "2026-08-22");
+    expect(aug22?.dayOfWeek).toBe(6);
+    expect(aug22?.reviews.map((r) => r.id)).toEqual(["rev-sat"]);
+  });
+
+  it("schedules a future review on its dueDate (or next weekday) instead of todayKey", () => {
+    // todayKey = Tue 2026-08-18; review dueDate = Thu 2026-08-20
+    const futureReview: SpacedReview = {
+      id: "rev-future",
+      semesterId: "sem-1",
+      topicId: "top-1",
+      intervalDays: 7,
+      dueDate: "2026-08-20",
+      completedAt: null,
+    };
+
+    const block = suggestNextFreeBlockForReview({
+      review: futureReview,
+      topicTitle: "Insuficiência Cardíaca",
+      subjectId: "sub-1",
+      semester,
+      classes: [],
+      existingBlocks: [],
+      todayKey: "2026-08-18",
+    });
+
+    expect(block).not.toBeNull();
+    expect(block?.dateKey).toBe("2026-08-20");
+    expect(block?.dayOfWeek).toBe(4);
+  });
 });

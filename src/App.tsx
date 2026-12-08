@@ -825,6 +825,10 @@ export function App() {
                 locations={locations}
                 exams={currentExams}
                 freeWindowBlocks={currentFreeBlocks}
+                reviews={currentReviews}
+                topics={currentTopics}
+                onToggleReview={handleToggleReview}
+                onScheduleReviewInWindow={handleScheduleReviewInWindow}
                 onOpenAddClass={() => {
                   setEditingClass(null);
                   setClassModalOpen(true);
