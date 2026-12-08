@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, Plus, ScanLine, Search, Trash2 } from "lucide-react";
+import { BookPlus, ChevronDown, Plus, ScanLine, Search, Trash2 } from "lucide-react";
 import { useDismissable } from "../hooks/useDismissable";
 import { formatShortPtDate } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
@@ -15,6 +15,7 @@ interface PracticeNotesScreenProps {
     payload: Omit<FieldNote, "id" | "createdAt"> & { id?: string; createdAt?: string },
   ) => Promise<FieldNote>;
   onDeleteNote: (noteId: string) => Promise<void>;
+  onConvertNoteToTopic?: (note: FieldNote) => void;
   onCreateSemester?: () => void;
   onStartImport?: () => void;
 }
@@ -27,6 +28,7 @@ export function PracticeNotesScreen({
   onOpenNoteModal,
   onSaveNote,
   onDeleteNote,
+  onConvertNoteToTopic,
   onCreateSemester,
   onStartImport,
 }: PracticeNotesScreenProps) {
@@ -706,6 +708,28 @@ export function PracticeNotesScreen({
                   />
                   <span>#pesquisar</span>
                 </label>
+
+                {onConvertNoteToTopic && (draftResearchLater || activeNote.tags.includes("pesquisar")) ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      flushPendingInlineSave();
+                      onConvertNoteToTopic({
+                        ...activeNote,
+                        title: draftTitle.trim() || activeNote.title,
+                        content: draftContent,
+                        semesterId: draftSemesterId || activeNote.semesterId,
+                        locationId: draftLocationId || null,
+                        researchLater: draftResearchLater,
+                        tags: parseTags(draftTagsRaw, draftResearchLater),
+                      });
+                    }}
+                    className="inline-flex items-center gap-xs px-sm py-xs min-h-[34px] rounded-full bg-primary-container text-primary font-label text-label-sm hover:opacity-85 transition-opacity"
+                  >
+                    <BookPlus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Virar tema de estudo</span>
+                  </button>
+                ) : null}
               </div>
 
               <span

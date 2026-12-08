@@ -8,15 +8,22 @@ interface StudyTopicModalProps {
   open: boolean;
   semesterId: string;
   defaultSubjectId?: string;
+  defaultTitle?: string;
+  sourceNoteTitle?: string;
   subjects: Subject[];
   onClose: () => void;
-  onSave: (payload: Omit<StudyTopic, "id">) => Promise<void>;
+  onSave: (
+    payload: Omit<StudyTopic, "id">,
+    options?: { resolveSourceNote?: boolean },
+  ) => Promise<void>;
 }
 
 export function StudyTopicModal({
   open,
   semesterId,
   defaultSubjectId,
+  defaultTitle,
+  sourceNoteTitle,
   subjects,
   onClose,
   onSave,
@@ -24,16 +31,22 @@ export function StudyTopicModal({
   const [subjectId, setSubjectId] = useState("");
   const [title, setTitle] = useState("");
   const [studiedAt, setStudiedAt] = useState(toDateKey(new Date()));
+  const [resolveSourceNote, setResolveSourceNote] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setSubjectId(defaultSubjectId || subjects[0]?.id || "");
-    setTitle("");
+    setSubjectId(
+      defaultSubjectId && subjects.some((s) => s.id === defaultSubjectId)
+        ? defaultSubjectId
+        : (subjects[0]?.id ?? ""),
+    );
+    setTitle(defaultTitle ?? "");
     setStudiedAt(toDateKey(new Date()));
+    setResolveSourceNote(Boolean(sourceNoteTitle));
     setError(null);
-  }, [open, defaultSubjectId, subjects]);
+  }, [open, defaultSubjectId, defaultTitle, sourceNoteTitle, subjects]);
 
   const handleSubmit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -49,12 +62,15 @@ export function StudyTopicModal({
 
     setSubmitting(true);
     try {
-      await onSave({
-        semesterId,
-        subjectId,
-        title: title.trim(),
-        studiedAt,
-      });
+      await onSave(
+        {
+          semesterId,
+          subjectId,
+          title: title.trim(),
+          studiedAt,
+        },
+        { resolveSourceNote: Boolean(sourceNoteTitle && resolveSourceNote) },
+      );
       onClose();
     } catch (err) {
       setError(formatErrorMessage(err, "Erro ao registrar tema."));
@@ -134,6 +150,20 @@ export function StudyTopicModal({
             className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface tabular-nums focus:border-primary focus:outline-none"
           />
         </div>
+
+        {sourceNoteTitle ? (
+          <label className="inline-flex items-start gap-sm px-md py-sm rounded-md bg-surface-subtle border border-outline cursor-pointer">
+            <input
+              type="checkbox"
+              checked={resolveSourceNote}
+              onChange={(e) => setResolveSourceNote(e.target.checked)}
+              className="mt-0.5 w-4 h-4 rounded-sm border-outline-dashed text-primary focus:ring-primary"
+            />
+            <span className="font-body text-body-md text-on-surface">
+              Marcar dúvida do caderno como resolvida (remover #pesquisar)
+            </span>
+          </label>
+        ) : null}
 
         <button
           type="submit"

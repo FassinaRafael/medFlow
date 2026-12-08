@@ -4,6 +4,7 @@ import type {
   ClassSession,
   DayOfWeek,
   FreeWindowBlock,
+  FreeWindowContext,
   WeekParity,
 } from "../types/domain";
 
@@ -530,4 +531,43 @@ export function computeEnrichedDayTimeline(
   }
 
   return blocks.sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
+}
+
+function inferShiftFromTime(startTime: string): string {
+  const mins = timeToMinutes(startTime);
+  if (mins < timeToMinutes("12:00")) return "MANHÃ";
+  if (mins < timeToMinutes("18:00")) return "TARDE";
+  return "NOITE";
+}
+
+export function resolveWindowContextForBlock(params: {
+  block: FreeWindowBlock;
+  classes: ClassSession[];
+  dateKey: string;
+  weekParity: WeekParity;
+  initialMode?: "plan" | "focus";
+}): FreeWindowContext {
+  const { block, classes, dateKey, weekParity, initialMode = "plan" } = params;
+  const grid = computeDesktopTimeGrid(classes, weekParity);
+  const dayWindows = grid.days[block.dayOfWeek]?.freeWindows ?? [];
+
+  const blockStart = timeToMinutes(block.startTime);
+  const blockEnd = timeToMinutes(block.endTime);
+
+  const matchingWindow = dayWindows.find((w) => {
+    const wStart = timeToMinutes(w.startTime);
+    const wEnd = timeToMinutes(w.endTime);
+    return blockStart < wEnd && blockEnd > wStart;
+  });
+
+  return {
+    dayOfWeek: block.dayOfWeek,
+    dateKey,
+    weekParity,
+    startTime: matchingWindow?.startTime ?? block.startTime,
+    endTime: matchingWindow?.endTime ?? block.endTime,
+    shiftLabel: matchingWindow?.shiftLabel ?? inferShiftFromTime(block.startTime),
+    initialMode,
+    initialBlockId: block.id,
+  };
 }

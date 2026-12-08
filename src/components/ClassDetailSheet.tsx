@@ -1,4 +1,4 @@
-import { Check, CheckCircle2, ClipboardList, Clock, History, MapPin, Navigation, Pencil, User, X, XCircle } from "lucide-react";
+import { Check, CheckCircle2, ClipboardList, Clock, History, MapPin, Navigation, NotebookPen, Pencil, User, X, XCircle } from "lucide-react";
 import type { SubjectAttendanceStats } from "../lib/attendanceEngine";
 import { formatShortPtDate, getIsoWeekday, getWeekdayMediumName, parseDateKey } from "../lib/dateUtils";
 import type { AttendanceStatus, ClassSession, DayOfWeek, PracticeLocation, Subject } from "../types/domain";
@@ -18,6 +18,7 @@ interface ClassDetailSheetProps {
   onToggleChecklistItem: (item: string) => void;
   onSetAttendance?: (status: AttendanceStatus | null) => Promise<void>;
   onOpenAttendanceHistory?: (subjectId: string) => void;
+  onCreateFieldNote?: (cls: ClassSession) => void;
 }
 
 function getFrequencyBadgeLabel(cls: ClassSession): string {
@@ -41,6 +42,7 @@ export function ClassDetailSheet({
   onToggleChecklistItem,
   onSetAttendance,
   onOpenAttendanceHistory,
+  onCreateFieldNote,
 }: ClassDetailSheetProps) {
   if (!classSession) return null;
 
@@ -151,6 +153,17 @@ export function ClassDetailSheet({
             <Navigation className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             <span>Abrir rota no Google Maps</span>
           </a>
+        ) : null}
+
+        {!isReadOnly && onCreateFieldNote ? (
+          <button
+            type="button"
+            onClick={() => onCreateFieldNote(classSession)}
+            className="w-full inline-flex items-center justify-center gap-xs px-page-margin py-sm min-h-[40px] bg-surface-card border border-outline text-on-surface rounded-md font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <NotebookPen className="w-4 h-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
+            <span>{isPractice ? "Nova anotação deste campo" : "Anotar no caderno"}</span>
+          </button>
         ) : null}
       </div>
 

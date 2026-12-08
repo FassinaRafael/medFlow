@@ -399,6 +399,12 @@ export function ScheduleScreen({
                 onOpenExamModal?.(ex);
               }
             }}
+            onOpenWindowPlanner={onOpenWindowPlanner}
+            onJumpToWeekDay={(day, parity) => {
+              onSelectWeekParity(parity);
+              onSelectDay(day);
+              setViewMode("week");
+            }}
           />
         ) : (
           <>

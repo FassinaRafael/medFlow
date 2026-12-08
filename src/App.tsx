@@ -8,7 +8,7 @@ import { ClassDetailSheet } from "./components/ClassDetailSheet";
 import { ClassFormModal } from "./components/ClassFormModal";
 import { ExamModal } from "./components/ExamModal";
 import { ExamPrepSheet } from "./components/ExamPrepSheet";
-import { FieldNoteModal } from "./components/FieldNoteModal";
+import { FieldNoteModal, type FieldNoteDefaultContext } from "./components/FieldNoteModal";
 import { FreeWindowPlannerSheet } from "./components/FreeWindowPlannerSheet";
 import { LocationModal } from "./components/LocationModal";
 import { OnboardingTourModal } from "./components/OnboardingTourModal";
@@ -231,11 +231,15 @@ export function App() {
   const [topicModalState, setTopicModalState] = useState<{
     open: boolean;
     defaultSubjectId?: string;
+    defaultTitle?: string;
+    sourceNote?: FieldNote | null;
+    semesterIdOverride?: string;
   }>({ open: false });
   const [noteModalState, setNoteModalState] = useState<{
     open: boolean;
     note: FieldNote | null;
-  }>({ open: false, note: null });
+    defaultContext?: FieldNoteDefaultContext | null;
+  }>({ open: false, note: null, defaultContext: null });
   const [semesterModalState, setSemesterModalState] = useState<{
     open: boolean;
     semester: Semester | null;
@@ -417,6 +421,16 @@ export function App() {
     } catch {
       // Ignore storage errors
     }
+  };
+
+  const handleConvertNoteToTopic = (note: FieldNote): void => {
+    setTopicModalState({
+      open: true,
+      defaultSubjectId: note.subjectId ?? undefined,
+      defaultTitle: note.title,
+      sourceNote: note,
+      semesterIdOverride: note.semesterId || currentSemesterId || activeSemesterId,
+    });
   };
 
   const detailClassLive = detailTarget
@@ -686,6 +700,7 @@ export function App() {
                   await deleteFieldNote(id);
                   showToast("Anotação excluída.");
                 }}
+                onConvertNoteToTopic={handleConvertNoteToTopic}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 onStartImport={() => openImportFrom("none")}
               />
@@ -756,6 +771,18 @@ export function App() {
         onOpenAttendanceHistory={(subjectId) => {
           setDetailTarget(null);
           setAttendanceHistorySubjectId(subjectId);
+        }}
+        onCreateFieldNote={(cls) => {
+          setDetailTarget(null);
+          setNoteModalState({
+            open: true,
+            note: null,
+            defaultContext: {
+              semesterId: cls.semesterId,
+              subjectId: cls.subjectId,
+              locationId: cls.locationId,
+            },
+          });
         }}
       />
 
@@ -919,24 +946,40 @@ export function App() {
 
       <StudyTopicModal
         open={topicModalState.open}
-        semesterId={currentSemesterId || activeSemesterId}
+        semesterId={topicModalState.semesterIdOverride || currentSemesterId || activeSemesterId}
         defaultSubjectId={topicModalState.defaultSubjectId}
-        subjects={currentSubjects}
+        defaultTitle={topicModalState.defaultTitle}
+        sourceNoteTitle={topicModalState.sourceNote?.title}
+        subjects={subjects.filter(
+          (s) =>
+            s.semesterId ===
+            (topicModalState.semesterIdOverride || currentSemesterId || activeSemesterId),
+        )}
         onClose={() => setTopicModalState({ open: false })}
-        onSave={async (payload) => {
+        onSave={async (payload, options) => {
           await createStudyTopicWithReviews(payload);
-          showToast("Tema criado com revisões agendadas.");
+          if (options?.resolveSourceNote && topicModalState.sourceNote) {
+            await saveFieldNote({
+              ...topicModalState.sourceNote,
+              researchLater: false,
+              tags: topicModalState.sourceNote.tags.filter((t) => t !== "pesquisar"),
+            });
+            showToast("Tema criado com revisões agendadas e dúvida resolvida.");
+          } else {
+            showToast("Tema criado com revisões agendadas.");
+          }
         }}
       />
 
       <FieldNoteModal
         open={noteModalState.open}
         initialNote={noteModalState.note}
+        defaultContext={noteModalState.defaultContext ?? null}
         activeSemesterId={activeSemesterId}
         semesters={semesters}
         locations={locations}
         subjects={subjects}
-        onClose={() => setNoteModalState({ open: false, note: null })}
+        onClose={() => setNoteModalState({ open: false, note: null, defaultContext: null })}
         onSave={async (payload) => {
           const isEdit = Boolean(noteModalState.note);
           await saveFieldNote(payload);
@@ -946,6 +989,7 @@ export function App() {
           await deleteFieldNote(id);
           showToast("Anotação excluída.");
         }}
+        onConvertToTopic={handleConvertNoteToTopic}
       />
 
       <SemesterModal

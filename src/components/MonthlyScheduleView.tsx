@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowUpRight,
   BookOpen,
   CalendarDays,
+  Check,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -11,13 +13,17 @@ import {
 } from "lucide-react";
 import { formatFullPtDate, parseDateKey, toDateKey } from "../lib/dateUtils";
 import { buildMonthCalendarGrid } from "../lib/examPrepEngine";
+import { isBlockCompletedOnDate, resolveWindowContextForBlock } from "../lib/freeWindowEngine";
 import type {
   ClassSession,
+  DayOfWeek,
   Exam,
   FreeWindowBlock,
+  FreeWindowContext,
   PracticeLocation,
   Semester,
   Subject,
+  WeekParity,
 } from "../types/domain";
 
 interface MonthlyScheduleViewProps {
@@ -31,6 +37,8 @@ interface MonthlyScheduleViewProps {
   onOpenClassDetail: (cls: ClassSession, dateKey: string) => void;
   onOpenExamModal: (exam: Exam) => void;
   onPlanExamPrep: (exam: Exam) => void;
+  onOpenWindowPlanner?: (context: FreeWindowContext) => void;
+  onJumpToWeekDay?: (dayOfWeek: DayOfWeek, weekParity: WeekParity) => void;
 }
 
 const WEEKDAY_HEADERS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"] as const;
@@ -46,6 +54,8 @@ export function MonthlyScheduleView({
   onOpenClassDetail,
   onOpenExamModal,
   onPlanExamPrep,
+  onOpenWindowPlanner,
+  onJumpToWeekDay,
 }: MonthlyScheduleViewProps) {
   const todayKey = toDateKey(new Date());
   const todayDate = parseDateKey(todayKey);
@@ -290,9 +300,23 @@ export function MonthlyScheduleView({
                 {formatFullPtDate(parseDateKey(selectedDay.dateKey))}
               </h3>
             </div>
-            <span className="px-sm py-xxs rounded-full bg-surface-subtle border border-outline font-label text-label-sm text-on-surface-secondary">
-              {selectedDay.weekParity === "week_a" ? "Semana A" : "Semana B"}
-            </span>
+            <div className="flex items-center gap-xs flex-wrap">
+              <span className="px-sm py-xxs rounded-full bg-surface-subtle border border-outline font-label text-label-sm text-on-surface-secondary">
+                {selectedDay.weekParity === "week_a" ? "Semana A" : "Semana B"}
+              </span>
+              {selectedDay.dayOfWeek <= 5 && onJumpToWeekDay ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onJumpToWeekDay(selectedDay.dayOfWeek as DayOfWeek, selectedDay.weekParity)
+                  }
+                  className="inline-flex items-center gap-xs px-sm py-xs min-h-[34px] rounded-md bg-surface-subtle border border-outline font-label text-label-sm text-primary hover:bg-primary-container transition-colors"
+                >
+                  <span>Abrir na Grade Semanal</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
           </div>
 
           {selectedDay.exams.length === 0 &&
@@ -387,27 +411,56 @@ export function MonthlyScheduleView({
               {/* Planned Free Window Study Blocks */}
               {selectedDay.plannedBlocks.map((block) => {
                 const sub = block.subjectId ? subjectMap.get(block.subjectId) : undefined;
+                const isDone = isBlockCompletedOnDate(block, selectedDay.dateKey);
                 return (
-                  <div
+                  <button
                     key={block.id}
-                    className="bg-primary-container/25 border border-primary/25 rounded-md p-md flex flex-col gap-xs"
+                    type="button"
+                    onClick={() => {
+                      if (!onOpenWindowPlanner) return;
+                      onOpenWindowPlanner(
+                        resolveWindowContextForBlock({
+                          block,
+                          classes,
+                          dateKey: selectedDay.dateKey,
+                          weekParity: selectedDay.weekParity,
+                          initialMode: "plan",
+                        }),
+                      );
+                    }}
+                    className="text-left bg-primary-container/25 border border-primary/25 rounded-md p-md flex flex-col gap-xs hover:bg-primary-container/40 transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                   >
                     <div className="flex items-center justify-between gap-sm">
                       <span className="inline-flex items-center gap-xs font-label text-label-sm text-primary">
-                        <BookOpen className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                        Bloco planejado
+                        {isDone ? (
+                          <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                        ) : (
+                          <BookOpen className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                        )}
+                        {isDone ? "Bloco concluído" : "Bloco planejado"}
                       </span>
-                      <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
-                        {block.startTime}–{block.endTime}
-                      </span>
+                      <div className="flex items-center gap-xxs text-on-surface-secondary">
+                        <span className="font-label text-label-sm tabular-nums">
+                          {block.startTime}–{block.endTime}
+                        </span>
+                        {onOpenWindowPlanner ? (
+                          <ChevronRight className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                        ) : null}
+                      </div>
                     </div>
-                    <p className="font-title text-title-md text-on-surface truncate">{block.title}</p>
+                    <p
+                      className={`font-title text-title-md truncate ${
+                        isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
+                      }`}
+                    >
+                      {block.title}
+                    </p>
                     {sub ? (
                       <p className="font-body text-body-md text-on-surface-secondary truncate">
                         {sub.name}
                       </p>
                     ) : null}
-                  </div>
+                  </button>
                 );
               })}
             </div>

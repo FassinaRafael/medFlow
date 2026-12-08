@@ -1,12 +1,20 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Trash2 } from "lucide-react";
+import { BookPlus, Trash2 } from "lucide-react";
 import { formatErrorMessage } from "../lib/errorUtils";
 import type { FieldNote, PracticeLocation, Semester, Subject } from "../types/domain";
 import { ModalSheet } from "./ModalSheet";
 
+export interface FieldNoteDefaultContext {
+  semesterId?: string;
+  subjectId?: string | null;
+  locationId?: string | null;
+  title?: string;
+}
+
 interface FieldNoteModalProps {
   open: boolean;
   initialNote: FieldNote | null;
+  defaultContext?: FieldNoteDefaultContext | null;
   activeSemesterId: string;
   semesters: Semester[];
   locations: PracticeLocation[];
@@ -16,11 +24,13 @@ interface FieldNoteModalProps {
     payload: Omit<FieldNote, "id" | "createdAt"> & { id?: string; createdAt?: string },
   ) => Promise<void>;
   onDelete?: (noteId: string) => Promise<void>;
+  onConvertToTopic?: (note: FieldNote) => void;
 }
 
 export function FieldNoteModal({
   open,
   initialNote,
+  defaultContext = null,
   activeSemesterId,
   semesters,
   locations,
@@ -28,6 +38,7 @@ export function FieldNoteModal({
   onClose,
   onSave,
   onDelete,
+  onConvertToTopic,
 }: FieldNoteModalProps) {
   const [semesterId, setSemesterId] = useState(activeSemesterId);
   const [locationId, setLocationId] = useState<string>("");
@@ -51,17 +62,21 @@ export function FieldNoteModal({
       setTagsRaw(initialNote.tags.join(", "));
       setResearchLater(initialNote.researchLater);
     } else {
-      setSemesterId(activeSemesterId);
-      setLocationId(locations[0]?.id ?? "");
-      setSubjectId("");
-      setTitle("");
+      setSemesterId(defaultContext?.semesterId || activeSemesterId);
+      setLocationId(
+        defaultContext && defaultContext.locationId !== undefined
+          ? (defaultContext.locationId ?? "")
+          : (locations[0]?.id ?? ""),
+      );
+      setSubjectId(defaultContext?.subjectId ?? "");
+      setTitle(defaultContext?.title ?? "");
       setContent("");
       setTagsRaw("conduta");
       setResearchLater(false);
     }
     setError(null);
     setConfirmDelete(false);
-  }, [open, initialNote, activeSemesterId, locations]);
+  }, [open, initialNote, defaultContext, activeSemesterId, locations]);
 
   const handleSubmit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -244,6 +259,29 @@ export function FieldNoteModal({
             Marcar para pesquisar depois (#pesquisar)
           </span>
         </label>
+
+        {initialNote && onConvertToTopic && (researchLater || initialNote.tags.includes("pesquisar")) ? (
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => {
+              onClose();
+              onConvertToTopic({
+                ...initialNote,
+                title: title.trim() || initialNote.title,
+                content: content.trim(),
+                semesterId: semesterId || initialNote.semesterId,
+                subjectId: subjectId || null,
+                locationId: locationId || null,
+                researchLater,
+              });
+            }}
+            className="w-full inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-primary-container text-primary rounded-md font-label text-body-medium hover:opacity-85 disabled:opacity-45"
+          >
+            <BookPlus className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span>Virar tema de estudo (D+1/D+7/D+15)</span>
+          </button>
+        ) : null}
 
         <div className="flex items-center gap-sm pt-xs">
           {initialNote && onDelete ? (

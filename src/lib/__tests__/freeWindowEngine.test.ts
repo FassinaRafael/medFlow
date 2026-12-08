@@ -8,6 +8,7 @@ import {
   getBlocksForWindow,
   hasBlockOverlap,
   isBlockCompletedOnDate,
+  resolveWindowContextForBlock,
 } from "../freeWindowEngine";
 import type { ClassSession, FreeWindowBlock } from "../../types/domain";
 
@@ -192,5 +193,58 @@ describe("freeWindowEngine", () => {
       "free:13:00-18:00",
       "free:18:30-20:30",
     ]);
+  });
+
+  it("resolves matching free window context for a planned block and falls back safely", () => {
+    const classes: ClassSession[] = [
+      makeClass({ id: "tue-1", dayOfWeek: 2, startTime: "15:30", endTime: "17:30", frequency: "weekly" }),
+    ];
+
+    const afternoonBlock = makeBlock({
+      id: "blk-afternoon",
+      dayOfWeek: 2,
+      startTime: "13:30",
+      endTime: "15:00",
+    });
+    const matchedCtx = resolveWindowContextForBlock({
+      block: afternoonBlock,
+      classes,
+      dateKey: "2026-08-18",
+      weekParity: "week_a",
+    });
+    expect(matchedCtx).toEqual({
+      dayOfWeek: 2,
+      dateKey: "2026-08-18",
+      weekParity: "week_a",
+      startTime: "13:00",
+      endTime: "15:30",
+      shiftLabel: "TARDE",
+      initialMode: "plan",
+      initialBlockId: "blk-afternoon",
+    });
+
+    const outsideBlock = makeBlock({
+      id: "blk-outside",
+      dayOfWeek: 2,
+      startTime: "21:00",
+      endTime: "22:00",
+    });
+    const fallbackCtx = resolveWindowContextForBlock({
+      block: outsideBlock,
+      classes,
+      dateKey: "2026-08-18",
+      weekParity: "week_a",
+      initialMode: "focus",
+    });
+    expect(fallbackCtx).toEqual({
+      dayOfWeek: 2,
+      dateKey: "2026-08-18",
+      weekParity: "week_a",
+      startTime: "21:00",
+      endTime: "22:00",
+      shiftLabel: "NOITE",
+      initialMode: "focus",
+      initialBlockId: "blk-outside",
+    });
   });
 });
