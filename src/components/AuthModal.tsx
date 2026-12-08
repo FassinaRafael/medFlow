@@ -122,13 +122,13 @@ export function AuthModal({
     ? "Conta e Sincronização"
     : isImportGate
       ? mode === "signup"
-        ? "Crie sua conta para importar"
-        : "Entre para importar sua grade"
+        ? "Criar conta"
+        : "Entrar"
       : "Sincronizar na nuvem";
   const modalSubtitle = user
     ? "Seus dados ficam salvos no aparelho e sincronizados entre celular e iPad"
     : isImportGate
-      ? "Salve sua grade com segurança na nuvem — sem risco de perder o trabalho feito no modo demonstração."
+      ? "Salve sua grade na nuvem para não perder nada."
       : "Entre para sincronizar sua grade, checklists, revisões e caderno entre aparelhos";
 
   return (
@@ -206,13 +206,6 @@ export function AuthModal({
         </div>
       ) : (
         <div className="flex flex-col gap-md">
-          {isImportGate ? (
-            <div className="bg-primary-container border border-primary/25 rounded-lg p-sm font-body text-body-md text-on-primary-container">
-              Você está no modo demonstração (<strong>P6A</strong>). Crie sua conta gratuita ou
-              entre para abrir o importador direto na sua conta limpa.
-            </div>
-          ) : null}
-
           <div
             role="tablist"
             aria-label="Modo de autenticação"
@@ -300,8 +293,10 @@ export function AuthModal({
 
             <p className="font-body text-body-md text-on-surface-secondary">
               {mode === "signup"
-                ? "Ao criar sua conta, os dados de demonstração são limpos automaticamente para você começar com a sua própria grade."
-                : "Ao entrar, seus dados salvos na nuvem serão carregados neste aparelho. Contas novas começam limpas."}
+                ? isImportGate
+                  ? "Sua conta começa limpa, pronta para receber sua grade."
+                  : "Os dados demo são limpos para começar com sua própria grade."
+                : "Seus dados salvos na nuvem serão carregados neste aparelho."}
             </p>
 
             <button
@@ -313,8 +308,8 @@ export function AuthModal({
                 ? "Autenticando..."
                 : isImportGate
                   ? mode === "login"
-                    ? "Entrar e abrir importador"
-                    : "Criar conta e abrir importador"
+                    ? "Entrar e importar"
+                    : "Criar conta e importar"
                   : mode === "login"
                     ? "Entrar e sincronizar"
                     : "Criar conta e sincronizar"}

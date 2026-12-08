@@ -144,7 +144,7 @@ export function TodayScreen({
   onCreateSemester,
   onLoadP6ATemplate,
   user,
-  syncState,
+  syncState: _syncState,
   onOpenAuth,
 }: TodayScreenProps) {
   const [busyReviewId, setBusyReviewId] = useState<string | null>(null);
@@ -299,24 +299,9 @@ export function TodayScreen({
           <h1 className="font-headline text-headline-lg text-on-surface">Hoje</h1>
         </div>
 
-        {/* Mobile: cloud sync + pílula Semana A/B */}
+        {/* Mobile: entrar (se visitante) + pílula Semana A/B */}
         <div className="lg:hidden flex items-center gap-xs shrink-0">
-          {user ? (
-            <button
-              type="button"
-              onClick={onOpenAuth}
-              aria-label="Conta e sincronização na nuvem"
-              className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-card border border-outline shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-on-surface-secondary transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <Cloud
-                className={`w-3.5 h-3.5 ${
-                  syncState.status === "error" ? "text-error" : "text-primary"
-                }`}
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-            </button>
-          ) : (
+          {!user ? (
             <button
               type="button"
               onClick={onOpenAuth}
@@ -326,7 +311,7 @@ export function TodayScreen({
               <LogIn className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
               <span>Entrar</span>
             </button>
-          )}
+          ) : null}
 
           <button
             type="button"

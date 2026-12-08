@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { ImportVideoGuideModal } from "../components/ImportVideoGuideModal";
 import type { ImportSemesterBatchInput } from "../db/repository";
+import { logAppEvent } from "../lib/appLogger";
 import {
   getClassBadgeClasses,
   getClassCardClasses,
@@ -301,6 +302,16 @@ export function ImportScheduleScreen({
               result.totalValidBeforeFilter === 1 ? "aula válida" : "aulas válidas"
             }, mas nenhuma bateu com o filtro "${subgroupFilter}".`,
           );
+          void logAppEvent({
+            level: "warn",
+            event: "schedule_import_parse_failed",
+            message: "Filtered all parsed classes by subgroup",
+            metadata: {
+              sourceMode,
+              recoveryKind: "filtered_all",
+              totalValidBeforeFilter: result.totalValidBeforeFilter,
+            },
+          });
           return;
         }
 
@@ -310,6 +321,16 @@ export function ImportScheduleScreen({
             ? "Não foi possível identificar aulas na mensagem colada. Confira se o colega enviou usando 'Compartilhar grade' do MedFlow."
             : "Não encontramos aulas no formato esperado. Peça para a IA reescrever apenas as linhas no padrão.",
         );
+        void logAppEvent({
+          level: "warn",
+          event: "schedule_import_parse_failed",
+          message: "No valid schedule lines found",
+          metadata: {
+            sourceMode,
+            recoveryKind: "no_valid_lines",
+            totalValidBeforeFilter: result.totalValidBeforeFilter,
+          },
+        });
         return;
       }
 
@@ -319,7 +340,17 @@ export function ImportScheduleScreen({
       setStep(2);
     } catch (err) {
       setParseRecovery({ kind: "no_valid_lines" });
-      setError(formatErrorMessage(err, "Erro ao processar os horários colados."));
+      const msg = formatErrorMessage(err, "Erro ao processar os horários colados.");
+      setError(msg);
+      void logAppEvent({
+        level: "warn",
+        event: "schedule_import_parse_failed",
+        message: msg,
+        metadata: {
+          sourceMode,
+          recoveryKind: "exception",
+        },
+      });
     }
   };
 

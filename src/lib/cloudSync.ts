@@ -1,4 +1,5 @@
 import { db, type MedFlowDatabase } from "../db/medflowDb";
+import { logAppEvent } from "./appLogger";
 import type {
   AttendanceStatus,
   ChecklistState,
@@ -858,9 +859,16 @@ export async function pullCloudToLocal(
       });
       return snapshot;
     } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : "Erro ao sincronizar com a nuvem.";
       updateSyncState({
         status: "error",
-        errorMessage: err instanceof Error ? err.message : "Erro ao sincronizar com a nuvem.",
+        errorMessage,
+      });
+      void logAppEvent({
+        level: "error",
+        event: "cloud_sync_error",
+        message: errorMessage,
+        metadata: { operation: "pullCloudToLocal" },
       });
       throw err;
     }
@@ -1097,9 +1105,17 @@ export async function queueCloudOperation(
         lastSyncedAt: new Date().toISOString(),
       });
     } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : "Erro ao salvar alteração na nuvem.";
       updateSyncState({
         status: "error",
-        errorMessage: err instanceof Error ? err.message : "Erro ao salvar alteração na nuvem.",
+        errorMessage,
+      });
+      void logAppEvent({
+        level: "error",
+        event: "cloud_sync_error",
+        message: errorMessage,
+        metadata: { operation: operation.type },
       });
     }
   });

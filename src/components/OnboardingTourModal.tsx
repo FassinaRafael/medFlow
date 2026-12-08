@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
-  BellRing,
   BookOpen,
   CalendarCheck,
   CalendarDays,
@@ -12,7 +11,6 @@ import {
   Navigation,
   ScanLine,
   Stethoscope,
-  Users,
   X,
 } from "lucide-react";
 import { AdaptivePanel } from "./AdaptivePanel";
@@ -119,9 +117,7 @@ export function OnboardingTourModal({
               </h3>
             </div>
             <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
-              A aba <strong>Hoje</strong> mostra suas aulas, registra presença/faltas, planeja
-              blocos nos horários livres com timer de foco e destaca a próxima prática com rota no
-              Maps.
+              Acompanhe suas aulas, planeje janelas livres com foco e abra o Maps da próxima prática.
             </p>
 
             <div className="flex flex-col gap-sm">
@@ -174,9 +170,8 @@ export function OnboardingTourModal({
               </h3>
             </div>
             <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
-              Alterne entre <strong>Semana A / B</strong> ou abra o modo <strong>Mês</strong> na
-              aba <strong>Grade</strong> para enxergar provas e práticas futuras. Toque em qualquer
-              aula para registrar presença/falta, abrir rota e checar o checklist pré-saída.
+              Alterne <strong>Semana A / B</strong> ou visão <strong>Mensal</strong>. Toque na aula
+              para registrar presença, faltas e checklist.
             </p>
 
             <div className="bg-surface border border-outline rounded-lg p-md flex flex-col gap-sm">
@@ -196,10 +191,6 @@ export function OnboardingTourModal({
                 </span>
                 <span className="font-label text-label-sm text-primary tabular-nums">3/4</span>
               </div>
-              <p className="font-body text-body-md text-on-surface-secondary">
-                Jaleco, estetoscópio e carimbo salvos por local, com alertas automáticos quando uma
-                disciplina se aproxima do limite de faltas.
-              </p>
             </div>
           </div>
         ) : null}
@@ -213,9 +204,8 @@ export function OnboardingTourModal({
               </h3>
             </div>
             <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
-              Na aba <strong>Estudos</strong>, cadastre suas provas, gere o{" "}
-              <strong>Plano de véspera</strong> nas janelas livres e acompanhe sua meta diária na
-              visão <strong>Progresso</strong>. Cada tema estudado agenda 3 revisões automáticas:
+              Cadastre provas, planeje a véspera e acompanhe sua meta diária. Cada tema gera 3
+              revisões:
             </p>
 
             <div className="grid grid-cols-4 gap-xs text-center tabular-nums">
@@ -236,14 +226,6 @@ export function OnboardingTourModal({
                 <p className="font-label text-label-sm text-warning">15 dias</p>
               </div>
             </div>
-
-            <div className="bg-warning-container border border-outline rounded-lg p-md flex items-center gap-sm">
-              <BellRing className="w-4 h-4 text-warning shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <p className="font-body text-body-md text-on-surface">
-                As revisões do dia aparecem em <strong>Para Revisar Hoje</strong> e podem ser
-                encaixadas na grade ou adiadas em 1 toque.
-              </p>
-            </div>
           </div>
         ) : null}
 
@@ -256,25 +238,19 @@ export function OnboardingTourModal({
               </h3>
             </div>
             <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
-              Use a aba <strong>Prática</strong> para registrar condutas da UPA, UBS ou CME. Dúvidas
-              marcadas com <strong>#pesquisar</strong> viram temas de estudo em 1 clique — e suas
-              anotações continuam pesquisáveis mesmo após trocar de semestre.
+              Registre condutas e dúvidas (<strong>#pesquisar</strong>) da prática clínica.
+              Sincronize entre celular e iPad.
             </p>
 
-            <div className="bg-surface border border-outline rounded-lg p-md flex flex-col gap-sm">
-              <div className="flex items-center gap-sm">
+            <div className="bg-surface border border-outline rounded-lg p-md flex items-center justify-between gap-sm flex-wrap">
+              <div className="flex items-center gap-sm min-w-0">
                 <Cloud className="w-4 h-4 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />
                 <span className="font-body text-body-medium text-on-surface">
                   {isSignedIn
-                    ? "Sua conta já está conectada e sincronizada na nuvem."
-                    : "Sincronize entre celular e iPad quando quiser"}
+                    ? "Conta conectada na nuvem."
+                    : "Explore o exemplo P6A ou entre na sua conta."}
                 </span>
               </div>
-              <p className="font-body text-body-md text-on-surface-secondary">
-                {isSignedIn
-                  ? "Tudo o que você editar aqui aparece nos seus outros aparelhos."
-                  : "Você pode explorar o app com o exemplo P6A ou entrar com e-mail e senha para sincronizar entre seus aparelhos."}
-              </p>
               {!isSignedIn ? (
                 <button
                   type="button"
@@ -282,9 +258,9 @@ export function OnboardingTourModal({
                     onComplete();
                     onOpenAuth();
                   }}
-                  className="self-start inline-flex items-center px-md py-sm min-h-[40px] bg-primary-container text-primary rounded-md font-label text-label-md hover:opacity-85"
+                  className="inline-flex items-center px-sm py-xs min-h-[36px] bg-primary-container text-primary rounded-md font-label text-label-md hover:opacity-85 shrink-0"
                 >
-                  Entrar ou criar conta agora
+                  Entrar
                 </button>
               ) : null}
             </div>
@@ -296,33 +272,19 @@ export function OnboardingTourModal({
             <div className="flex items-center gap-xs text-primary">
               <ScanLine className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
               <h3 className="font-title text-title-md text-on-surface">
-                Coloque sua grade em 2 minutos
+                Sua grade em 2 minutos
               </h3>
             </div>
             <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
-              Você não precisa digitar aula por aula. Use o comando pronto do MedFlow no{" "}
-              <strong>ChatGPT ou Gemini gratuito</strong> para ler a foto/PDF da sua grade:
+              Use o ChatGPT ou Gemini gratuito com a foto/PDF da grade — ou cole de um colega.
             </p>
 
             <ImportFlowStoryboard compact />
 
-            <div className="bg-surface border border-outline rounded-lg p-sm flex items-start gap-sm">
-              <Users className="w-4 h-4 text-primary shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
-              <p className="font-body text-body-md text-on-surface-secondary">
-                <strong>Dica da turma:</strong> se um colega já importou, ele pode tocar em{" "}
-                <strong>Compartilhar grade</strong> e mandar no WhatsApp para você colar em{" "}
-                <strong>Recebi de um colega</strong>.
-              </p>
-            </div>
-
             {!isSignedIn ? (
-              <div className="bg-primary-container border border-primary/25 rounded-lg p-sm flex items-start gap-sm">
-                <Cloud className="w-4 h-4 text-primary shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
-                <p className="font-body text-body-md text-on-primary-container">
-                  Você está no modo demonstração (<strong>P6A</strong>). Ao tocar abaixo, você cria
-                  sua conta gratuita primeiro para não perder sua grade.
-                </p>
-              </div>
+              <p className="font-label text-label-sm text-on-surface-secondary text-center">
+                Você cria sua conta gratuita antes para salvar sua grade.
+              </p>
             ) : null}
           </div>
         ) : null}

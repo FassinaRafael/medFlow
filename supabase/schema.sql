@@ -258,3 +258,28 @@ CREATE POLICY "Users manage own class attendance" ON public.class_attendance
   FOR ALL TO authenticated
   USING ((select auth.uid()) = user_id)
   WITH CHECK ((select auth.uid()) = user_id);
+
+-- Silent client telemetry (append-only, never readable from client)
+CREATE TABLE IF NOT EXISTS public.app_logs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NULL REFERENCES auth.users(id) ON DELETE SET NULL,
+  level text NOT NULL CHECK (level IN ('info', 'warn', 'error')),
+  event text NOT NULL CHECK (char_length(event) BETWEEN 1 AND 80),
+  message text NOT NULL DEFAULT '' CHECK (char_length(message) <= 500),
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (pg_column_size(metadata) <= 4096),
+  app_version text NOT NULL DEFAULT '1.0.0' CHECK (char_length(app_version) <= 32),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_app_logs_created_at ON public.app_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_app_logs_level_created ON public.app_logs(level, created_at DESC);
+
+ALTER TABLE public.app_logs ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Authenticated users insert own logs" ON public.app_logs
+  FOR INSERT TO authenticated
+  WITH CHECK ((select auth.uid()) = user_id);
+
+CREATE POLICY "Anon users insert anonymous logs" ON public.app_logs
+  FOR INSERT TO anon
+  WITH CHECK (user_id IS NULL);

@@ -5,16 +5,20 @@ import {
   ChevronRight,
   Cloud,
   Compass,
+  Monitor,
+  Moon,
   Plus,
   RefreshCw,
   ScanLine,
   Share2,
+  Sun,
   Trash2,
   X,
 } from "lucide-react";
 import type { CloudSyncState } from "../lib/cloudSync";
 import { formatDayMonthNumeric } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
+import type { ThemePreference } from "../lib/theme";
 import type { PracticeLocation, Semester } from "../types/domain";
 
 interface SettingsScreenProps {
@@ -29,6 +33,8 @@ interface SettingsScreenProps {
   onStartImport: () => void;
   onShareSchedule?: () => Promise<void>;
   canShareSchedule?: boolean;
+  themePreference?: ThemePreference;
+  onChangeThemePreference?: (pref: ThemePreference) => void;
   onOpenSemesterModal: (semester: Semester | null) => void;
   onOpenLocationModal: (location: PracticeLocation | null) => void;
   onClearAllData: () => Promise<void>;
@@ -47,6 +53,8 @@ export function SettingsScreen({
   onStartImport,
   onShareSchedule,
   canShareSchedule = false,
+  themePreference = "system",
+  onChangeThemePreference,
   onOpenSemesterModal,
   onOpenLocationModal,
   onClearAllData,
@@ -337,6 +345,50 @@ export function SettingsScreen({
             />
           </button>
         </section>
+
+        {/* Seção: Aparência */}
+        {onChangeThemePreference ? (
+          <section aria-labelledby="section-appearance" className="flex flex-col gap-sm">
+            <h2 id="section-appearance" className="font-title text-title-md text-on-surface">
+              Aparência
+            </h2>
+
+            <div className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-md flex flex-col gap-sm">
+              <div
+                role="radiogroup"
+                aria-label="Selecionar tema de exibição"
+                className="grid grid-cols-3 p-xs bg-surface-subtle border border-outline rounded-md gap-xs"
+              >
+                {(
+                  [
+                    { id: "light", label: "Claro", Icon: Sun },
+                    { id: "dark", label: "Escuro", Icon: Moon },
+                    { id: "system", label: "Sistema", Icon: Monitor },
+                  ] as const
+                ).map(({ id, label, Icon }) => {
+                  const selected = themePreference === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => onChangeThemePreference(id)}
+                      className={`py-2 px-sm min-h-[40px] rounded-sm font-label text-body-medium inline-flex items-center justify-center gap-xs transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                        selected
+                          ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                          : "text-on-surface-secondary hover:text-on-surface"
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        ) : null}
 
         {/* Seção: Resetar Conta */}
         <section aria-labelledby="section-reset-account" className="flex flex-col gap-sm">

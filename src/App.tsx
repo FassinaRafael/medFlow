@@ -77,7 +77,14 @@ import { DAILY_FOCUS_GOAL_MINUTES } from "./lib/progressEngine";
 import { computeWeekParity, invertWeekParity } from "./lib/scheduleEngine";
 import { formatScheduleForSharing } from "./lib/scheduleImporter";
 import { getDueReviewsForDate, getPendingReviewsCount } from "./lib/studyEngine";
+import { logAppEvent } from "./lib/appLogger";
 import { isSupabaseConfigured, supabase } from "./lib/supabaseClient";
+import {
+  applyThemePreference,
+  readThemePreference,
+  subscribeSystemThemeChange,
+  type ThemePreference,
+} from "./lib/theme";
 import { ImportScheduleScreen } from "./screens/ImportScheduleScreen";
 import { PracticeNotesScreen } from "./screens/PracticeNotesScreen";
 import { ScheduleScreen } from "./screens/ScheduleScreen";
@@ -174,6 +181,15 @@ export function App() {
   const syncedUserIdRef = useRef<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const [themePreference, setThemePreference] = useState<ThemePreference>(readThemePreference);
+
+  useEffect(() => {
+    applyThemePreference(themePreference);
+    if (themePreference !== "system") return;
+    return subscribeSystemThemeChange(() => {
+      applyThemePreference("system", false);
+    });
+  }, [themePreference]);
 
   const showToast = (message: string, kind: "success" | "error" = "success"): void => {
     if (toastTimerRef.current !== null) {
@@ -350,7 +366,14 @@ export function App() {
       ) {
         syncedUserIdRef.current = nextUser.id;
         void syncOnSignIn(nextUser.id)
-          .then(() => {
+          .then((syncResult) => {
+            if (event === "SIGNED_IN") {
+              void logAppEvent({
+                level: "info",
+                event: "auth_signed_in",
+                metadata: { action: syncResult.action },
+              });
+            }
             if (pendingImportOriginRef.current !== null) {
               const pendingOrigin = pendingImportOriginRef.current;
               pendingImportOriginRef.current = null;
@@ -737,6 +760,15 @@ export function App() {
               showToast(
                 `${res.classesCreated} ${res.classesCreated === 1 ? "aula importada" : "aulas importadas"}${locSuffix}.`,
               );
+              void logAppEvent({
+                level: "info",
+                event: "schedule_import_completed",
+                metadata: {
+                  mode: payload.mode,
+                  classesCreated: res.classesCreated,
+                  locationsCreated: res.locationsCreated,
+                },
+              });
             }}
           />
         ) : overlay === "settings" ? (
@@ -752,6 +784,8 @@ export function App() {
             onStartImport={() => openImportFrom("settings")}
             onShareSchedule={handleShareSchedule}
             canShareSchedule={Boolean(currentSemester && currentClasses.length > 0)}
+            themePreference={themePreference}
+            onChangeThemePreference={setThemePreference}
             onOpenSemesterModal={(semester) =>
               setSemesterModalState({ open: true, semester })
             }

@@ -48,14 +48,49 @@
   --font-label: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
+:root {
+  color-scheme: light;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --color-primary: #14b8a6;
+  --color-on-primary: #042f2e;
+  --color-primary-container: #0d2b2b;
+  --color-on-primary-container: #5eead4;
+
+  --color-surface: #0b1220;
+  --color-surface-card: #111a2c;
+  --color-surface-subtle: #182338;
+  --color-on-surface: #f1f5f9;
+  --color-on-surface-secondary: #94a3b8;
+  --color-on-surface-muted: #64748b;
+
+  --color-outline: #24324a;
+  --color-outline-dashed: #334663;
+
+  --color-theory: #818cf8;
+  --color-theory-container: #1e2246;
+  --color-practice: #10b981;
+  --color-practice-container: #0c2b22;
+  --color-on-practice-container: #6ee7b7;
+  --color-study-window: #94a3b8;
+  --color-study-window-container: #131e31;
+  --color-warning: #fbbf24;
+  --color-warning-container: #2e200a;
+  --color-error: #f87171;
+  --color-on-error: #450a0a;
+  --color-error-container: #331318;
+}
+
 @layer base {
   html,
   body {
     width: 100%;
     margin: 0;
     padding: 0;
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
     font-family: var(--font-body);
     overscroll-behavior-y: none;
     -webkit-tap-highlight-color: transparent;
