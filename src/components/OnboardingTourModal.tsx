@@ -1,37 +1,77 @@
 import { useEffect, useState } from "react";
+import { AnimatePresence, m } from "motion/react";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   ArrowRight,
   BookOpen,
   CalendarCheck,
   CalendarDays,
-  Cloud,
+  ChevronRight,
   Compass,
-  ListChecks,
-  Navigation,
+  FlaskConical,
+  PencilLine,
   ScanLine,
   Stethoscope,
   X,
 } from "lucide-react";
+import type { WeekParity } from "../types/domain";
 import { AdaptivePanel } from "./AdaptivePanel";
-import { ImportFlowStoryboard } from "./ImportFlowStoryboard";
+import { FADE, FADE_EXIT } from "../lib/motion";
 
 interface OnboardingTourModalProps {
   open: boolean;
   isSignedIn: boolean;
+  /** The user already has a non-demo period (tour reopened from Settings, etc.). */
+  hasOwnSchedule: boolean;
+  /** Current effective parity; only used when `hasOwnSchedule`. */
+  weekParity?: WeekParity;
+  onSelectWeekParity?: (parity: WeekParity) => void;
   onComplete: () => void;
-  onOpenAuth: () => void;
-  onStartImport?: () => void;
+  onStartImport: () => void;
+  onCreateSemester: () => void;
 }
 
-const TOTAL_STEPS = 5;
+const STEP_TITLES = [
+  "Sua rotina do curso num lugar só",
+  "Semana A e Semana B",
+  "Como você quer começar?",
+] as const;
+
+const TOTAL_STEPS = STEP_TITLES.length;
+
+const FEATURES = [
+  {
+    icon: CalendarCheck,
+    title: "Hoje",
+    body: "Aulas do dia, próxima prática com Maps e janelas livres para estudar com foco.",
+  },
+  {
+    icon: CalendarDays,
+    title: "Grade",
+    body: "Grade quinzenal ou mensal. Toque na aula para marcar presença e checklist.",
+  },
+  {
+    icon: BookOpen,
+    title: "Estudos",
+    body: "Provas e temas com revisões automáticas em D+1, D+7 e D+15.",
+  },
+  {
+    icon: Stethoscope,
+    title: "Prática",
+    body: "Caderno clínico com modelos (anamnese, SOAP) e dúvidas para pesquisar.",
+  },
+] as const;
 
 export function OnboardingTourModal({
   open,
   isSignedIn,
+  hasOwnSchedule,
+  weekParity,
+  onSelectWeekParity,
   onComplete,
-  onOpenAuth,
   onStartImport,
+  onCreateSemester,
 }: OnboardingTourModalProps) {
   const [step, setStep] = useState(0);
 
@@ -41,15 +81,12 @@ export function OnboardingTourModal({
     }
   }, [open]);
 
-  const handleNext = (): void => {
-    if (step < TOTAL_STEPS - 1) {
-      setStep((s) => s + 1);
-    } else if (onStartImport) {
-      onComplete();
-      onStartImport();
-    } else {
-      onComplete();
-    }
+  const isLastStep = step === TOTAL_STEPS - 1;
+  const canPickParity = hasOwnSchedule && weekParity !== undefined && onSelectWeekParity;
+
+  const finishWith = (action?: () => void) => (): void => {
+    onComplete();
+    action?.();
   };
 
   return (
@@ -76,13 +113,15 @@ export function OnboardingTourModal({
         </div>
 
         <div className="flex items-center gap-xs shrink-0">
-          <button
-            type="button"
-            onClick={onComplete}
-            className="px-sm py-xs min-h-[40px] inline-flex items-center rounded-md font-label text-label-md text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface transition-colors duration-120 ease-out"
-          >
-            Pular
-          </button>
+          {!isLastStep ? (
+            <button
+              type="button"
+              onClick={() => setStep(TOTAL_STEPS - 1)}
+              className="px-sm py-xs min-h-[40px] inline-flex items-center rounded-md font-label text-label-md text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface transition-colors duration-120 ease-out"
+            >
+              Pular
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onComplete}
@@ -94,11 +133,10 @@ export function OnboardingTourModal({
         </div>
       </header>
 
-      {/* Progress Indicator */}
-      <div className="grid grid-cols-5 gap-xs shrink-0" aria-hidden="true">
-        {[0, 1, 2, 3, 4].map((idx) => (
+      <div className="grid grid-cols-3 gap-xs shrink-0" aria-hidden="true">
+        {STEP_TITLES.map((title, idx) => (
           <div
-            key={idx}
+            key={title}
             className={`h-1 rounded-full transition-colors duration-120 ease-out ${
               idx <= step ? "bg-primary" : "bg-surface-subtle"
             }`}
@@ -106,191 +144,150 @@ export function OnboardingTourModal({
         ))}
       </div>
 
-      {/* Step Content */}
+      <p className="sr-only" aria-live="polite">
+        Passo {step + 1} de {TOTAL_STEPS}: {STEP_TITLES[step]}
+      </p>
+
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain -mx-1 px-1">
-        {step === 0 ? (
-          <div className="flex flex-col gap-md">
-            <div className="flex items-center gap-xs text-primary">
-              <CalendarCheck className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <h3 className="font-title text-title-md text-on-surface">
-                Radar diário, janelas livres e foco
-              </h3>
-            </div>
-            <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
-              Acompanhe suas aulas, planeje janelas livres com foco e abra o Maps da próxima prática.
-            </p>
+        <AnimatePresence mode="wait" initial={false}>
+          <m.div
+            key={step}
+            initial={{ opacity: 0, x: 8 }}
+            animate={{ opacity: 1, x: 0, transition: FADE }}
+            exit={{ opacity: 0, transition: FADE_EXIT }}
+            className="flex flex-col gap-md"
+          >
+            <h3 className="font-title text-title-md text-on-surface">{STEP_TITLES[step]}</h3>
 
-            <div className="flex flex-col gap-sm">
-              <div className="bg-surface-card border border-outline rounded-lg overflow-hidden flex">
-                <div className="w-[3px] shrink-0 bg-practice" aria-hidden="true" />
-                <div className="p-md flex-1 flex items-center justify-between gap-sm">
-                  <div>
-                    <span className="font-label text-label-sm text-on-practice-container">
-                      Prática Externa
-                    </span>
-                    <p className="font-body text-body-medium text-on-surface tabular-nums">
-                      07:00 – 11:00 • CME Aprígio
-                    </p>
-                  </div>
-                  <span className="inline-flex items-center gap-xs text-primary font-label text-label-sm">
-                    <Navigation className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Maps</span>
-                  </span>
-                </div>
-              </div>
-
-              <div className="bg-surface-card border border-outline rounded-lg overflow-hidden flex">
-                <div className="w-[3px] shrink-0 bg-theory" aria-hidden="true" />
-                <div className="p-md flex-1 flex items-center justify-between gap-sm">
-                  <div>
-                    <span className="font-label text-label-sm text-theory">Aula Teórica</span>
-                    <p className="font-body text-body-medium text-on-surface tabular-nums">
-                      13:30 – 15:30 • Sala de aula
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-md flex items-center justify-between gap-sm">
-                <span className="font-body text-body-md text-on-surface tabular-nums">
-                  11:00 – 13:30 • Janela livre (2h30)
-                </span>
-                <span className="font-label text-label-sm text-primary">Planejar & Foco</span>
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {step === 1 ? (
-          <div className="flex flex-col gap-md">
-            <div className="flex items-center gap-xs text-primary">
-              <CalendarDays className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <h3 className="font-title text-title-md text-on-surface">
-                Grade quinzenal, visão mensal e faltas
-              </h3>
-            </div>
-            <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
-              Alterne <strong>Semana A / B</strong> ou visão <strong>Mensal</strong>. Toque na aula
-              para registrar presença, faltas e checklist.
-            </p>
-
-            <div className="bg-surface border border-outline rounded-lg p-md flex flex-col gap-sm">
-              <div className="grid grid-cols-2 p-xs bg-surface-subtle border border-outline rounded-md gap-xs">
-                <div className="py-xs text-center rounded-sm bg-surface-card text-on-surface font-label text-label-sm shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-                  Semana A / B
-                </div>
-                <div className="py-xs text-center rounded-sm text-on-surface-secondary font-label text-label-sm">
-                  Visão Mensal
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-xs">
-                <span className="inline-flex items-center gap-xs font-label text-label-md text-on-surface">
-                  <ListChecks className="w-4 h-4 text-primary" strokeWidth={1.75} aria-hidden="true" />
-                  <span>Checklist + Controle de faltas</span>
-                </span>
-                <span className="font-label text-label-sm text-primary tabular-nums">3/4</span>
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {step === 2 ? (
-          <div className="flex flex-col gap-md">
-            <div className="flex items-center gap-xs text-primary">
-              <BookOpen className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <h3 className="font-title text-title-md text-on-surface">
-                Provas, revisões e progresso diário
-              </h3>
-            </div>
-            <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
-              Cadastre provas, planeje a véspera e acompanhe sua meta diária. Cada tema gera 3
-              revisões:
-            </p>
-
-            <div className="grid grid-cols-4 gap-xs text-center tabular-nums">
-              <div className="p-sm rounded-md bg-surface border border-outline">
-                <p className="font-label text-label-sm text-on-surface">Hoje</p>
-                <p className="font-label text-label-sm text-on-surface-secondary">Estudo</p>
-              </div>
-              <div className="p-sm rounded-md bg-warning-container border border-outline">
-                <p className="font-label text-label-sm text-warning">D+1</p>
-                <p className="font-label text-label-sm text-warning">Amanhã</p>
-              </div>
-              <div className="p-sm rounded-md bg-warning-container border border-outline">
-                <p className="font-label text-label-sm text-warning">D+7</p>
-                <p className="font-label text-label-sm text-warning">7 dias</p>
-              </div>
-              <div className="p-sm rounded-md bg-warning-container border border-outline">
-                <p className="font-label text-label-sm text-warning">D+15</p>
-                <p className="font-label text-label-sm text-warning">15 dias</p>
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {step === 3 ? (
-          <div className="flex flex-col gap-md">
-            <div className="flex items-center gap-xs text-primary">
-              <Stethoscope className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <h3 className="font-title text-title-md text-on-surface">
-                Caderno clínico e nuvem
-              </h3>
-            </div>
-            <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
-              Registre condutas e dúvidas (<strong>#pesquisar</strong>) da prática clínica.
-              Sincronize entre celular e iPad.
-            </p>
-
-            <div className="bg-surface border border-outline rounded-lg p-md flex items-center justify-between gap-sm flex-wrap">
-              <div className="flex items-center gap-sm min-w-0">
-                <Cloud className="w-4 h-4 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                <span className="font-body text-body-medium text-on-surface">
-                  {isSignedIn
-                    ? "Conta conectada na nuvem."
-                    : "Explore o exemplo P6A ou entre na sua conta."}
-                </span>
-              </div>
-              {!isSignedIn ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onComplete();
-                    onOpenAuth();
-                  }}
-                  className="inline-flex items-center px-sm py-xs min-h-[36px] bg-primary-container text-primary rounded-md font-label text-label-md hover:opacity-85 shrink-0"
-                >
-                  Entrar
-                </button>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-
-        {step === 4 ? (
-          <div className="flex flex-col gap-md">
-            <div className="flex items-center gap-xs text-primary">
-              <ScanLine className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <h3 className="font-title text-title-md text-on-surface">
-                Sua grade em 2 minutos
-              </h3>
-            </div>
-            <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
-              Use o ChatGPT ou Gemini gratuito com a foto/PDF da grade — ou cole de um colega.
-            </p>
-
-            <ImportFlowStoryboard compact />
-
-            {!isSignedIn ? (
-              <p className="font-label text-label-sm text-on-surface-secondary text-center">
-                Você cria sua conta gratuita antes para salvar sua grade.
-              </p>
+            {step === 0 ? (
+              <>
+                <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
+                  Grade, estudos e prática organizados em quatro abas:
+                </p>
+                <ul className="flex flex-col gap-sm">
+                  {FEATURES.map(({ icon: Icon, title, body }) => (
+                    <li
+                      key={title}
+                      className="bg-surface-card border border-outline rounded-lg p-md flex items-start gap-md"
+                    >
+                      <div className="w-8 h-8 rounded-md bg-primary-container text-primary flex items-center justify-center shrink-0">
+                        <Icon className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                      </div>
+                      <div className="flex flex-col gap-0.5 min-w-0">
+                        <span className="font-label text-label-md text-on-surface">{title}</span>
+                        <span className="font-body text-body-md text-on-surface-secondary">
+                          {body}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
             ) : null}
-          </div>
-        ) : null}
+
+            {step === 1 ? (
+              <>
+                <p className="font-body text-body-md text-on-surface-secondary leading-relaxed">
+                  Sua grade se repete a cada duas semanas. Algumas aulas só acontecem na{" "}
+                  <strong>Semana A</strong>, outras só na <strong>Semana B</strong>. O MedFlow
+                  calcula a semana pela data de início do período.
+                </p>
+
+                <div className="grid grid-cols-2 gap-sm tabular-nums">
+                  <div className="bg-surface-card border border-outline rounded-lg overflow-hidden flex">
+                    <div className="w-[3px] shrink-0 bg-practice" aria-hidden="true" />
+                    <div className="p-sm flex flex-col gap-0.5">
+                      <span className="font-label text-label-sm text-on-practice-container">
+                        Só na Semana A
+                      </span>
+                      <span className="font-body text-body-md text-on-surface">Seg · Prática 07:00</span>
+                    </div>
+                  </div>
+                  <div className="bg-surface-card border border-outline rounded-lg overflow-hidden flex">
+                    <div className="w-[3px] shrink-0 bg-theory" aria-hidden="true" />
+                    <div className="p-sm flex flex-col gap-0.5">
+                      <span className="font-label text-label-sm text-theory">Só na Semana B</span>
+                      <span className="font-body text-body-md text-on-surface">Seg · Teórica 08:00</span>
+                    </div>
+                  </div>
+                </div>
+
+                {canPickParity ? (
+                  <div className="bg-surface border border-outline rounded-lg p-md flex flex-col gap-sm">
+                    <span className="font-label text-label-md text-on-surface">
+                      Confira: esta semana é…
+                    </span>
+                    <div className="grid grid-cols-2 gap-xs" role="group" aria-label="Semana atual">
+                      {(["week_a", "week_b"] as const).map((parity) => {
+                        const selected = weekParity === parity;
+                        return (
+                          <button
+                            key={parity}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => onSelectWeekParity(parity)}
+                            className={`min-h-[40px] rounded-md font-label text-body-medium border transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                              selected
+                                ? "bg-primary text-on-primary border-primary"
+                                : "bg-surface-card text-on-surface border-outline hover:bg-surface-subtle"
+                            }`}
+                          >
+                            {parity === "week_a" ? "Semana A" : "Semana B"}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="bg-surface border border-outline rounded-lg p-md flex items-center gap-md">
+                    <span className="inline-flex items-center gap-xs px-md py-2 rounded-full bg-surface-card border border-outline text-on-surface-secondary font-label text-label-sm shrink-0">
+                      Semana A
+                      <ArrowLeftRight className="w-3.5 h-3.5 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                    </span>
+                    <span className="font-body text-body-md text-on-surface-secondary">
+                      Se a semana mostrada estiver errada, toque neste seletor na tela Hoje para
+                      trocar.
+                    </span>
+                  </div>
+                )}
+              </>
+            ) : null}
+
+            {step === 2 ? (
+              <div className="flex flex-col gap-sm">
+                <ChoiceButton
+                  icon={ScanLine}
+                  title="Importar minha grade com IA"
+                  body={
+                    isSignedIn
+                      ? "Foto ou PDF da grade + ChatGPT ou Gemini gratuito. Leva uns 2 minutos."
+                      : "Foto ou PDF da grade + ChatGPT ou Gemini gratuito. Você cria uma conta gratuita para salvar."
+                  }
+                  primary
+                  onClick={finishWith(onStartImport)}
+                />
+                <ChoiceButton
+                  icon={PencilLine}
+                  title="Montar manualmente"
+                  body="Crie o período e cadastre as aulas uma a uma."
+                  onClick={finishWith(onCreateSemester)}
+                />
+                <ChoiceButton
+                  icon={FlaskConical}
+                  title={hasOwnSchedule ? "Voltar ao app" : "Explorar a grade de exemplo"}
+                  body={
+                    hasOwnSchedule
+                      ? "Continue de onde parou."
+                      : "Veja o app com dados do P6 A. Dá para trocar pela sua grade depois."
+                  }
+                  onClick={finishWith()}
+                />
+              </div>
+            ) : null}
+          </m.div>
+        </AnimatePresence>
       </div>
 
-      {/* Footer Navigation */}
       <footer className="flex flex-wrap items-center justify-between gap-sm pt-sm border-t border-outline shrink-0">
         <button
           type="button"
@@ -302,39 +299,52 @@ export function OnboardingTourModal({
           <span>Anterior</span>
         </button>
 
-        <div className="flex flex-wrap items-center gap-xs ml-auto">
-          {step === TOTAL_STEPS - 1 && onStartImport ? (
-            <>
-              <button
-                type="button"
-                onClick={onComplete}
-                className="inline-flex items-center px-md py-sm min-h-[40px] bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium hover:bg-surface-subtle"
-              >
-                Explorar primeiro
-              </button>
-              <button
-                type="button"
-                onClick={handleNext}
-                className="inline-flex items-center gap-xs px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
-              >
-                <ScanLine className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                <span>{isSignedIn ? "Importar minha grade" : "Criar conta e importar"}</span>
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={handleNext}
-              className="inline-flex items-center gap-xs px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
-            >
-              <span>{step === TOTAL_STEPS - 1 ? "Começar a usar" : "Próximo"}</span>
-              {step < TOTAL_STEPS - 1 ? (
-                <ArrowRight className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-              ) : null}
-            </button>
-          )}
-        </div>
+        {!isLastStep ? (
+          <button
+            type="button"
+            onClick={() => setStep((s) => Math.min(TOTAL_STEPS - 1, s + 1))}
+            className="inline-flex items-center gap-xs px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
+          >
+            <span>Próximo</span>
+            <ArrowRight className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        ) : null}
       </footer>
     </AdaptivePanel>
+  );
+}
+
+interface ChoiceButtonProps {
+  icon: typeof ScanLine;
+  title: string;
+  body: string;
+  primary?: boolean;
+  onClick: () => void;
+}
+
+function ChoiceButton({ icon: Icon, title, body, primary = false, onClick }: ChoiceButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`w-full text-left rounded-lg p-md flex items-center gap-md border transition-colors duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+        primary
+          ? "bg-primary-container border-primary/25 hover:opacity-90"
+          : "bg-surface-card border-outline hover:bg-surface-subtle"
+      }`}
+    >
+      <div
+        className={`w-9 h-9 rounded-md flex items-center justify-center shrink-0 ${
+          primary ? "bg-primary text-on-primary" : "bg-primary-container text-primary"
+        }`}
+      >
+        <Icon className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+      </div>
+      <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+        <span className="font-label text-label-md text-on-surface">{title}</span>
+        <span className="font-body text-body-md text-on-surface-secondary">{body}</span>
+      </div>
+      <ChevronRight className="w-4 h-4 text-on-surface-secondary shrink-0" strokeWidth={1.75} aria-hidden="true" />
+    </button>
   );
 }

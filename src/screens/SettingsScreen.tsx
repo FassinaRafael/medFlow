@@ -335,7 +335,7 @@ export function SettingsScreen({
                   Ver tutorial de boas-vindas
                 </span>
                 <span className="font-label text-label-sm text-on-surface-secondary">
-                  Tour rápido em 5 passos pelo MedFlow
+                  Tour rápido em 3 passos pelo MedFlow
                 </span>
               </div>
             </div>
