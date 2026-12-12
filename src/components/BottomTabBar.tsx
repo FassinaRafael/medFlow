@@ -1,5 +1,10 @@
 import { BookOpen, CalendarCheck, CalendarDays, Settings, Stethoscope } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
+import { SPRING_SNAPPY, TAP_SCALE } from "../lib/motion";
 import type { AppTab } from "../types/domain";
+import { SlidingPill } from "./MotionPrimitives";
+
+const TAB_INDICATOR_CLASS = "top-0 left-[calc(50%-12px)] w-6 h-0.5 rounded-full bg-primary";
 
 interface BottomTabBarProps {
   activeTab: AppTab;
@@ -36,9 +41,10 @@ export function BottomTabBar({
         {TABS.map(({ id, label, Icon }) => {
           const isActive = !isSettingsActive && activeTab === id;
           return (
-            <button
+            <m.button
               key={id}
               type="button"
+              whileTap={TAP_SCALE}
               onClick={() => onSelectTab(id)}
               aria-current={isActive ? "page" : undefined}
               className={`relative flex flex-col items-center justify-center gap-1 py-xs rounded-md transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
@@ -47,22 +53,30 @@ export function BottomTabBar({
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
             >
+              {isActive ? <SlidingPill layoutId="bottom-tab-indicator" className={TAB_INDICATOR_CLASS} /> : null}
               <span className="relative">
                 <Icon className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
-                {id === "estudos" && pendingReviewsCount > 0 ? (
-                  <span
-                    aria-label={`${pendingReviewsCount} revisões pendentes`}
-                    className="absolute -top-0.5 -right-1.5 w-2 h-2 rounded-full bg-warning"
-                  />
-                ) : null}
+                <AnimatePresence initial={false}>
+                  {id === "estudos" && pendingReviewsCount > 0 ? (
+                    <m.span
+                      key="pending-dot"
+                      aria-label={`${pendingReviewsCount} revisões pendentes`}
+                      initial={{ scale: 0, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1, transition: SPRING_SNAPPY }}
+                      exit={{ scale: 0, opacity: 0, transition: { duration: 0.12 } }}
+                      className="absolute -top-0.5 -right-1.5 w-2 h-2 rounded-full bg-warning"
+                    />
+                  ) : null}
+                </AnimatePresence>
               </span>
               <span className="font-label text-label-sm">{label}</span>
-            </button>
+            </m.button>
           );
         })}
 
-        <button
+        <m.button
           type="button"
+          whileTap={TAP_SCALE}
           onClick={onOpenSettings}
           aria-current={isSettingsActive ? "page" : undefined}
           aria-label="Ajustes e Gestão"
@@ -72,9 +86,12 @@ export function BottomTabBar({
               : "text-on-surface-secondary hover:text-on-surface"
           }`}
         >
+          {isSettingsActive ? (
+            <SlidingPill layoutId="bottom-tab-indicator" className={TAB_INDICATOR_CLASS} />
+          ) : null}
           <Settings className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
           <span className="font-label text-label-sm">Ajustes</span>
-        </button>
+        </m.button>
       </div>
     </nav>
   );

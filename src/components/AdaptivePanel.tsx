@@ -1,4 +1,29 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
+import {
+  AnimatePresence,
+  animate,
+  m,
+  useDragControls,
+  useMotionValue,
+  useTransform,
+  type PanInfo,
+} from "motion/react";
+import { useIsDesktop } from "../hooks/useMediaQuery";
+import {
+  EASE_CLINICAL,
+  FADE,
+  FADE_EXIT,
+  SPRING_SHEET,
+  shouldDismissSheet,
+} from "../lib/motion";
 
 interface AdaptivePanelProps {
   open: boolean;
@@ -9,6 +34,23 @@ interface AdaptivePanelProps {
   variant?: "drawer" | "dialog";
   drawerWidthClass?: string;
   dialogMaxWidthClass?: string;
+}
+
+interface SheetDragContextValue {
+  /** Starts a drag-to-dismiss gesture (mobile bottom sheet only). */
+  startDrag: (event: ReactPointerEvent) => void;
+  /** True when the panel renders as a draggable bottom sheet. */
+  draggable: boolean;
+}
+
+const SheetDragContext = createContext<SheetDragContextValue>({
+  startDrag: () => undefined,
+  draggable: false,
+});
+
+/** Lets panel headers act as a drag handle for the mobile bottom sheet. */
+export function useSheetDrag(): SheetDragContextValue {
+  return useContext(SheetDragContext);
 }
 
 const FOCUSABLE_SELECTOR = [
@@ -40,8 +82,17 @@ export function AdaptivePanel({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
+  const isDesktop = useIsDesktop();
+  const isDialog = variant === "dialog";
+  const isSheet = !isDesktop;
+
+  const dragControls = useDragControls();
+  const dragOffset = useMotionValue(0);
+  const backdropDragOpacity = useTransform(dragOffset, [0, 320], [1, 0.35]);
+
   useEffect(() => {
     if (!open) return;
+    dragOffset.set(0);
 
     const previouslyFocused =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -101,41 +152,104 @@ export function AdaptivePanel({
         previouslyFocused.focus();
       }
     };
-  }, [open]);
+  }, [open, dragOffset]);
 
-  if (!open) return null;
+  const startDrag = useCallback(
+    (event: ReactPointerEvent) => {
+      if (!isSheet) return;
+      // Prevent text selection while dragging with a mouse/pen.
+      event.preventDefault();
+      dragControls.start(event);
+    },
+    [dragControls, isSheet],
+  );
 
-  const isDialog = variant === "dialog";
+  const handleDrag = (_: unknown, info: PanInfo): void => {
+    dragOffset.set(Math.max(0, info.offset.y));
+  };
+
+  const handleDragEnd = (_: unknown, info: PanInfo): void => {
+    if (shouldDismissSheet(info.offset.y, info.velocity.y)) {
+      onCloseRef.current();
+      return;
+    }
+    animate(dragOffset, 0, SPRING_SHEET);
+  };
+
+  const panelMotion = isSheet
+    ? {
+        initial: { y: "100%" },
+        animate: { y: 0, transition: SPRING_SHEET },
+        exit: { y: "100%", transition: { ...SPRING_SHEET, restDelta: 0.5 } },
+      }
+    : isDialog
+      ? {
+          initial: { opacity: 0, scale: 0.97 },
+          animate: { opacity: 1, scale: 1, transition: { duration: 0.18, ease: EASE_CLINICAL } },
+          exit: { opacity: 0, scale: 0.98, transition: FADE_EXIT },
+        }
+      : {
+          initial: { x: "100%" },
+          animate: { x: 0, transition: SPRING_SHEET },
+          exit: { x: "100%", transition: { ...SPRING_SHEET, restDelta: 0.5 } },
+        };
 
   return (
-    <div
-      className={`fixed inset-0 z-50 bg-on-surface/40 backdrop-blur-[2px] flex flex-col justify-end animate-fade-in ${
-        isDialog
-          ? "lg:items-center lg:justify-center lg:p-xl"
-          : "lg:flex-row lg:justify-end lg:items-stretch"
-      }`}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <section
-        ref={panelRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={labelledBy}
-        className={`w-full max-w-[520px] mx-auto bg-surface-card border-t border-outline shadow-[0_-8px_24px_rgba(15,23,42,0.12)] px-page-margin pt-sm pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] flex flex-col max-h-[90vh] overflow-hidden overscroll-contain outline-none animate-sheet-up rounded-t-[20px] ${
-          isDialog
-            ? `lg:w-full ${dialogMaxWidthClass} lg:h-auto lg:max-h-[85vh] lg:rounded-lg lg:border lg:border-outline lg:shadow-[0_16px_40px_rgba(15,23,42,0.16)] lg:mx-auto lg:p-lg lg:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] lg:animate-fade-in`
-            : `${drawerWidthClass} lg:max-w-none lg:mx-0 lg:h-screen lg:max-h-screen lg:rounded-none lg:border-t-0 lg:border-l lg:border-outline lg:shadow-[-8px_0_24px_rgba(15,23,42,0.10)] lg:p-lg lg:pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] lg:animate-drawer-in`
-        } ${contentClassName}`}
-      >
+    <AnimatePresence>
+      {open ? (
         <div
-          className="w-10 h-1 bg-outline-dashed rounded-full mx-auto shrink-0 lg:hidden"
-          aria-hidden="true"
-        />
-        {children}
-      </section>
-    </div>
+          key="adaptive-panel"
+          className={`fixed inset-0 z-50 flex flex-col justify-end ${
+            isDialog
+              ? "lg:items-center lg:justify-center lg:p-xl"
+              : "lg:flex-row lg:justify-end lg:items-stretch"
+          }`}
+        >
+          <m.div className="absolute inset-0" style={{ opacity: backdropDragOpacity }}>
+            <m.div
+              aria-hidden="true"
+              className="absolute inset-0 bg-on-surface/40 backdrop-blur-[2px]"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: FADE }}
+              exit={{ opacity: 0, transition: FADE_EXIT }}
+              onClick={() => onClose()}
+            />
+          </m.div>
+
+          <SheetDragContext.Provider value={{ startDrag, draggable: isSheet }}>
+            <m.section
+              ref={panelRef}
+              tabIndex={-1}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby={labelledBy}
+              {...panelMotion}
+              drag={isSheet ? "y" : false}
+              dragControls={dragControls}
+              dragListener={false}
+              dragConstraints={{ top: 0, bottom: 0 }}
+              dragElastic={{ top: 0.05, bottom: 0.9 }}
+              dragMomentum={false}
+              onDrag={handleDrag}
+              onDragEnd={handleDragEnd}
+              className={`relative w-full max-w-[520px] mx-auto bg-surface-card border-t border-outline shadow-[0_-8px_24px_rgba(15,23,42,0.12)] px-page-margin pt-sm pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] flex flex-col max-h-[90vh] overflow-hidden overscroll-contain outline-none rounded-t-[20px] will-change-transform ${
+                isDialog
+                  ? `lg:w-full ${dialogMaxWidthClass} lg:h-auto lg:max-h-[85vh] lg:rounded-lg lg:border lg:border-outline lg:shadow-[0_16px_40px_rgba(15,23,42,0.16)] lg:mx-auto lg:p-lg lg:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]`
+                  : `${drawerWidthClass} lg:max-w-none lg:mx-0 lg:h-screen lg:max-h-screen lg:rounded-none lg:border-t-0 lg:border-l lg:border-outline lg:shadow-[-8px_0_24px_rgba(15,23,42,0.10)] lg:p-lg lg:pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]`
+              } ${contentClassName}`}
+            >
+              <div
+                className="-mt-sm -mx-page-margin pt-sm pb-xs shrink-0 touch-none cursor-grab active:cursor-grabbing lg:hidden"
+                onPointerDown={startDrag}
+                aria-hidden="true"
+              >
+                <div className="w-10 h-1 bg-outline-dashed rounded-full mx-auto" />
+              </div>
+              {children}
+            </m.section>
+          </SheetDragContext.Provider>
+        </div>
+      ) : null}
+    </AnimatePresence>
   );
 }

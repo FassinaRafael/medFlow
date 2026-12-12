@@ -26,6 +26,7 @@ import type {
   StudyTopic,
   Subject,
 } from "../types/domain";
+import { useRetainedValue } from "../hooks/useRetainedValue";
 import { AdaptivePanel } from "./AdaptivePanel";
 
 interface ExamPrepSheetProps {
@@ -78,8 +79,8 @@ function validateDraftItem(item: ExamPrepDraftItem): string | null {
 }
 
 export function ExamPrepSheet({
-  open,
-  exam,
+  open: openProp,
+  exam: examProp,
   semester,
   isReadOnly = false,
   subjects,
@@ -90,6 +91,9 @@ export function ExamPrepSheet({
   onClose,
   onSaveBlocks,
 }: ExamPrepSheetProps) {
+  const open = openProp && Boolean(examProp);
+  // Keep the last exam while the exit animation runs.
+  const exam = useRetainedValue(open ? examProp : null);
   const todayKey = toDateKey(new Date());
   const subject = exam ? subjects.find((s) => s.id === exam.subjectId) : undefined;
 
@@ -141,7 +145,7 @@ export function ExamPrepSheet({
     setError(null);
   }, [open, exam?.id, suggestions]);
 
-  if (!open || !exam) return null;
+  if (!exam) return null;
 
   const daysLeft = getDaysUntilExam(exam.examDate, todayKey);
   const selectedItems = draftItems.filter((item) => item.selected);

@@ -11,7 +11,10 @@ import {
   Settings,
   Stethoscope,
 } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
 import { useDismissable } from "../hooks/useDismissable";
+import { FADE, FADE_EXIT, SPRING_SNAPPY } from "../lib/motion";
+import { SlidingPill } from "./MotionPrimitives";
 import type { CloudSyncState } from "../lib/cloudSync";
 import type { AppOverlayView, AppTab, Semester, WeekParity } from "../types/domain";
 
@@ -85,16 +88,27 @@ export function SidebarNav({
             className="w-full flex items-center justify-between px-md py-sm bg-surface border border-outline rounded-md text-on-surface font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <span className="truncate">{selectedSemester?.shortName ?? "Selecionar"}</span>
-            <ChevronDown
-              className="w-4 h-4 text-on-surface-secondary shrink-0"
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
+            <m.span
+              className="shrink-0 flex"
+              animate={{ rotate: semesterMenuOpen ? 180 : 0 }}
+              transition={SPRING_SNAPPY}
+            >
+              <ChevronDown
+                className="w-4 h-4 text-on-surface-secondary"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </m.span>
           </button>
 
+          <AnimatePresence>
           {semesterMenuOpen ? (
-            <div
+            <m.div
               role="menu"
+              initial={{ opacity: 0, scale: 0.97, y: -4 }}
+              animate={{ opacity: 1, scale: 1, y: 0, transition: FADE }}
+              exit={{ opacity: 0, scale: 0.98, y: -4, transition: FADE_EXIT }}
+              style={{ transformOrigin: "top center" }}
               className="absolute left-0 top-[78px] z-40 w-full bg-surface-card border border-outline rounded-lg shadow-[0_8px_24px_rgba(15,23,42,0.12)] py-xs"
             >
               {semesters.map((sem) => (
@@ -118,8 +132,9 @@ export function SidebarNav({
                   ) : null}
                 </button>
               ))}
-            </div>
+            </m.div>
           ) : null}
+          </AnimatePresence>
         </div>
 
         {/* Menu Principal */}
@@ -132,18 +147,24 @@ export function SidebarNav({
                 type="button"
                 onClick={() => onSelectTab(id)}
                 aria-current={isActive ? "page" : undefined}
-                className={`w-full flex items-center justify-between gap-md px-md py-sm rounded-md font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                className={`relative w-full flex items-center justify-between gap-md px-md py-sm rounded-md font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                   isActive
-                    ? "bg-primary-container text-on-primary-container"
+                    ? "text-on-primary-container"
                     : "text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
                 }`}
               >
-                <span className="flex items-center gap-md">
+                {isActive ? (
+                  <SlidingPill
+                    layoutId="sidebar-nav-indicator"
+                    className="inset-0 rounded-md bg-primary-container"
+                  />
+                ) : null}
+                <span className="relative flex items-center gap-md">
                   <Icon className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                   <span>{label}</span>
                 </span>
                 {id === "estudos" && pendingReviewsCount > 0 ? (
-                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-xs rounded-full bg-warning-container text-warning font-label text-label-sm tabular-nums">
+                  <span className="relative inline-flex items-center justify-center min-w-[20px] h-5 px-xs rounded-full bg-warning-container text-warning font-label text-label-sm tabular-nums">
                     {pendingReviewsCount}
                   </span>
                 ) : null}
@@ -162,8 +183,17 @@ export function SidebarNav({
           className="w-full flex items-center justify-between px-sm py-xs rounded-md transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <span className="font-label text-label-sm text-on-surface-secondary">Ciclo ativo</span>
-          <span className="inline-flex items-center px-sm py-xs rounded-full bg-practice-container text-on-practice-container font-label text-label-sm">
-            {weekParity === "week_a" ? "Semana A" : "Semana B"}
+          <span className="inline-flex items-center px-sm py-xs rounded-full bg-practice-container text-on-practice-container font-label text-label-sm overflow-hidden">
+            <AnimatePresence mode="popLayout" initial={false}>
+              <m.span
+                key={weekParity}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0, transition: FADE }}
+                exit={{ opacity: 0, y: -6, transition: FADE_EXIT }}
+              >
+                {weekParity === "week_a" ? "Semana A" : "Semana B"}
+              </m.span>
+            </AnimatePresence>
           </span>
         </button>
 
@@ -215,14 +245,20 @@ export function SidebarNav({
           type="button"
           onClick={onOpenSettings}
           aria-current={isSettingsActive ? "page" : undefined}
-          className={`w-full flex items-center gap-md px-md py-sm rounded-md font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+          className={`relative w-full flex items-center gap-md px-md py-sm rounded-md font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
             isSettingsActive
-              ? "bg-primary-container text-on-primary-container"
+              ? "text-on-primary-container"
               : "text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
           }`}
         >
-          <Settings className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-          <span>Ajustes e Gestão</span>
+          {isSettingsActive ? (
+            <SlidingPill
+              layoutId="sidebar-nav-indicator"
+              className="inset-0 rounded-md bg-primary-container"
+            />
+          ) : null}
+          <Settings className="relative w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+          <span className="relative">Ajustes e Gestão</span>
         </button>
       </div>
     </aside>

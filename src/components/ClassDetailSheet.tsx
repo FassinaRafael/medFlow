@@ -2,6 +2,7 @@ import { Check, CheckCircle2, ClipboardList, Clock, History, MapPin, Navigation,
 import type { SubjectAttendanceStats } from "../lib/attendanceEngine";
 import { formatShortPtDate, getIsoWeekday, getWeekdayMediumName, parseDateKey } from "../lib/dateUtils";
 import type { AttendanceStatus, ClassSession, DayOfWeek, PracticeLocation, Subject } from "../types/domain";
+import { useRetainedValue } from "../hooks/useRetainedValue";
 import { AdaptivePanel } from "./AdaptivePanel";
 
 interface ClassDetailSheetProps {
@@ -29,13 +30,13 @@ function getFrequencyBadgeLabel(cls: ClassSession): string {
 }
 
 export function ClassDetailSheet({
-  classSession,
-  dateKey,
-  subject,
-  location,
-  checkedItems,
-  attendanceStatus = null,
-  attendanceStats,
+  classSession: classSessionProp,
+  dateKey: dateKeyProp,
+  subject: subjectProp,
+  location: locationProp,
+  checkedItems: checkedItemsProp,
+  attendanceStatus: attendanceStatusProp = null,
+  attendanceStats: attendanceStatsProp,
   isReadOnly,
   onClose,
   onEdit,
@@ -44,7 +45,31 @@ export function ClassDetailSheet({
   onOpenAttendanceHistory,
   onCreateFieldNote,
 }: ClassDetailSheetProps) {
-  if (!classSession) return null;
+  const open = Boolean(classSessionProp);
+  // Keep the last shown occurrence while the exit animation runs.
+  const retained = useRetainedValue(
+    open
+      ? {
+          classSession: classSessionProp as ClassSession,
+          dateKey: dateKeyProp,
+          subject: subjectProp,
+          location: locationProp,
+          checkedItems: checkedItemsProp,
+          attendanceStatus: attendanceStatusProp,
+          attendanceStats: attendanceStatsProp,
+        }
+      : null,
+  );
+  if (!retained) return null;
+  const {
+    classSession,
+    dateKey,
+    subject,
+    location,
+    checkedItems,
+    attendanceStatus,
+    attendanceStats,
+  } = retained;
 
   const isoDay = getIsoWeekday(parseDateKey(dateKey));
   const weekdayLabel =
@@ -60,7 +85,7 @@ export function ClassDetailSheet({
 
   return (
     <AdaptivePanel
-      open={Boolean(classSession)}
+      open={open}
       onClose={onClose}
       labelledBy="class-sheet-title"
       contentClassName="gap-lg"

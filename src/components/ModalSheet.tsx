@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { X } from "lucide-react";
-import { AdaptivePanel } from "./AdaptivePanel";
+import { AdaptivePanel, useSheetDrag } from "./AdaptivePanel";
 
 interface ModalSheetProps {
   open: boolean;
@@ -15,7 +15,37 @@ export function ModalSheet({ open, onClose, title, subtitle, children }: ModalSh
 
   return (
     <AdaptivePanel open={open} onClose={onClose} labelledBy={titleId} contentClassName="gap-md">
-      <header className="flex items-start justify-between gap-sm shrink-0">
+      <ModalSheetBody titleId={titleId} title={title} subtitle={subtitle} onClose={onClose}>
+        {children}
+      </ModalSheetBody>
+    </AdaptivePanel>
+  );
+}
+
+function ModalSheetBody({
+  titleId,
+  title,
+  subtitle,
+  onClose,
+  children,
+}: {
+  titleId: string;
+  title: string;
+  subtitle?: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const { startDrag, draggable } = useSheetDrag();
+
+  return (
+    <>
+      <header
+        className={`flex items-start justify-between gap-sm shrink-0 ${draggable ? "touch-none" : ""}`}
+        onPointerDown={(event) => {
+          if ((event.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+          startDrag(event);
+        }}
+      >
         <div className="flex flex-col gap-xs min-w-0">
           <h2
             id={titleId}
@@ -42,6 +72,6 @@ export function ModalSheet({ open, onClose, title, subtitle, children }: ModalSh
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain -mx-1 px-1">
         {children}
       </div>
-    </AdaptivePanel>
+    </>
   );
 }

@@ -4,6 +4,7 @@ import { computeSubjectAttendanceStats, sortAttendanceHistory } from "../lib/att
 import { formatShortPtDate, getIsoWeekday, getWeekdayMediumName, parseDateKey } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
 import type { AttendanceStatus, ClassAttendance, ClassSession, DayOfWeek, Subject } from "../types/domain";
+import { useRetainedValue } from "../hooks/useRetainedValue";
 import { AdaptivePanel } from "./AdaptivePanel";
 
 interface AttendanceHistorySheetProps {
@@ -24,8 +25,8 @@ interface AttendanceHistorySheetProps {
 }
 
 export function AttendanceHistorySheet({
-  open,
-  subject,
+  open: openProp,
+  subject: subjectProp,
   classes,
   records,
   readOnly = false,
@@ -33,6 +34,9 @@ export function AttendanceHistorySheet({
   onUpdateMaxAbsences,
   onSetAttendance,
 }: AttendanceHistorySheetProps) {
+  const open = openProp && Boolean(subjectProp);
+  // Keep the last subject while the exit animation runs.
+  const subject = useRetainedValue(open ? subjectProp : null);
   const [limitDraft, setLimitDraft] = useState("6");
   const [savingLimit, setSavingLimit] = useState(false);
   const [busyRecordId, setBusyRecordId] = useState<string | null>(null);
@@ -52,7 +56,7 @@ export function AttendanceHistorySheet({
     setSavedFeedback(false);
   }, [open, subject?.id, stats.maxAbsences]);
 
-  if (!open || !subject) return null;
+  if (!subject) return null;
 
   const handleSaveLimit = async (): Promise<void> => {
     if (readOnly) return;

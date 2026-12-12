@@ -194,11 +194,16 @@ rounded:
 
 ## Motion & Micro-interaction
 
-Transições rápidas, discretas e funcionais, sem animações decorativas em loop. Tudo respeita `prefers-reduced-motion` (animações de entrada são desligadas).
+Transições rápidas, discretas e funcionais, sem animações decorativas em loop. Implementadas com a biblioteca **`motion`** (`motion/react`, componentes `m.*` dentro de `<LazyMotion strict>`); tokens em `src/lib/motion.ts`. `<MotionConfig reducedMotion="user">` desliga transformações para quem prefere menos movimento (opacidade continua).
 
-- **Mudança de estado** (hover, checkbox, filtro, aba): `120ms ease-out`, animando só cor e opacidade.
-- **Entrada de superfície:** sheet mobile sobe `20px` (`sheetUp`), drawer desktop desliza `24px` da direita (`drawerIn`), dialog e overlay fazem fade (`150ms`), todos com `cubic-bezier(0.2, 0, 0, 1)`.
-- **Saída:** `150ms` com `cubic-bezier(0.3, 0, 1, 1)`.
+- **Mudança de estado** (hover, cor): `120ms ease-out`, só cor e opacidade (CSS).
+- **Molas sem bounce visível:** `SPRING_SNAPPY` (`stiffness 520 / damping 38`) para abas, segmented controls, pílulas e checks; `SPRING_SHEET` (`420 / 40`) para sheets e drawers.
+- **Indicador deslizante:** a opção ativa de abas, navegação e segmented controls usa `SlidingPill` (`layoutId` compartilhado) em vez de troca seca de fundo.
+- **Sheets e modais (`AdaptivePanel`):** entrada **e** saída animadas. Mobile: bottom sheet sobe/desce com mola e fecha arrastando para baixo pelo pegador ou cabeçalho (> `120px` ou flick rápido); o backdrop clareia conforme o arraste. Desktop: drawer desliza da direita; dialog faz `scale 0.97 → 1` + fade (`180ms`). Componentes que dependem de dados devem manter o último valor durante a saída (`useRetainedValue`).
+- **Troca de tela/aba:** crossfade só de opacidade (`160ms`); nunca `transform` no contêiner da tela (quebra elementos `fixed`).
+- **Toasts:** entram do topo (`y -12 → 0`, `scale 0.98 → 1`) e saem com fade.
+- **Toque:** `whileTap` com `scale 0.97` em botões de navegação; `0.985` em linhas/cards.
+- **Curvas:** entrada `cubic-bezier(0.22, 1, 0.36, 1)`, saída `150ms cubic-bezier(0.3, 0, 1, 1)`. Animar só `transform` e `opacity` (zero layout shift).
 - **Foco:** `outline 2px primary` com `offset 2px` em todo elemento interativo (`:focus-visible`).
 
 ```yaml
@@ -208,9 +213,9 @@ motion:
     delay: 0ms
     timingFunction: ease-out
   surface-enter:
-    duration: 200ms
+    duration: 180ms
     delay: 0ms
-    timingFunction: cubic-bezier(0.2, 0, 0, 1)
+    timingFunction: cubic-bezier(0.22, 1, 0.36, 1)
   surface-exit:
     duration: 150ms
     delay: 0ms

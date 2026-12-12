@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { useLiveQuery } from "dexie-react-hooks";
+import { m } from "motion/react";
 import { AttendanceHistorySheet } from "./components/AttendanceHistorySheet";
 import { AuthModal } from "./components/AuthModal";
 import { BottomTabBar } from "./components/BottomTabBar";
@@ -78,6 +79,7 @@ import { computeWeekParity, invertWeekParity } from "./lib/scheduleEngine";
 import { formatScheduleForSharing } from "./lib/scheduleImporter";
 import { getDueReviewsForDate, getPendingReviewsCount } from "./lib/studyEngine";
 import { logAppEvent } from "./lib/appLogger";
+import { EASE_CLINICAL } from "./lib/motion";
 import { isSupabaseConfigured, supabase } from "./lib/supabaseClient";
 import {
   applyThemePreference,
@@ -739,6 +741,13 @@ export function App() {
       />
 
       <div className="flex-1 min-w-0 w-full max-w-[560px] mx-auto lg:max-w-none lg:mx-0">
+        {/* Opacity-only crossfade: a transform here would break fixed-position children. */}
+        <m.div
+          key={overlay === "none" ? activeTab : overlay}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.16, ease: EASE_CLINICAL }}
+        >
         {overlay === "import" ? (
           <ImportScheduleScreen
             semesters={semesters}
@@ -973,6 +982,7 @@ export function App() {
 
           </>
         )}
+        </m.div>
 
         {overlay !== "import" ? (
           <BottomTabBar

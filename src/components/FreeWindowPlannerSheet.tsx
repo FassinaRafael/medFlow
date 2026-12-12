@@ -16,6 +16,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { useRetainedValue } from "../hooks/useRetainedValue";
 import { AdaptivePanel } from "./AdaptivePanel";
 import { formatShortPtDate, getWeekdayName, timeToMinutes, toDateKey } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
@@ -126,7 +127,7 @@ export function FreeBlockCategoryIcon({
 }
 
 export function FreeWindowPlannerSheet({
-  windowContext,
+  windowContext: windowContextProp,
   semesterId,
   isReadOnly = false,
   subjects,
@@ -142,7 +143,9 @@ export function FreeWindowPlannerSheet({
   onToggleReview,
   onNotify,
 }: FreeWindowPlannerSheetProps) {
-  const open = Boolean(windowContext);
+  const open = Boolean(windowContextProp);
+  // Keep the last window while the exit animation runs.
+  const windowContext = useRetainedValue(windowContextProp);
   const todayKey = toDateKey(new Date());
 
   const [mode, setMode] = useState<"plan" | "focus">("plan");
