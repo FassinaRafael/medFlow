@@ -247,47 +247,58 @@ describe("computeExamReadiness", () => {
     dueDate,
     completedAt,
   });
+  const done = "2026-08-01T10:00:00.000Z";
   const today = "2026-08-20";
 
-  it("classifies topics, counts reviews before the exam and sorts overdue first", () => {
+  it("counts only reviews actually done, so a new topic is not ready", () => {
     const topics = [
-      topic("done", "2026-08-01"),
+      topic("ready", "2026-08-01"),
       topic("late", "2026-08-10"),
-      topic("ahead", "2026-08-18"),
+      topic("half", "2026-08-05"),
+      topic("new", "2026-08-19"),
       topic("other-subject", "2026-08-10", "ped"),
       topic("other-semester", "2026-08-10", "cir", "s5"),
       topic("after-exam", "2026-09-02"),
     ];
     const reviews = [
-      review("done", "2026-08-02", "2026-08-02T10:00:00.000Z"),
+      review("ready", "2026-08-02", done),
+      review("ready", "2026-08-08", done),
+      review("ready", "2026-09-05"), // after the exam: ignored for readiness
+      review("late", "2026-08-11", done),
       review("late", "2026-08-17"),
-      review("late", "2026-08-25"),
-      review("ahead", "2026-08-25"),
-      review("ahead", "2026-09-02"),
+      review("half", "2026-08-06", done),
+      review("half", "2026-08-25"),
+      review("new", "2026-08-20"),
+      review("new", "2026-08-26"),
+      review("new", "2026-09-03"),
     ];
 
     const result = computeExamReadiness(exam, topics, reviews, today);
 
     expect(result.topics.map((t) => [t.topic.id, t.status])).toEqual([
       ["late", "overdue"],
-      ["ahead", "pending"],
-      ["done", "done"],
+      ["new", "notStarted"],
+      ["half", "inProgress"],
+      ["ready", "ready"],
     ]);
-    expect(result.totalTopics).toBe(3);
-    expect(result.upToDateTopics).toBe(2);
-    expect(result.overdueTopics).toBe(1);
-    // late: 08-17 + 08-25 · ahead: 08-25 (09-02 is after the exam)
-    expect(result.reviewsBeforeExam).toBe(3);
-    expect(result.topics[0]).toMatchObject({ overdueReviews: 1, nextDueDate: "2026-08-17" });
+    expect(result).toMatchObject({
+      totalTopics: 4,
+      readyTopics: 1,
+      overdueTopics: 1,
+      reviewsBeforeExam: 8,
+      completedReviewsBeforeExam: 4,
+    });
+    expect(result.topics[1]).toMatchObject({ reviewsBeforeExam: 2, completedBeforeExam: 0 });
   });
 
   it("returns an empty readiness when no topic was studied", () => {
     expect(computeExamReadiness(exam, [], [], today)).toEqual({
       topics: [],
       totalTopics: 0,
-      upToDateTopics: 0,
+      readyTopics: 0,
       overdueTopics: 0,
       reviewsBeforeExam: 0,
+      completedReviewsBeforeExam: 0,
     });
   });
 });

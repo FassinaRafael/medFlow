@@ -426,8 +426,8 @@ export function StudiesScreen({
               const prepBlocksCount = freeWindowBlocks.filter((b) => b.examId === exam.id).length;
               const readiness = computeExamReadiness(exam, topics, reviews, todayKey);
               const readinessPercent =
-                readiness.totalTopics > 0
-                  ? Math.round((readiness.upToDateTopics / readiness.totalTopics) * 100)
+                readiness.reviewsBeforeExam > 0
+                  ? Math.round((readiness.completedReviewsBeforeExam / readiness.reviewsBeforeExam) * 100)
                   : 0;
 
               return (
@@ -468,8 +468,9 @@ export function StudiesScreen({
                       <div className="flex flex-col gap-xxs">
                         <div className="flex items-center justify-between gap-xs font-label text-[11px] tabular-nums">
                           <span className="text-on-surface-secondary">
-                            {readiness.upToDateTopics}/{readiness.totalTopics}{" "}
-                            {readiness.totalTopics === 1 ? "tema" : "temas"} em dia
+                            {readiness.reviewsBeforeExam > 0
+                              ? `${readiness.completedReviewsBeforeExam}/${readiness.reviewsBeforeExam} revisões feitas`
+                              : "Nenhuma revisão até a prova"}
                           </span>
                           {readiness.overdueTopics > 0 ? (
                             <span className="text-warning">

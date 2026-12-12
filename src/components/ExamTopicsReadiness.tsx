@@ -14,14 +14,21 @@ function statusChip(item: ExamTopicReadiness, todayKey: string): { label: string
       className: "bg-warning-container text-warning",
     };
   }
-  if (item.status === "done") {
-    return { label: "Revisões concluídas", className: "bg-primary-container text-on-primary-container" };
+  if (item.status === "ready") {
+    return { label: "Pronto para a prova", className: "bg-primary-container text-on-primary-container" };
   }
   if (item.nextDueDate === todayKey) {
     return { label: "Revisar hoje", className: "bg-warning-container text-warning" };
   }
+  if (item.totalReviews === 0) {
+    return { label: "Sem revisões agendadas", className: "bg-surface-subtle text-on-surface-secondary" };
+  }
+  if (item.reviewsBeforeExam === 0) {
+    return { label: "Revisões após a prova", className: "bg-surface-subtle text-on-surface-secondary" };
+  }
+  const progress = `${item.completedBeforeExam}/${item.reviewsBeforeExam} revisões`;
   return {
-    label: item.nextDueDate ? `Próxima ${formatShortPtDate(item.nextDueDate)}` : "Em dia",
+    label: item.nextDueDate ? `${progress} · próxima ${formatShortPtDate(item.nextDueDate)}` : progress,
     className: "bg-surface-subtle text-on-surface-secondary",
   };
 }
@@ -36,9 +43,10 @@ export function ExamTopicsReadiness({ readiness, todayKey }: ExamTopicsReadiness
         </h3>
         {readiness.totalTopics > 0 ? (
           <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
-            {readiness.upToDateTopics} de {readiness.totalTopics} em dia
+            {readiness.readyTopics} de {readiness.totalTopics}{" "}
+            {readiness.totalTopics === 1 ? "tema pronto" : "temas prontos"}
             {readiness.reviewsBeforeExam > 0
-              ? ` · ${readiness.reviewsBeforeExam} ${readiness.reviewsBeforeExam === 1 ? "revisão" : "revisões"} até a prova`
+              ? ` · ${readiness.completedReviewsBeforeExam}/${readiness.reviewsBeforeExam} revisões feitas`
               : ""}
           </span>
         ) : null}

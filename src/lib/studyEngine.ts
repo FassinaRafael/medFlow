@@ -160,32 +160,45 @@ export function planReviewAdjustment(
 
 // --- Exam readiness ---
 
-/** overdue: has a pending review past due · pending: up to date, reviews ahead · done: every review completed. */
-export type ExamTopicStatus = "overdue" | "pending" | "done";
+/**
+ * overdue: a pending review is past due · ready: every review scheduled up to the exam is done ·
+ * inProgress: some of them done · notStarted: none done yet (e.g. a topic just created).
+ */
+export type ExamTopicStatus = "overdue" | "notStarted" | "inProgress" | "ready";
 
 export interface ExamTopicReadiness {
   topic: StudyTopic;
   status: ExamTopicStatus;
   overdueReviews: number;
-  /** Pending reviews due on or before the exam date (includes overdue ones). */
+  /** All reviews of the topic, regardless of date. */
+  totalReviews: number;
+  /** Reviews scheduled on or before the exam date (done or not). */
   reviewsBeforeExam: number;
-  /** Earliest pending review date, or null when every review is done. */
+  completedBeforeExam: number;
+  /** Earliest pending review date, or null when nothing is pending. */
   nextDueDate: string | null;
 }
 
 export interface ExamReadiness {
   topics: ExamTopicReadiness[];
   totalTopics: number;
-  upToDateTopics: number;
+  readyTopics: number;
   overdueTopics: number;
   reviewsBeforeExam: number;
+  completedReviewsBeforeExam: number;
 }
 
-const STATUS_ORDER: Record<ExamTopicStatus, number> = { overdue: 0, pending: 1, done: 2 };
+const STATUS_ORDER: Record<ExamTopicStatus, number> = {
+  overdue: 0,
+  notStarted: 1,
+  inProgress: 1,
+  ready: 2,
+};
 
 /**
- * How prepared the student is for an exam, from the spaced reviews of the topics
- * of the same subject (and semester) studied up to the exam date.
+ * How prepared the student is for an exam: share of the spaced reviews scheduled
+ * up to the exam date that were actually done, for topics of the same subject
+ * (and semester) studied up to that date.
  */
 export function computeExamReadiness(
   exam: Pick<Exam, "subjectId" | "semesterId" | "examDate">,
@@ -201,17 +214,27 @@ export function computeExamReadiness(
   );
 
   const readiness: ExamTopicReadiness[] = examTopics.map((topic) => {
-    const pending = reviews
-      .filter((r) => r.topicId === topic.id && r.completedAt === null)
+    const topicReviews = reviews.filter((r) => r.topicId === topic.id);
+    const beforeExam = topicReviews.filter((r) => r.dueDate <= exam.examDate);
+    const completedBeforeExam = beforeExam.filter((r) => r.completedAt !== null).length;
+    const pending = topicReviews
+      .filter((r) => r.completedAt === null)
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
     const overdueReviews = pending.filter((r) => r.dueDate < todayKey).length;
-    const status: ExamTopicStatus =
-      overdueReviews > 0 ? "overdue" : pending.length === 0 ? "done" : "pending";
+
+    let status: ExamTopicStatus;
+    if (overdueReviews > 0) status = "overdue";
+    else if (beforeExam.length > 0 && completedBeforeExam === beforeExam.length) status = "ready";
+    else if (completedBeforeExam > 0) status = "inProgress";
+    else status = "notStarted";
+
     return {
       topic,
       status,
       overdueReviews,
-      reviewsBeforeExam: pending.filter((r) => r.dueDate <= exam.examDate).length,
+      totalReviews: topicReviews.length,
+      reviewsBeforeExam: beforeExam.length,
+      completedBeforeExam,
       nextDueDate: pending[0]?.dueDate ?? null,
     };
   });
@@ -223,12 +246,12 @@ export function computeExamReadiness(
       a.topic.title.localeCompare(b.topic.title, "pt-BR"),
   );
 
-  const overdueTopics = readiness.filter((r) => r.status === "overdue").length;
   return {
     topics: readiness,
     totalTopics: readiness.length,
-    upToDateTopics: readiness.length - overdueTopics,
-    overdueTopics,
+    readyTopics: readiness.filter((r) => r.status === "ready").length,
+    overdueTopics: readiness.filter((r) => r.status === "overdue").length,
     reviewsBeforeExam: readiness.reduce((sum, r) => sum + r.reviewsBeforeExam, 0),
+    completedReviewsBeforeExam: readiness.reduce((sum, r) => sum + r.completedBeforeExam, 0),
   };
 }
