@@ -1,10 +1,10 @@
-import { Check, CheckCircle2, ClipboardList, Clock, History, MapPin, Navigation, NotebookPen, Pencil, User, X, XCircle } from "lucide-react";
+import { CheckCircle2, ClipboardList, Clock, History, MapPin, Navigation, NotebookPen, Pencil, User, X, XCircle } from "lucide-react";
 import type { SubjectAttendanceStats } from "../lib/attendanceEngine";
 import { formatShortPtDate, getIsoWeekday, getWeekdayMediumName, parseDateKey } from "../lib/dateUtils";
 import type { AttendanceStatus, ClassSession, DayOfWeek, PracticeLocation, Subject } from "../types/domain";
 import { useRetainedValue } from "../hooks/useRetainedValue";
 import { AdaptivePanel } from "./AdaptivePanel";
-import { SlidingPill } from "./MotionPrimitives";
+import { AnimatedCheck, SlidingPill } from "./MotionPrimitives";
 
 interface ClassDetailSheetProps {
   classSession: ClassSession | null;
@@ -352,13 +352,7 @@ export function ClassDetailSheet({
                           : "bg-surface-card border border-outline-dashed"
                       }`}
                     >
-                      {isChecked ? (
-                        <Check
-                          className="w-3.5 h-3.5 text-on-primary"
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                        />
-                      ) : null}
+                      <AnimatedCheck checked={isChecked} className="w-3.5 h-3.5 text-on-primary" strokeWidth={1.75} />
                     </span>
                     <span
                       className={`font-body text-body-md ${

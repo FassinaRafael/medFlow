@@ -6,7 +6,6 @@ import {
   BellRing,
   Calendar,
   CalendarPlus,
-  Check,
   CheckCircle2,
   Clock,
   Cloud,
@@ -69,7 +68,9 @@ import type {
   WeekParity,
 } from "../types/domain";
 
-import { SlidingPill } from "../components/MotionPrimitives";
+import { AnimatedCheck, SlidingPill } from "../components/MotionPrimitives";
+import { AnimatePresence, m } from "motion/react";
+import { FADE, SPRING_SNAPPY } from "../lib/motion";
 interface TodayScreenProps {
   semester: Semester | undefined;
   isReadOnly?: boolean;
@@ -320,10 +321,23 @@ export function TodayScreen({
             aria-label="Alternar semana quinzenal"
             className="inline-flex items-center gap-xs px-md py-2 min-h-[40px] rounded-full bg-surface-card border border-outline shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-on-surface-secondary transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <span className="font-label text-label-sm">
+            <m.span
+              key={weekParity}
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={FADE}
+              className="font-label text-label-sm"
+            >
               {weekParity === "week_a" ? "Semana A" : "Semana B"}
-            </span>
-            <ArrowLeftRight className="w-3.5 h-3.5 text-primary" strokeWidth={1.75} aria-hidden="true" />
+            </m.span>
+            <m.span
+              className="inline-flex"
+              initial={false}
+              animate={{ rotate: weekParity === "week_a" ? 0 : 180 }}
+              transition={SPRING_SNAPPY}
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5 text-primary" strokeWidth={1.75} aria-hidden="true" />
+            </m.span>
           </button>
         </div>
 
@@ -769,9 +783,7 @@ export function TodayScreen({
                                                   : "bg-surface border border-outline-dashed"
                                               }`}
                                             >
-                                              {isDone ? (
-                                                <Check className="w-3 h-3 text-on-primary" strokeWidth={1.75} aria-hidden="true" />
-                                              ) : null}
+                                              <AnimatedCheck checked={isDone} className="w-3 h-3 text-on-primary" strokeWidth={1.75} />
                                             </span>
                                             <FreeBlockCategoryIcon
                                               category={b.category}
@@ -990,9 +1002,7 @@ export function TodayScreen({
                                                   : "bg-surface border border-outline-dashed"
                                               }`}
                                             >
-                                              {isDone ? (
-                                                <Check className="w-3 h-3 text-on-primary" strokeWidth={1.75} aria-hidden="true" />
-                                              ) : null}
+                                              <AnimatedCheck checked={isDone} className="w-3 h-3 text-on-primary" strokeWidth={1.75} />
                                             </span>
                                             <FreeBlockCategoryIcon
                                               category={b.category}
@@ -1235,13 +1245,7 @@ export function TodayScreen({
                                         : "bg-surface-card border border-outline-dashed"
                                     }`}
                                   >
-                                    {checked ? (
-                                      <Check
-                                        className="w-3 h-3 text-on-primary"
-                                        strokeWidth={1.75}
-                                        aria-hidden="true"
-                                      />
-                                    ) : null}
+                                    <AnimatedCheck checked={checked} className="w-3 h-3 text-on-primary" strokeWidth={1.75} />
                                   </span>
                                   <span
                                     className={`font-body text-body-md ${
@@ -1330,13 +1334,7 @@ export function TodayScreen({
                                   : "border-outline-dashed bg-surface-card"
                               }`}
                             >
-                              {isDone ? (
-                                <Check
-                                  className="w-2.5 h-2.5 text-on-primary"
-                                  strokeWidth={1.75}
-                                  aria-hidden="true"
-                                />
-                              ) : null}
+                              <AnimatedCheck checked={isDone} className="w-2.5 h-2.5 text-on-primary" strokeWidth={1.75} />
                             </span>
                             <div className="flex-1 min-w-0">
                               <p
@@ -1354,7 +1352,16 @@ export function TodayScreen({
                             </div>
                           </button>
 
+                          <AnimatePresence initial={false}>
                           {!isDone && !isReadOnly && (onRescheduleReview || onScheduleReviewInWindow) ? (
+                            <m.div
+                              key="review-actions"
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: "auto", opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              transition={FADE}
+                              className="overflow-hidden"
+                            >
                             <div className="px-sm py-xs bg-surface-subtle/60 border-t border-outline/60 flex items-center justify-between gap-xs flex-wrap">
                               {onRescheduleReview ? (
                                 <div className="flex items-center gap-xs">
@@ -1408,7 +1415,9 @@ export function TodayScreen({
                                 </button>
                               ) : null}
                             </div>
+                            </m.div>
                           ) : null}
+                          </AnimatePresence>
                         </li>
                       );
                     })}

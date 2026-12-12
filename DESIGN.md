@@ -203,6 +203,9 @@ Transições rápidas, discretas e funcionais, sem animações decorativas em lo
 - **Troca de tela/aba:** crossfade só de opacidade (`160ms`); nunca `transform` no contêiner da tela (quebra elementos `fixed`).
 - **Toasts:** entram do topo (`y -12 → 0`, `scale 0.98 → 1`) e saem com fade.
 - **Toque:** `whileTap` com `scale 0.97` em botões de navegação; `0.985` em linhas/cards.
+- **Checks:** checkboxes de checklist, revisões e blocos usam `AnimatedCheck` (traço desenhado em `180ms`); itens já marcados ao abrir a tela não animam.
+- **Colapsos e listas:** barras de ação que somem ao concluir (revisões) recolhem a altura com fade; blocos do planejador entram/saem com fade e reposicionam com `layout`.
+- **Cards clicáveis:** `active:scale-[0.99]` em CSS (com `motion-reduce:active:scale-100`) para aulas, janelas e provas.
 - **Curvas:** entrada `cubic-bezier(0.22, 1, 0.36, 1)`, saída `150ms cubic-bezier(0.3, 0, 1, 1)`. Animar só `transform` e `opacity` (zero layout shift).
 - **Foco:** `outline 2px primary` com `offset 2px` em todo elemento interativo (`:focus-visible`).
 

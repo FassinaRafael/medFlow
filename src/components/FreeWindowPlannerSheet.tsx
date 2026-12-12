@@ -40,7 +40,9 @@ import type {
   Subject,
 } from "../types/domain";
 
-import { SlidingPill } from "./MotionPrimitives";
+import { AnimatedCheck, SlidingPill } from "./MotionPrimitives";
+import { AnimatePresence, m } from "motion/react";
+import { FADE, FADE_EXIT, SPRING_SNAPPY } from "../lib/motion";
 interface FreeWindowPlannerSheetProps {
   windowContext: FreeWindowContext | null;
   semesterId: string;
@@ -659,6 +661,7 @@ export function FreeWindowPlannerSheet({
                 </div>
 
                 <ul className="flex flex-col gap-xs">
+                  <AnimatePresence initial={false}>
                   {windowBlocks.map((block) => {
                     const isDone = isBlockCompletedOnDate(block, windowContext.dateKey);
                     const linkedReview = block.reviewId ? reviewMap.get(block.reviewId) : undefined;
@@ -666,8 +669,13 @@ export function FreeWindowPlannerSheet({
                       isDone && linkedReview && linkedReview.completedAt === null;
 
                     return (
-                      <li
+                      <m.li
                         key={block.id}
+                        layout="position"
+                        initial={{ opacity: 0, y: -6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.98, transition: FADE_EXIT }}
+                        transition={FADE}
                         className="bg-surface border border-outline rounded-lg p-sm flex flex-col gap-xs"
                       >
                         <div className="flex items-start gap-sm">
@@ -691,13 +699,7 @@ export function FreeWindowPlannerSheet({
                                   : "bg-surface-card border border-outline-dashed"
                               }`}
                             >
-                              {isDone ? (
-                                <Check
-                                  className="w-3 h-3 text-on-primary"
-                                  strokeWidth={1.75}
-                                  aria-hidden="true"
-                                />
-                              ) : null}
+                              <AnimatedCheck checked={isDone} className="w-3 h-3 text-on-primary" strokeWidth={1.75} />
                             </span>
                           </button>
 
@@ -786,9 +788,10 @@ export function FreeWindowPlannerSheet({
                             </button>
                           </div>
                         ) : null}
-                      </li>
+                      </m.li>
                     );
                   })}
+                  </AnimatePresence>
                 </ul>
               </section>
             ) : null}
@@ -812,8 +815,14 @@ export function FreeWindowPlannerSheet({
             ) : null}
 
             {/* Formulário de Nova / Editar Atividade */}
+            <AnimatePresence initial={false}>
             {!isReadOnly && formOpen ? (
-              <form
+              <m.form
+                key="block-form"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, transition: FADE_EXIT }}
+                transition={FADE}
                 onSubmit={(e) => void handleSave(e)}
                 className="bg-surface border border-outline rounded-lg p-md flex flex-col gap-md"
               >
@@ -1176,8 +1185,9 @@ export function FreeWindowPlannerSheet({
                         : "Adicionar à janela"}
                   </span>
                 </button>
-              </form>
+              </m.form>
             ) : null}
+            </AnimatePresence>
           </>
         ) : (
           /* Aba Modo Foco */
@@ -1245,7 +1255,13 @@ export function FreeWindowPlannerSheet({
               <div className="text-[46px] leading-none font-semibold tracking-tight text-on-surface tabular-nums">
                 {mins}:{secs}
               </div>
-              <span className="font-label text-label-sm text-on-surface-secondary">
+              <span className="inline-flex items-center gap-xs font-label text-label-sm text-on-surface-secondary">
+                {running ? (
+                  <span
+                    className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
+                ) : null}
                 {focusPreset === "free" ? "Cronômetro progressivo" : "Temporizador regressivo"}
               </span>
             </div>
@@ -1263,14 +1279,25 @@ export function FreeWindowPlannerSheet({
                 }}
                 className="flex-1 inline-flex items-center justify-center gap-xs px-page-margin py-sm min-h-[42px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
               >
+                <m.span
+                  key={running ? "pause" : "play"}
+                  initial={{ scale: 0.6, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={SPRING_SNAPPY}
+                  className="inline-flex"
+                >
+                  {running ? (
+                    <Pause className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                  ) : (
+                    <Play className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                </m.span>
                 {running ? (
                   <>
-                    <Pause className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
                     <span>Pausar</span>
                   </>
                 ) : (
                   <>
-                    <Play className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
                     <span>{!canStartTimer ? "Reiniciar" : elapsedSeconds > 0 ? "Retomar" : "Iniciar"}</span>
                   </>
                 )}
@@ -1286,8 +1313,14 @@ export function FreeWindowPlannerSheet({
               </button>
             </div>
 
+            <AnimatePresence initial={false}>
             {elapsedSeconds > 0 && !isReadOnly ? (
-              <button
+              <m.button
+                key="finish-focus"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, transition: FADE_EXIT }}
+                transition={FADE}
                 type="button"
                 disabled={finishingFocus}
                 onClick={() => void handleFinishFocusSession()}
@@ -1295,8 +1328,9 @@ export function FreeWindowPlannerSheet({
               >
                 <CheckCircle2 className="w-4 h-4 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />
                 <span>{finishingFocus ? "Registrando..." : "Finalizar e registrar tempo estudado"}</span>
-              </button>
+              </m.button>
             ) : null}
+            </AnimatePresence>
 
             {reviewCtaId ? (
               <div className="w-full bg-warning-container border border-outline rounded-lg p-md flex items-center justify-between gap-sm">

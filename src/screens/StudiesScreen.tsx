@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CalendarPlus, Check, Plus, ScanLine, Sparkles } from "lucide-react";
+import { CalendarPlus, Plus, ScanLine, Sparkles } from "lucide-react";
 import { computeSubjectAttendanceStats } from "../lib/attendanceEngine";
 import {
   diffCalendarDays,
@@ -26,7 +26,9 @@ import type {
 } from "../types/domain";
 import { StudiesProgressView } from "../components/StudiesProgressView";
 
-import { SlidingPill } from "../components/MotionPrimitives";
+import { AnimatedCheck, SlidingPill } from "../components/MotionPrimitives";
+import { AnimatePresence, m } from "motion/react";
+import { FADE } from "../lib/motion";
 interface StudiesScreenProps {
   semester: Semester | undefined;
   exams: Exam[];
@@ -125,9 +127,7 @@ export function StudiesScreen({
                 : "border-2 border-outline-dashed bg-surface-card"
             }`}
           >
-            {isDone ? (
-              <Check className="w-3 h-3 text-on-primary" strokeWidth={1.75} aria-hidden="true" />
-            ) : null}
+            <AnimatedCheck checked={isDone} className="w-3 h-3 text-on-primary" strokeWidth={1.75} />
           </span>
           <div className="flex-1 flex flex-col gap-xs min-w-0">
             <h3
@@ -158,7 +158,16 @@ export function StudiesScreen({
           </div>
         </button>
 
+        <AnimatePresence initial={false}>
         {!isDone && !isReadOnly && (onRescheduleReview || onScheduleReviewInWindow) ? (
+          <m.div
+            key="review-actions"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={FADE}
+            className="overflow-hidden"
+          >
           <div className="px-md py-xs bg-surface-subtle/60 border-t border-outline/60 flex items-center justify-between gap-xs flex-wrap">
             {onRescheduleReview ? (
               <div className="flex items-center gap-xs">
@@ -215,7 +224,9 @@ export function StudiesScreen({
               </button>
             ) : null}
           </div>
+          </m.div>
         ) : null}
+        </AnimatePresence>
       </div>
     );
   };
@@ -413,7 +424,7 @@ export function StudiesScreen({
                       onClick={() => {
                         if (!isReadOnly) onOpenExamModal(exam);
                       }}
-                      className="text-left flex flex-col gap-sm min-w-0 hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-sm"
+                      className="text-left flex flex-col gap-sm min-w-0 transition-transform duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-sm"
                     >
                       <div className="flex items-center justify-between gap-sm">
                         <span

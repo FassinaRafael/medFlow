@@ -711,7 +711,7 @@ export function ScheduleScreen({
                       key={cls.id}
                       type="button"
                       onClick={() => onOpenClassDetail(cls, getDateKeyForDay(cls.dayOfWeek))}
-                      className={`w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
+                      className={`w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-[color,background-color,border-color,transform] duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
                         { isPractice, isFortnightly },
                       )}`}
                     >
@@ -884,7 +884,7 @@ export function ScheduleScreen({
                             })
                           }
                           style={{ top: `${topPx}px`, height: `${heightPx}px` }}
-                          className="absolute left-1.5 right-1.5 text-left bg-study-window-container/60 border border-dashed border-outline-dashed rounded-md p-2 flex flex-col justify-between gap-1 overflow-hidden transition-colors duration-120 ease-out hover:border-primary/50 hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          className="absolute left-1.5 right-1.5 text-left bg-study-window-container/60 border border-dashed border-outline-dashed rounded-md p-2 flex flex-col justify-between gap-1 overflow-hidden transition-[color,background-color,border-color,transform] duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 hover:border-primary/50 hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                         >
                           {slotBlocks.length === 0 ? (
                             <>
@@ -980,7 +980,7 @@ export function ScheduleScreen({
                           type="button"
                           onClick={() => onOpenClassDetail(cls, dayDateKey)}
                           style={{ top: `${topPx}px`, height: `${heightPx}px` }}
-                          className={`absolute left-1.5 right-1.5 text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
+                          className={`absolute left-1.5 right-1.5 text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-[color,background-color,border-color,transform] duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
                             { isPractice, isFortnightly, isSelected },
                           )}`}
                         >

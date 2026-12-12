@@ -1,4 +1,4 @@
-import { m } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import { SPRING_SNAPPY } from "../lib/motion";
 
 interface SlidingPillProps {
@@ -52,5 +52,21 @@ export function AnimatedCheckIcon({ className = "w-3 h-3", strokeWidth = 2 }: An
         transition={{ pathLength: { duration: 0.18, ease: [0.22, 1, 0.36, 1] }, opacity: { duration: 0.05 } }}
       />
     </svg>
+  );
+}
+
+interface AnimatedCheckProps extends AnimatedCheckIconProps {
+  checked: boolean;
+}
+
+/**
+ * Check mark for checkbox-like rows: draws only when the user checks it.
+ * Items already checked on first render show it without animating.
+ */
+export function AnimatedCheck({ checked, className, strokeWidth }: AnimatedCheckProps) {
+  return (
+    <AnimatePresence initial={false}>
+      {checked ? <AnimatedCheckIcon key="check" className={className} strokeWidth={strokeWidth} /> : null}
+    </AnimatePresence>
   );
 }
