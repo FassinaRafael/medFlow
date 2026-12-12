@@ -1,0 +1,248 @@
+---
+name: "MedFlow — Assistente de Estudos & Rotina"
+description: "Minimalismo clínico-editorial para rotina acadêmica e estudos de Medicina, com foco em legibilidade, codificação semântica por tipo de atividade e zero ruído visual."
+---
+
+## Overview
+
+O **MedFlow** adota uma estética de **minimalismo clínico-editorial**, inspirada em ferramentas de produtividade de alta precisão como Linear, Notion Calendar e Apple Health. A interface é limpa, respirável e de alta legibilidade, pensada para estudantes de Medicina alternarem rapidamente entre aulas teóricas, práticas externas (UPA, UBS, CME, hospitais) e janelas de estudo.
+
+- **Iconografia:** nunca usar emojis na interface. Usar exclusivamente ícones lineares **Lucide** com `stroke-width: 1.75`. Tamanhos: `16px` (ações e navegação lateral), `20px` (tab bar), `14px` (ícones inline em metadados).
+- **Temas:** claro (padrão), escuro e "seguir o sistema". O tema escuro usa os mesmos nomes de tokens com valores próprios (ver *Dark Mode*). Nenhum componente usa cores fixas da paleta do Tailwind (`bg-white`, `text-slate-*` etc.): somente tokens semânticos.
+- **Fonte da verdade no código:** `src/index.css` (`@theme` para o claro, `:root.dark` para o escuro). Este documento deve acompanhar esse arquivo.
+
+## Colors
+
+A paleta combina neutralidade clínica de alto contraste com **Teal 700 (`#0F766E`)** como cor primária, e uma codificação semântica rigorosa por categoria de atividade, aplicada em badges suaves e na barra lateral de `3px` dos cards.
+
+- **Canvas & superfícies:** `surface` (`#F8FAFC`) como fundo principal; `surface-card` (`#FFFFFF`) para cards, com borda `outline` (`#E2E8F0`); `surface-subtle` (`#F1F5F9`) para hover, trilhos de abas segmentadas e campos secundários.
+- **Texto:** `on-surface` (`#0F172A`) primário, `on-surface-secondary` (`#475569`) secundário, `on-surface-muted` (`#64748B`) para metadados. O muted foi ajustado de `#94A3B8` para `#64748B` para atingir contraste AA.
+- **Categorias semânticas:**
+  - **Aula teórica:** índigo — `theory` (`#4F46E5`) em texto/barra, `theory-container` (`#EEF2FF`) no fundo do badge.
+  - **Prática (inclui quinzenais):** esmeralda — `practice` (`#059669`), `practice-container` (`#ECFDF5`), texto do badge em `on-practice-container` (`#047857`).
+  - **Janela livre / estudo:** cinza azulado — `study-window` (`#64748B`), fundo `study-window-container` (`#F1F5F9`) com borda tracejada `outline-dashed` (`#CBD5E1`).
+  - **Alerta / prova / revisão pendente:** âmbar — `warning` (`#AE5F05`, ajustado de `#D97706` para AA), fundo `warning-container` (`#FFFBEB`).
+  - **Erro / falta / ação destrutiva:** `error` (`#B91C1C`, ajustado de `#DC2626` para AA), fundo `error-container` (`#FEF2F2`).
+
+```yaml
+colors:
+  primary: "#0F766E"
+  on-primary: "#FFFFFF"
+  primary-container: "#F0FDFA"
+  on-primary-container: "#0F766E"
+  surface: "#F8FAFC"
+  surface-card: "#FFFFFF"
+  surface-subtle: "#F1F5F9"
+  on-surface: "#0F172A"
+  on-surface-secondary: "#475569"
+  on-surface-muted: "#64748B"
+  outline: "#E2E8F0"
+  outline-dashed: "#CBD5E1"
+  theory: "#4F46E5"
+  theory-container: "#EEF2FF"
+  practice: "#059669"
+  practice-container: "#ECFDF5"
+  on-practice-container: "#047857"
+  study-window: "#64748B"
+  study-window-container: "#F1F5F9"
+  warning: "#AE5F05"
+  warning-container: "#FFFBEB"
+  error: "#B91C1C"
+  on-error: "#FFFFFF"
+  error-container: "#FEF2F2"
+```
+
+## Dark Mode
+
+Ativado pela classe `dark` em `<html>` (preferência `light | dark | system`, persistida no dispositivo). A meta `theme-color` muda de `#0F766E` (claro) para `#0B1220` (escuro). O escuro é um azul-noite profundo, não preto puro; as cores semânticas sobem de luminosidade para manter contraste e os containers viram tons escuros saturados da mesma família.
+
+Regras:
+- Mesmos nomes de token: nunca criar variantes `dark:` com cores fixas nos componentes.
+- Sombras perdem relevância no escuro; a hierarquia vem de `surface` → `surface-card` → `surface-subtle` e das bordas `outline`.
+- O primário passa a Teal 500 (`#14B8A6`) com texto escuro (`on-primary: #042F2E`).
+
+```yaml
+colors-dark:
+  primary: "#14B8A6"
+  on-primary: "#042F2E"
+  primary-container: "#0D2B2B"
+  on-primary-container: "#5EEAD4"
+  surface: "#0B1220"
+  surface-card: "#111A2C"
+  surface-subtle: "#182338"
+  on-surface: "#F1F5F9"
+  on-surface-secondary: "#94A3B8"
+  on-surface-muted: "#64748B"
+  outline: "#24324A"
+  outline-dashed: "#334663"
+  theory: "#818CF8"
+  theory-container: "#1E2246"
+  practice: "#10B981"
+  practice-container: "#0C2B22"
+  on-practice-container: "#6EE7B7"
+  study-window: "#94A3B8"
+  study-window-container: "#131E31"
+  warning: "#FBBF24"
+  warning-container: "#2E200A"
+  error: "#F87171"
+  on-error: "#450A0A"
+  error-container: "#331318"
+```
+
+## Typography
+
+Família única **Inter** (400/500/600/700) para clareza editorial. Todo horário, contador e data curta usa `tabular-nums`. Caixa alta (`uppercase tracking-wider`) é restrita a micro-labels de seção, turno ou categoria (ex.: `MANHÃ`, `JANELA LIVRE`, `PRÓXIMA PRÁTICA`).
+
+| Token | Uso |
+| :--- | :--- |
+| `headline-lg` | Título de tela e de modal/sheet |
+| `title-md` | Título de card e de seção |
+| `body-md` | Texto corrido, metadados de card, inputs |
+| `body-medium` | Botões, itens de navegação, itens de lista com ênfase |
+| `label-md` | Horários, datas, professor |
+| `label-sm` | Badges, micro-labels, rótulos da tab bar |
+
+Icons: Lucide
+
+```yaml
+typography:
+  headline-lg:
+    fontFamily: "Inter"
+    fontSize: 20px
+    fontWeight: 600
+    lineHeight: 28px
+    letterSpacing: -0.4px
+  title-md:
+    fontFamily: "Inter"
+    fontSize: 15px
+    fontWeight: 600
+    lineHeight: 20px
+    letterSpacing: -0.15px
+  body-md:
+    fontFamily: "Inter"
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 19px
+    letterSpacing: 0px
+  body-medium:
+    fontFamily: "Inter"
+    fontSize: 13px
+    fontWeight: 500
+    lineHeight: 18px
+    letterSpacing: 0px
+  label-md:
+    fontFamily: "Inter"
+    fontSize: 12px
+    fontWeight: 500
+    lineHeight: 16px
+    letterSpacing: 0px
+    fontFeature: '"tnum" 1'
+  label-sm:
+    fontFamily: "Inter"
+    fontSize: 11px
+    fontWeight: 500
+    lineHeight: 15px
+    letterSpacing: 0.2px
+```
+
+## Layout & Spacing
+
+PWA mobile-first, projetado para `390px` de largura, com margem lateral de `16px` e ritmo de espaçamento em múltiplos de `4px`.
+
+- **Mobile (< `lg`):** conteúdo em coluna única com `max-width: 560px` centralizado. **Bottom tab bar** fixa de `64px` com 5 itens (ícone `20px` + label `label-sm`): **Hoje**, **Grade**, **Estudos**, **Prática**, **Ajustes**. Fundo `surface-card/85` com `backdrop-blur-md`, borda superior `outline` e respeito a `safe-area-inset-bottom`. O conteúdo reserva `pb-[calc(6rem+safe-area)]`.
+- **Tablet/desktop (≥ `lg`, alvo iPad `1194px`):** **sidebar** fixa de `220px` (logo, seletor de período, navegação, ciclo Semana A/B, conta/nuvem, Ajustes) e conteúdo com margem `24px`. Telas com painel auxiliar usam grid `1.85fr / 1fr`, com a coluna direita `sticky`.
+- **Alvos de toque:** mínimo `40px` de altura (`44px` em itens de checklist/revisão).
+- **Cabeçalho de tela:** data/contexto em `label-md` secundário acima do título `headline-lg`; ações compactas à direita.
+
+```yaml
+spacing:
+  xs: 4px
+  sm: 8px
+  md: 12px
+  page-margin: 16px
+  lg: 20px
+  xl: 24px
+  tab-bar: 64px
+```
+
+## Elevation & Depth
+
+Hierarquia por **contornos sutis e contraste tonal**, sem sombras pesadas.
+
+- **Cards:** `surface-card` + borda `1px outline` + sombra ultraleve `0 1px 2px rgba(15,23,42,0.04)`.
+- **Janelas livres:** `study-window-container` + borda `1px dashed outline-dashed`, sem sombra.
+- **Barras fixas** (tab bar, cabeçalhos): translucidez com `backdrop-blur`.
+- **Sheets e modais:** overlay `on-surface/40` com `backdrop-blur-[2px]`; sombra `0 -8px 24px rgba(15,23,42,0.12)` (sheet), `0 16px 40px rgba(15,23,42,0.16)` (dialog) e `-8px 0 24px rgba(15,23,42,0.10)` (drawer).
+- **Toasts:** sombra `0 10px 28px rgba(15,23,42,0.14)`.
+
+## Shapes
+
+- **Cards:** raio `14px` (`lg`), frequentemente com barra lateral esquerda de `3px` na cor da categoria.
+- **Botões e inputs:** raio `10px` (`md`).
+- **Checkboxes e abas segmentadas internas:** raio `6px` (`sm`).
+- **Badges, pílulas e botões circulares:** `9999px` (`full`).
+- **Bottom sheet mobile:** cantos superiores de `20px` com "pegador" `40×4px` em `outline-dashed`.
+
+```yaml
+rounded:
+  sm: 6px
+  DEFAULT: 10px
+  md: 10px
+  lg: 14px
+  full: 9999px
+```
+
+## Motion & Micro-interaction
+
+Transições rápidas, discretas e funcionais, sem animações decorativas em loop. Tudo respeita `prefers-reduced-motion` (animações de entrada são desligadas).
+
+- **Mudança de estado** (hover, checkbox, filtro, aba): `120ms ease-out`, animando só cor e opacidade.
+- **Entrada de superfície:** sheet mobile sobe `20px` (`sheetUp`), drawer desktop desliza `24px` da direita (`drawerIn`), dialog e overlay fazem fade (`150ms`), todos com `cubic-bezier(0.2, 0, 0, 1)`.
+- **Saída:** `150ms` com `cubic-bezier(0.3, 0, 1, 1)`.
+- **Foco:** `outline 2px primary` com `offset 2px` em todo elemento interativo (`:focus-visible`).
+
+```yaml
+motion:
+  state-change:
+    duration: 120ms
+    delay: 0ms
+    timingFunction: ease-out
+  surface-enter:
+    duration: 200ms
+    delay: 0ms
+    timingFunction: cubic-bezier(0.2, 0, 0, 1)
+  surface-exit:
+    duration: 150ms
+    delay: 0ms
+    timingFunction: cubic-bezier(0.3, 0, 1, 1)
+```
+
+## Voice & Content Strategy
+
+- **Tom de voz:** direto, clínico e calmo, como um colega organizado do ciclo clínico. Sem exclamações excessivas, sem frases motivacionais vazias e **sem emojis**.
+- **Capitalização:** sentence case em títulos, botões e itens de lista; caixa alta apenas em micro-labels e siglas de local (`UPA`, `UBS`, `CME`).
+- **Dados:** horários em 24h com travessão e `tabular-nums` (`07:00 – 11:00`); durações compactas (`2h30`, `1h15 livres`); datas em pt-BR (`Segunda-feira, 17 Ago`); contexto separado por ponto médio (`6º período · P6A · Subgrupo 3`).
+- **Estados vazios:** explicam a ausência e oferecem a próxima ação (ex.: `Nenhuma atividade agendada para este turno.`).
+- **Erros:** dizem o que aconteceu e o que fazer, sem jargão técnico.
+
+## Components
+
+Padrões canônicos (os nomes entre parênteses são os componentes React correspondentes).
+
+- **Class card (aula):** card padrão com barra lateral `3px` (`theory` ou `practice`), título `title-md`, badge da categoria à direita, linha `local • grupo` em `body-md` secundário, professor com ícone `user`. **Quinzenal:** fundo `practice-container/55`, borda tracejada `practice/50` e borda esquerda `4px practice`; badge "Quinzenal" tracejado.
+- **Free window card (janela livre):** container tracejado `study-window`; badge `JANELA LIVRE` + tempo livre restante em `primary`; botão "Gerenciar"; blocos planejados como linhas checkáveis (`surface-card`, `min-h 40px`, ícone da categoria + horário + título).
+- **Timeline do dia:** grid `[48px | 1fr]` no mobile (início/fim empilhados) e `[96px | 1fr]` no iPad (intervalo + duração).
+- **Badge:** pílula `label-sm`, `px-sm py-xs`, fundo `*-container` e texto da categoria. **Numérico:** `min-w 20px h-5` com `tabular-nums`. **Dot:** `8px` (ex.: revisões pendentes na tab "Estudos").
+- **Button:**
+  - *Primary:* `bg-primary text-on-primary rounded-md body-medium`, hover `opacity-90`.
+  - *Secondary:* `surface-card` + borda `outline`, hover `surface-subtle`.
+  - *Icon:* quadrado `36–40px`, borda `outline`, ícone `16px`.
+  - *Destrutivo:* texto/borda `error`, confirmação antes de apagar.
+  - *Disabled:* `opacity-45`, `cursor-not-allowed`.
+- **Segmented tabs** (Semana A/B, filtros): trilho `surface-subtle` com borda `outline` e `p-xs`; aba ativa `surface-card` com sombra ultraleve; `role="tablist"` / `aria-selected`.
+- **Checklist item:** `role="checkbox"`, caixa `16px` `rounded-sm`; marcada fica `bg-primary` com `check` e o texto passa a secundário riscado. Itens de revisão usam marcador circular.
+- **Input / select / textarea:** `surface-card`, borda `outline`, `rounded-md`, `px-md py-sm`, `body-md`; foco troca a borda para `primary`.
+- **Sheet / modal (`AdaptivePanel`, `ModalSheet`):** mobile = bottom sheet (`max-h 90vh`, `max-w 520px`); `lg` = **drawer** lateral direito em altura total, ou **dialog** centralizado (`max-h 85vh`). Cabeçalho com `headline-lg` + subtítulo opcional + botão fechar (`X`, borda `outline`). Fecha com Esc e clique no overlay; foco preso no painel.
+- **Toast (`ToastBanner`):** topo da tela (mobile em largura total com margem `16px`; desktop `380px` à direita), `rounded-lg`, ícone de sucesso (`on-practice-container`) ou erro (`error`), botão fechar `28px`.
+- **Alert banner** (revisões do dia, prova próxima): `warning-container` + ícone `bell-ring` em `warning`, micro-label em caixa alta e seta à direita.
+- **Navigation:** item ativo da sidebar em `primary-container` / `on-primary-container`; tab ativa da bottom bar em `primary`; inativos em `on-surface-secondary`. Badges de pendência em `warning`.

@@ -71,4 +71,4 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 - `src/lib/appLogger.ts` must stay silent: never throw, sanitize payloads, no PII.
 - Large files (>1000 lines): `TodayScreen.tsx`, `ImportScheduleScreen.tsx`, `App.tsx`, `FreeWindowPlannerSheet.tsx`, `cloudSync.ts`, `repository.ts`. Prefer extracting new code into separate components/modules instead of growing them.
 - Tests cover `src/lib` and the repository only; there are no component tests.
-- No `DESIGN.md` yet — UI direction is pending discussion with the user.
+- UI work follows `DESIGN.md` (tokens, dark mode, components, voice). Keep it in sync with `src/index.css`; the Stitch project "MedFlow P6 Medical Assistant" mirrors it.
