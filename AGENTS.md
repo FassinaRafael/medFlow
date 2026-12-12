@@ -88,7 +88,7 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 - `schema.sql` is not fully re-runnable: `CREATE POLICY` has no `IF NOT EXISTS`. Write additive migrations with `DROP POLICY IF EXISTS` before `CREATE POLICY`.
 - localStorage keys are prefixed `medflow_` and suffixed `_v1` (onboarding, selected semester, parity overrides, focus goal, theme, sync outbox, banners).
 - PWA uses `autoUpdate` + `skipWaiting`; Vercel serves `/sw.js` with no cache.
-- Animation: use `m.*` from `motion/react` (never `motion.*` — `<LazyMotion strict>` throws), tokens from `src/lib/motion.ts`, `SlidingPill` / `AnimatedCheckIcon` from `src/components/MotionPrimitives.tsx`. Panels that derive content from a nullable prop must use `useRetainedValue` so the exit animation has data. Rules in `DESIGN.md` → *Motion*.
+- Animation: use `m.*` from `motion/react` (never `motion.*` — `<LazyMotion strict>` throws), tokens from `src/lib/motion.ts`, `SlidingPill` / `AnimatedCheckIcon` from `src/components/MotionPrimitives.tsx`. Panels that derive content from a nullable prop must use `useRetainedValue` so the exit animation has data. Rules in `DESIGN.md` → *Motion*; reusable patterns and the pitfalls we hit are in the workspace playbook `../../.agents/skills/design/references/motion-react-playbook.md`.
 - `src/lib/appLogger.ts` must stay silent: never throw, sanitize payloads, no PII.
 - Large files (>1000 lines): `TodayScreen.tsx`, `ImportScheduleScreen.tsx`, `App.tsx`, `FreeWindowPlannerSheet.tsx`, `cloudSync.ts`, `repository.ts`. Prefer extracting new code into separate components/modules instead of growing them.
 - Tests cover `src/lib` and the repository only; there are no component tests.
