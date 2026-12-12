@@ -59,7 +59,7 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 | Sync, outbox, snapshot mapping (camelCase ↔ snake_case) | `src/lib/cloudSync.ts` |
 | Week A/B parity, day timeline | `src/lib/scheduleEngine.ts` |
 | Free windows, time-grid, occupancy | `src/lib/freeWindowEngine.ts` |
-| Spaced reviews, exam urgency, adaptive rating (`planReviewAdjustment`) | `src/lib/studyEngine.ts` |
+| Spaced reviews, exam urgency, adaptive rating (`planReviewAdjustment`), exam readiness (`computeExamReadiness`) | `src/lib/studyEngine.ts` |
 | Undo for deletions (cascade snapshot + restore) | `src/db/deletionUndo.ts` |
 | Apply / undo a review rating | `src/db/reviewRating.ts` |
 | Monthly calendar, exam prep suggestions | `src/lib/examPrepEngine.ts` |

@@ -9,6 +9,7 @@ import {
   toDateKey,
 } from "../lib/dateUtils";
 import {
+  computeExamReadiness,
   getDaysUntilExam,
   getDueReviewsForDate,
   getExamUrgencyVariant,
@@ -423,6 +424,11 @@ export function StudiesScreen({
               const daysLabel =
                 daysLeft === 0 ? "Hoje" : daysLeft === 1 ? "1 dia" : `${daysLeft} dias`;
               const prepBlocksCount = freeWindowBlocks.filter((b) => b.examId === exam.id).length;
+              const readiness = computeExamReadiness(exam, topics, reviews, todayKey);
+              const readinessPercent =
+                readiness.totalTopics > 0
+                  ? Math.round((readiness.upToDateTopics / readiness.totalTopics) * 100)
+                  : 0;
 
               return (
                 <article
@@ -457,6 +463,32 @@ export function StudiesScreen({
                         {exam.room}
                       </p>
                     </button>
+
+                    {readiness.totalTopics > 0 ? (
+                      <div className="flex flex-col gap-xxs">
+                        <div className="flex items-center justify-between gap-xs font-label text-[11px] tabular-nums">
+                          <span className="text-on-surface-secondary">
+                            {readiness.upToDateTopics}/{readiness.totalTopics}{" "}
+                            {readiness.totalTopics === 1 ? "tema" : "temas"} em dia
+                          </span>
+                          {readiness.overdueTopics > 0 ? (
+                            <span className="text-warning">
+                              {readiness.overdueTopics} atrasado{readiness.overdueTopics === 1 ? "" : "s"}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="h-1 rounded-full bg-outline overflow-hidden" aria-hidden="true">
+                          <div
+                            className={`h-full rounded-full ${readiness.overdueTopics > 0 ? "bg-warning" : "bg-primary"}`}
+                            style={{ width: `${readinessPercent}%` }}
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="font-label text-[11px] text-on-surface-secondary">
+                        Nenhum tema estudado desta disciplina
+                      </span>
+                    )}
 
                     <div className="pt-xs border-t border-outline/60 flex items-center justify-between gap-xs">
                       {prepBlocksCount > 0 ? (

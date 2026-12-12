@@ -8,6 +8,7 @@ import {
   getUpcomingWeekReviews,
   isoTimestampToLocalDateKey,
   planReviewAdjustment,
+  computeExamReadiness,
   sortUpcomingExams,
 } from "../studyEngine";
 
@@ -226,5 +227,67 @@ describe("planReviewAdjustment", () => {
       effect: "repeat",
     });
     expect(planReviewAdjustment(d15Done, done, "easy", "2026-08-25")).toBeNull();
+  });
+});
+
+describe("computeExamReadiness", () => {
+  const exam = { subjectId: "cir", semesterId: "s6", examDate: "2026-08-30" };
+  const topic = (id: string, studiedAt: string, subjectId = "cir", semesterId = "s6") => ({
+    id,
+    semesterId,
+    subjectId,
+    title: `Tema ${id}`,
+    studiedAt,
+  });
+  const review = (topicId: string, dueDate: string, completedAt: string | null = null) => ({
+    id: `${topicId}-${dueDate}`,
+    semesterId: "s6",
+    topicId,
+    intervalDays: 1 as const,
+    dueDate,
+    completedAt,
+  });
+  const today = "2026-08-20";
+
+  it("classifies topics, counts reviews before the exam and sorts overdue first", () => {
+    const topics = [
+      topic("done", "2026-08-01"),
+      topic("late", "2026-08-10"),
+      topic("ahead", "2026-08-18"),
+      topic("other-subject", "2026-08-10", "ped"),
+      topic("other-semester", "2026-08-10", "cir", "s5"),
+      topic("after-exam", "2026-09-02"),
+    ];
+    const reviews = [
+      review("done", "2026-08-02", "2026-08-02T10:00:00.000Z"),
+      review("late", "2026-08-17"),
+      review("late", "2026-08-25"),
+      review("ahead", "2026-08-25"),
+      review("ahead", "2026-09-02"),
+    ];
+
+    const result = computeExamReadiness(exam, topics, reviews, today);
+
+    expect(result.topics.map((t) => [t.topic.id, t.status])).toEqual([
+      ["late", "overdue"],
+      ["ahead", "pending"],
+      ["done", "done"],
+    ]);
+    expect(result.totalTopics).toBe(3);
+    expect(result.upToDateTopics).toBe(2);
+    expect(result.overdueTopics).toBe(1);
+    // late: 08-17 + 08-25 · ahead: 08-25 (09-02 is after the exam)
+    expect(result.reviewsBeforeExam).toBe(3);
+    expect(result.topics[0]).toMatchObject({ overdueReviews: 1, nextDueDate: "2026-08-17" });
+  });
+
+  it("returns an empty readiness when no topic was studied", () => {
+    expect(computeExamReadiness(exam, [], [], today)).toEqual({
+      topics: [],
+      totalTopics: 0,
+      upToDateTopics: 0,
+      overdueTopics: 0,
+      reviewsBeforeExam: 0,
+    });
   });
 });

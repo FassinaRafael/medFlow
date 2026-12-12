@@ -14,7 +14,7 @@ import {
   getDefaultPrepDateKey,
   type ExamPrepSuggestion,
 } from "../lib/examPrepEngine";
-import { getDaysUntilExam } from "../lib/studyEngine";
+import { computeExamReadiness, getDaysUntilExam } from "../lib/studyEngine";
 import type {
   ClassSession,
   DayOfWeek,
@@ -28,6 +28,7 @@ import type {
 } from "../types/domain";
 import { useRetainedValue } from "../hooks/useRetainedValue";
 import { AdaptivePanel } from "./AdaptivePanel";
+import { ExamTopicsReadiness } from "./ExamTopicsReadiness";
 
 interface ExamPrepSheetProps {
   open: boolean;
@@ -96,6 +97,11 @@ export function ExamPrepSheet({
   const exam = useRetainedValue(open ? examProp : null);
   const todayKey = toDateKey(new Date());
   const subject = exam ? subjects.find((s) => s.id === exam.subjectId) : undefined;
+
+  const readiness = useMemo(
+    () => (exam ? computeExamReadiness(exam, topics, reviews, todayKey) : null),
+    [exam, topics, reviews, todayKey],
+  );
 
   const suggestions: ExamPrepSuggestion[] = useMemo(() => {
     if (!open || !exam) return [];
@@ -281,6 +287,8 @@ export function ExamPrepSheet({
             {error}
           </p>
         ) : null}
+
+        {readiness ? <ExamTopicsReadiness readiness={readiness} todayKey={todayKey} /> : null}
 
         <div className="flex items-start justify-between gap-sm flex-wrap">
           <p className="font-body text-body-md text-on-surface-secondary flex-1 min-w-[200px]">

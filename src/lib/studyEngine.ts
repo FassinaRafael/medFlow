@@ -1,5 +1,5 @@
 import { addDays, diffCalendarDays, toDateKey } from "./dateUtils";
-import type { Exam, SpacedReview } from "../types/domain";
+import type { Exam, SpacedReview, StudyTopic } from "../types/domain";
 
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -156,4 +156,79 @@ export function planReviewAdjustment(
 
   const dueDate = addDays(todayKey, Math.round(plannedGap * 1.5));
   return dueDate > next.dueDate ? { reviewId: next.id, dueDate, effect: "later" } : null;
+}
+
+// --- Exam readiness ---
+
+/** overdue: has a pending review past due · pending: up to date, reviews ahead · done: every review completed. */
+export type ExamTopicStatus = "overdue" | "pending" | "done";
+
+export interface ExamTopicReadiness {
+  topic: StudyTopic;
+  status: ExamTopicStatus;
+  overdueReviews: number;
+  /** Pending reviews due on or before the exam date (includes overdue ones). */
+  reviewsBeforeExam: number;
+  /** Earliest pending review date, or null when every review is done. */
+  nextDueDate: string | null;
+}
+
+export interface ExamReadiness {
+  topics: ExamTopicReadiness[];
+  totalTopics: number;
+  upToDateTopics: number;
+  overdueTopics: number;
+  reviewsBeforeExam: number;
+}
+
+const STATUS_ORDER: Record<ExamTopicStatus, number> = { overdue: 0, pending: 1, done: 2 };
+
+/**
+ * How prepared the student is for an exam, from the spaced reviews of the topics
+ * of the same subject (and semester) studied up to the exam date.
+ */
+export function computeExamReadiness(
+  exam: Pick<Exam, "subjectId" | "semesterId" | "examDate">,
+  topics: StudyTopic[],
+  reviews: SpacedReview[],
+  todayKey: string,
+): ExamReadiness {
+  const examTopics = topics.filter(
+    (t) =>
+      t.subjectId === exam.subjectId &&
+      t.semesterId === exam.semesterId &&
+      t.studiedAt <= exam.examDate,
+  );
+
+  const readiness: ExamTopicReadiness[] = examTopics.map((topic) => {
+    const pending = reviews
+      .filter((r) => r.topicId === topic.id && r.completedAt === null)
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    const overdueReviews = pending.filter((r) => r.dueDate < todayKey).length;
+    const status: ExamTopicStatus =
+      overdueReviews > 0 ? "overdue" : pending.length === 0 ? "done" : "pending";
+    return {
+      topic,
+      status,
+      overdueReviews,
+      reviewsBeforeExam: pending.filter((r) => r.dueDate <= exam.examDate).length,
+      nextDueDate: pending[0]?.dueDate ?? null,
+    };
+  });
+
+  readiness.sort(
+    (a, b) =>
+      STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
+      (a.nextDueDate ?? "9999").localeCompare(b.nextDueDate ?? "9999") ||
+      a.topic.title.localeCompare(b.topic.title, "pt-BR"),
+  );
+
+  const overdueTopics = readiness.filter((r) => r.status === "overdue").length;
+  return {
+    topics: readiness,
+    totalTopics: readiness.length,
+    upToDateTopics: readiness.length - overdueTopics,
+    overdueTopics,
+    reviewsBeforeExam: readiness.reduce((sum, r) => sum + r.reviewsBeforeExam, 0),
+  };
 }

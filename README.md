@@ -18,6 +18,7 @@
 - 🧠 **Estudos (`StudiesScreen` + `StudiesProgressView`):**
   - Disciplinas com meta de temas e limite de faltas.
   - Provas com contagem regressiva e alertas de urgência.
+  - **Prontidão para a prova:** cada prova mostra quantos temas da disciplina estão com as revisões em dia ("2/3 temas em dia", atrasados em destaque); o Plano de Véspera lista os temas com o status de cada um.
   - Revisão espaçada automática em **D+1, D+7 e D+15**, com reagendamento e lista de revisões da semana.
   - **Revisão adaptativa:** ao concluir, o aluno avalia (Difícil / Ok / Fácil). Difícil antecipa a próxima revisão (ou repete a última em 7 dias); Fácil a adia.
 - ↩️ **Desfazer:** toda exclusão (disciplina, aula, prova, tema, anotação, local, bloco) e as ações de um toque (concluir revisão, frequência, avaliação) oferecem *Desfazer* no toast; exclusões em cascata são restauradas por completo, inclusive na nuvem.
