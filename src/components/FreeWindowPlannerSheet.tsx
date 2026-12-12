@@ -40,6 +40,7 @@ import type {
   Subject,
 } from "../types/domain";
 
+import { SlidingPill } from "./MotionPrimitives";
 interface FreeWindowPlannerSheetProps {
   windowContext: FreeWindowContext | null;
   semesterId: string;
@@ -603,12 +604,15 @@ export function FreeWindowPlannerSheet({
               role="tab"
               aria-selected={mode === "plan"}
               onClick={() => setMode("plan")}
-              className={`py-1.5 px-md min-h-[38px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+              className={`relative isolate py-1.5 px-md min-h-[38px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
                 mode === "plan"
-                  ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  ? "text-on-surface"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
             >
+              {mode === "plan" ? (
+                <SlidingPill layoutId="free-window-planner-seg-1" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+              ) : null}
               Planejar
             </button>
             <button
@@ -616,12 +620,15 @@ export function FreeWindowPlannerSheet({
               role="tab"
               aria-selected={mode === "focus"}
               onClick={() => setMode("focus")}
-              className={`py-1.5 px-md min-h-[38px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+              className={`relative isolate py-1.5 px-md min-h-[38px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
                 mode === "focus"
-                  ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  ? "text-on-surface"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
             >
+              {mode === "focus" ? (
+                <SlidingPill layoutId="free-window-planner-seg-1" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+              ) : null}
               Modo Foco
             </button>
           </div>
@@ -1220,12 +1227,15 @@ export function FreeWindowPlannerSheet({
                   role="tab"
                   aria-selected={focusPreset === opt.id}
                   onClick={() => handleSelectFocusPreset(opt.id)}
-                  className={`py-xs px-1 min-h-[38px] rounded-sm font-label text-label-md tabular-nums transition-colors duration-120 ease-out ${
+                  className={`relative isolate py-xs px-1 min-h-[38px] rounded-sm font-label text-label-md tabular-nums transition-colors duration-120 ease-out ${
                     focusPreset === opt.id
-                      ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                      ? "text-on-surface"
                       : "text-on-surface-secondary hover:text-on-surface"
                   }`}
                 >
+                  {focusPreset === opt.id ? (
+                    <SlidingPill layoutId="free-window-planner-seg-2" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+                  ) : null}
                   {opt.label}
                 </button>
               ))}

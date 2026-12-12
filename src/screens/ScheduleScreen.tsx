@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { m } from "motion/react";
 import {
   CalendarPlus,
   Check,
@@ -53,6 +54,8 @@ import type {
 } from "../types/domain";
 import { MonthlyScheduleView } from "../components/MonthlyScheduleView";
 
+import { SlidingPill } from "../components/MotionPrimitives";
+import { EASE_CLINICAL } from "../lib/motion";
 interface ScheduleScreenProps {
   semesters: Semester[];
   selectedSemester: Semester | undefined;
@@ -114,6 +117,12 @@ export function ScheduleScreen({
   const [semesterMenuOpen, setSemesterMenuOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"week" | "month">("week");
   const [viewedWeekParity, setViewedWeekParity] = useState<WeekParity>(weekParity);
+  // Direction of the last day change (1 = forward, -1 = back) for the mobile day crossfade.
+  const prevDayRef = useRef(selectedDay);
+  const dayDirection = selectedDay >= prevDayRef.current ? 1 : -1;
+  useEffect(() => {
+    prevDayRef.current = selectedDay;
+  }, [selectedDay]);
   const closeSemesterMenu = useCallback(() => setSemesterMenuOpen(false), []);
   const semesterMenuRef = useDismissable<HTMLDivElement>(semesterMenuOpen, closeSemesterMenu);
 
@@ -239,12 +248,15 @@ export function ScheduleScreen({
               role="tab"
               aria-selected={viewMode === "week"}
               onClick={() => setViewMode("week")}
-              className={`px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+              className={`relative isolate px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
                 viewMode === "week"
-                  ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  ? "text-on-surface"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
             >
+              {viewMode === "week" ? (
+                <SlidingPill layoutId="schedule-seg-1" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+              ) : null}
               Semana
             </button>
             <button
@@ -252,12 +264,15 @@ export function ScheduleScreen({
               role="tab"
               aria-selected={viewMode === "month"}
               onClick={() => setViewMode("month")}
-              className={`px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+              className={`relative isolate px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
                 viewMode === "month"
-                  ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  ? "text-on-surface"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
             >
+              {viewMode === "month" ? (
+                <SlidingPill layoutId="schedule-seg-1" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+              ) : null}
               Mês
             </button>
           </div>
@@ -283,12 +298,15 @@ export function ScheduleScreen({
               role="tab"
               aria-selected={viewedWeekParity === "week_a"}
               onClick={() => setViewedWeekParity("week_a")}
-              className={`px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+              className={`relative isolate px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
                 viewedWeekParity === "week_a"
-                  ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  ? "text-on-surface"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
             >
+              {viewedWeekParity === "week_a" ? (
+                <SlidingPill layoutId="schedule-seg-2" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+              ) : null}
               Semana A
             </button>
             <button
@@ -296,12 +314,15 @@ export function ScheduleScreen({
               role="tab"
               aria-selected={viewedWeekParity === "week_b"}
               onClick={() => setViewedWeekParity("week_b")}
-              className={`px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+              className={`relative isolate px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
                 viewedWeekParity === "week_b"
-                  ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  ? "text-on-surface"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
             >
+              {viewedWeekParity === "week_b" ? (
+                <SlidingPill layoutId="schedule-seg-2" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+              ) : null}
               Semana B
             </button>
           </div>
@@ -384,12 +405,15 @@ export function ScheduleScreen({
             role="tab"
             aria-selected={viewMode === "week"}
             onClick={() => setViewMode("week")}
-            className={`py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+            className={`relative isolate py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
               viewMode === "week"
-                ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                ? "text-on-surface"
                 : "text-on-surface-secondary hover:text-on-surface"
             }`}
           >
+            {viewMode === "week" ? (
+              <SlidingPill layoutId="schedule-seg-3" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+            ) : null}
             Semana
           </button>
           <button
@@ -397,12 +421,15 @@ export function ScheduleScreen({
             role="tab"
             aria-selected={viewMode === "month"}
             onClick={() => setViewMode("month")}
-            className={`py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+            className={`relative isolate py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
               viewMode === "month"
-                ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                ? "text-on-surface"
                 : "text-on-surface-secondary hover:text-on-surface"
             }`}
           >
+            {viewMode === "month" ? (
+              <SlidingPill layoutId="schedule-seg-3" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+            ) : null}
             Mês
           </button>
         </div>
@@ -461,12 +488,15 @@ export function ScheduleScreen({
               role="tab"
               aria-selected={viewedWeekParity === "week_a"}
               onClick={() => setViewedWeekParity("week_a")}
-              className={`py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+              className={`relative isolate py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                 viewedWeekParity === "week_a"
-                  ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  ? "text-on-surface"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
             >
+              {viewedWeekParity === "week_a" ? (
+                <SlidingPill layoutId="schedule-seg-4" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+              ) : null}
               Semana A
             </button>
             <button
@@ -474,12 +504,15 @@ export function ScheduleScreen({
               role="tab"
               aria-selected={viewedWeekParity === "week_b"}
               onClick={() => setViewedWeekParity("week_b")}
-              className={`py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+              className={`relative isolate py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                 viewedWeekParity === "week_b"
-                  ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  ? "text-on-surface"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
             >
+              {viewedWeekParity === "week_b" ? (
+                <SlidingPill layoutId="schedule-seg-4" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+              ) : null}
               Semana B
             </button>
           </div>
@@ -494,13 +527,19 @@ export function ScheduleScreen({
                   role="tab"
                   aria-selected={selected}
                   onClick={() => onSelectDay(day)}
-                  className={`py-sm min-h-[40px] rounded-full font-label text-label-sm uppercase tracking-wider transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  className={`relative py-sm min-h-[40px] rounded-full font-label text-label-sm uppercase tracking-wider transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                     selected
-                      ? "bg-primary text-on-primary shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                      ? "z-10 border border-transparent text-on-primary"
                       : "bg-surface-card border border-outline text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
                   }`}
                 >
-                  {getWeekdayShortLabel(day)}
+                  {selected ? (
+                    <SlidingPill
+                      layoutId="schedule-day-pill"
+                      className="-inset-px rounded-full bg-primary shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                    />
+                  ) : null}
+                  <span className="relative">{getWeekdayShortLabel(day)}</span>
                 </button>
               );
             })}
@@ -520,214 +559,222 @@ export function ScheduleScreen({
             ) : null}
           </div>
 
-          {mobileShiftSections.map((section) => (
-            <div key={section.shift} className="min-w-0 flex flex-col gap-sm">
-              <span className="font-label text-label-sm text-on-surface-secondary uppercase tracking-wider">
-                {section.shift}
-              </span>
+          <m.div
+            key={`${selectedDay}-${viewedWeekParity}`}
+            className="min-w-0 flex flex-col gap-md"
+            initial={{ opacity: 0, x: 12 * dayDirection }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.18, ease: EASE_CLINICAL }}
+          >
+            {mobileShiftSections.map((section) => (
+              <div key={section.shift} className="min-w-0 flex flex-col gap-sm">
+                <span className="font-label text-label-sm text-on-surface-secondary uppercase tracking-wider">
+                  {section.shift}
+                </span>
 
-              {section.items.map((item) => {
-                if (item.kind === "free") {
-                  const slot = item.slot;
-                  const mobileDateKey = getDateKeyForDay(selectedDay);
-                  const plannedBlocks = selectedSemester
-                    ? getBlocksForWindow(freeWindowBlocks, {
-                        semesterId: selectedSemester.id,
-                        dayOfWeek: selectedDay,
-                        weekParity: viewedWeekParity,
-                        dateKey: mobileDateKey,
-                        windowStart: slot.startTime,
-                        windowEnd: slot.endTime,
-                      })
-                    : [];
-                  const occupancy = computeWindowOccupancy(
-                    slot.startTime,
-                    slot.endTime,
-                    plannedBlocks,
-                  );
+                {section.items.map((item) => {
+                  if (item.kind === "free") {
+                    const slot = item.slot;
+                    const mobileDateKey = getDateKeyForDay(selectedDay);
+                    const plannedBlocks = selectedSemester
+                      ? getBlocksForWindow(freeWindowBlocks, {
+                          semesterId: selectedSemester.id,
+                          dayOfWeek: selectedDay,
+                          weekParity: viewedWeekParity,
+                          dateKey: mobileDateKey,
+                          windowStart: slot.startTime,
+                          windowEnd: slot.endTime,
+                        })
+                      : [];
+                    const occupancy = computeWindowOccupancy(
+                      slot.startTime,
+                      slot.endTime,
+                      plannedBlocks,
+                    );
+
+                    return (
+                      <article
+                        key={slot.id}
+                        className="min-w-0 overflow-hidden bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex flex-col gap-md"
+                      >
+                        <div className="flex items-start justify-between gap-sm">
+                          <div className="flex flex-col gap-xs">
+                            <span className="font-label text-label-md text-on-surface-secondary tabular-nums">
+                              {slot.startTime} – {slot.endTime}
+                            </span>
+                            <h3 className="font-title text-title-md text-on-surface">
+                              Janela Livre
+                            </h3>
+                          </div>
+                          <span
+                            role="status"
+                            className="shrink-0 inline-flex items-center px-sm py-xs rounded-full bg-surface-card border border-outline text-on-surface-secondary font-label text-label-sm tabular-nums"
+                          >
+                            {plannedBlocks.length > 0
+                              ? occupancy.freeMinutes > 0
+                                ? `${formatMinutesBrief(occupancy.freeMinutes)} livres`
+                                : "Turno planejado"
+                              : `${formatMinutesBrief(slot.durationMinutes)} livres`}
+                          </span>
+                        </div>
+
+                        {plannedBlocks.length > 0 ? (
+                          <ul className="min-w-0 flex flex-col gap-xs">
+                            {plannedBlocks.map((b) => {
+                              const isDone = isBlockCompletedOnDate(b, mobileDateKey);
+                              return (
+                                <li
+                                  key={b.id}
+                                  className="min-w-0 bg-surface-card border border-outline rounded-md px-sm py-xs flex items-center justify-between gap-sm"
+                                >
+                                  <div className="flex items-center gap-xs min-w-0 flex-1">
+                                    <FreeBlockCategoryIcon
+                                      category={b.category}
+                                      className="w-3.5 h-3.5 text-primary shrink-0"
+                                    />
+                                    <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                                      <span
+                                        className={`font-body text-body-md truncate ${
+                                          isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
+                                        }`}
+                                      >
+                                        {b.title}
+                                      </span>
+                                      <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+                                        {b.startTime} – {b.endTime}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  {isDone ? (
+                                    <Check className="w-3.5 h-3.5 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                  ) : null}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        ) : (
+                          <p className="font-body text-body-md text-on-surface-secondary text-pretty">
+                            Horário livre para estudo, revisões ou atividades pessoais.
+                          </p>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenWindowPlanner({
+                              dayOfWeek: selectedDay,
+                              dateKey: mobileDateKey,
+                              weekParity: viewedWeekParity,
+                              startTime: slot.startTime,
+                              endTime: slot.endTime,
+                              shiftLabel: slot.shiftLabel,
+                            })
+                          }
+                          className="w-full inline-flex items-center justify-center gap-xs px-page-margin py-sm min-h-[40px] bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        >
+                          <CalendarPlus
+                            className="w-4 h-4 text-primary shrink-0"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {plannedBlocks.length > 0 ? "Gerenciar blocos da janela" : "Planejar janela"}
+                          </span>
+                        </button>
+                      </article>
+                    );
+                  }
+
+                  const cls = item.classSession;
+                  const subject = subjectMap.get(cls.subjectId);
+                  const location = cls.locationId ? locationMap.get(cls.locationId) : undefined;
+                  const isPractice = cls.classType === "practice";
+                  const isFortnightly = isFortnightlyClass(cls.frequency);
+                  const prof = cls.professorOverride || subject?.professor || "A definir";
+                  const freqLabel =
+                    cls.frequency === "weekly"
+                      ? isPractice
+                        ? "Prática Semanal"
+                        : "Teórica Semanal"
+                      : isPractice
+                        ? "Prática Quinzenal"
+                        : "Teórica Quinzenal";
+                  const weekSuffix =
+                    cls.frequency === "week_a"
+                      ? " (Semana A)"
+                      : cls.frequency === "week_b"
+                        ? " (Semana B)"
+                        : "";
 
                   return (
-                    <article
-                      key={slot.id}
-                      className="min-w-0 overflow-hidden bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex flex-col gap-md"
+                    <button
+                      key={cls.id}
+                      type="button"
+                      onClick={() => onOpenClassDetail(cls, getDateKeyForDay(cls.dayOfWeek))}
+                      className={`w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
+                        { isPractice, isFortnightly },
+                      )}`}
                     >
-                      <div className="flex items-start justify-between gap-sm">
-                        <div className="flex flex-col gap-xs">
-                          <span className="font-label text-label-md text-on-surface-secondary tabular-nums">
-                            {slot.startTime} – {slot.endTime}
-                          </span>
-                          <h3 className="font-title text-title-md text-on-surface">
-                            Janela Livre
-                          </h3>
-                        </div>
-                        <span
-                          role="status"
-                          className="shrink-0 inline-flex items-center px-sm py-xs rounded-full bg-surface-card border border-outline text-on-surface-secondary font-label text-label-sm tabular-nums"
-                        >
-                          {plannedBlocks.length > 0
-                            ? occupancy.freeMinutes > 0
-                              ? `${formatMinutesBrief(occupancy.freeMinutes)} livres`
-                              : "Turno planejado"
-                            : `${formatMinutesBrief(slot.durationMinutes)} livres`}
-                        </span>
-                      </div>
-
-                      {plannedBlocks.length > 0 ? (
-                        <ul className="min-w-0 flex flex-col gap-xs">
-                          {plannedBlocks.map((b) => {
-                            const isDone = isBlockCompletedOnDate(b, mobileDateKey);
-                            return (
-                              <li
-                                key={b.id}
-                                className="min-w-0 bg-surface-card border border-outline rounded-md px-sm py-xs flex items-center justify-between gap-sm"
-                              >
-                                <div className="flex items-center gap-xs min-w-0 flex-1">
-                                  <FreeBlockCategoryIcon
-                                    category={b.category}
-                                    className="w-3.5 h-3.5 text-primary shrink-0"
-                                  />
-                                  <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-                                    <span
-                                      className={`font-body text-body-md truncate ${
-                                        isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
-                                      }`}
-                                    >
-                                      {b.title}
-                                    </span>
-                                    <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
-                                      {b.startTime} – {b.endTime}
-                                    </span>
-                                  </div>
-                                </div>
-                                {isDone ? (
-                                  <Check className="w-3.5 h-3.5 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                                ) : null}
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      ) : (
-                        <p className="font-body text-body-md text-on-surface-secondary text-pretty">
-                          Horário livre para estudo, revisões ou atividades pessoais.
-                        </p>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onOpenWindowPlanner({
-                            dayOfWeek: selectedDay,
-                            dateKey: mobileDateKey,
-                            weekParity: viewedWeekParity,
-                            startTime: slot.startTime,
-                            endTime: slot.endTime,
-                            shiftLabel: slot.shiftLabel,
-                          })
-                        }
-                        className="w-full inline-flex items-center justify-center gap-xs px-page-margin py-sm min-h-[40px] bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                      >
-                        <CalendarPlus
-                          className="w-4 h-4 text-primary shrink-0"
-                          strokeWidth={1.75}
+                      {!isFortnightly ? (
+                        <div
+                          className={`w-[3px] shrink-0 ${isPractice ? "bg-practice" : "bg-theory"}`}
                           aria-hidden="true"
                         />
-                        <span>
-                          {plannedBlocks.length > 0 ? "Gerenciar blocos da janela" : "Planejar janela"}
-                        </span>
-                      </button>
-                    </article>
+                      ) : null}
+                      <div className="p-page-margin flex-1 flex flex-col gap-sm min-w-0">
+                        <div className="flex items-center justify-between gap-sm">
+                          <span className="font-label text-label-md text-on-surface-secondary tabular-nums">
+                            {cls.startTime} – {cls.endTime}
+                          </span>
+                          <span
+                            className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${getClassBadgeClasses(
+                              isPractice,
+                              isFortnightly,
+                            )}`}
+                          >
+                            {freqLabel}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-col gap-xs min-w-0">
+                          <h3 className="font-title text-title-md text-on-surface line-clamp-2 break-words">
+                            {subject?.name ?? "Disciplina"}
+                          </h3>
+                          <p className="font-label text-label-sm text-on-surface-secondary uppercase tracking-wider truncate">
+                            {cls.groupLabel} • {freqLabel}
+                            {weekSuffix}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-col gap-xs pt-xs border-t border-outline">
+                          <div className="flex items-center gap-xs text-on-surface-secondary">
+                            <MapPin
+                              className="w-3.5 h-3.5 shrink-0"
+                              strokeWidth={1.75}
+                              aria-hidden="true"
+                            />
+                            <span className="font-body text-body-md text-on-surface-secondary truncate">
+                              {location?.name ?? cls.roomOrObs}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-xs text-on-surface-secondary">
+                            <User
+                              className="w-3.5 h-3.5 shrink-0"
+                              strokeWidth={1.75}
+                              aria-hidden="true"
+                            />
+                            <span className="font-body text-body-md text-on-surface-secondary truncate">
+                              Prof. {prof}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </button>
                   );
-                }
-
-                const cls = item.classSession;
-                const subject = subjectMap.get(cls.subjectId);
-                const location = cls.locationId ? locationMap.get(cls.locationId) : undefined;
-                const isPractice = cls.classType === "practice";
-                const isFortnightly = isFortnightlyClass(cls.frequency);
-                const prof = cls.professorOverride || subject?.professor || "A definir";
-                const freqLabel =
-                  cls.frequency === "weekly"
-                    ? isPractice
-                      ? "Prática Semanal"
-                      : "Teórica Semanal"
-                    : isPractice
-                      ? "Prática Quinzenal"
-                      : "Teórica Quinzenal";
-                const weekSuffix =
-                  cls.frequency === "week_a"
-                    ? " (Semana A)"
-                    : cls.frequency === "week_b"
-                      ? " (Semana B)"
-                      : "";
-
-                return (
-                  <button
-                    key={cls.id}
-                    type="button"
-                    onClick={() => onOpenClassDetail(cls, getDateKeyForDay(cls.dayOfWeek))}
-                    className={`w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
-                      { isPractice, isFortnightly },
-                    )}`}
-                  >
-                    {!isFortnightly ? (
-                      <div
-                        className={`w-[3px] shrink-0 ${isPractice ? "bg-practice" : "bg-theory"}`}
-                        aria-hidden="true"
-                      />
-                    ) : null}
-                    <div className="p-page-margin flex-1 flex flex-col gap-sm min-w-0">
-                      <div className="flex items-center justify-between gap-sm">
-                        <span className="font-label text-label-md text-on-surface-secondary tabular-nums">
-                          {cls.startTime} – {cls.endTime}
-                        </span>
-                        <span
-                          className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${getClassBadgeClasses(
-                            isPractice,
-                            isFortnightly,
-                          )}`}
-                        >
-                          {freqLabel}
-                        </span>
-                      </div>
-
-                      <div className="flex flex-col gap-xs min-w-0">
-                        <h3 className="font-title text-title-md text-on-surface line-clamp-2 break-words">
-                          {subject?.name ?? "Disciplina"}
-                        </h3>
-                        <p className="font-label text-label-sm text-on-surface-secondary uppercase tracking-wider truncate">
-                          {cls.groupLabel} • {freqLabel}
-                          {weekSuffix}
-                        </p>
-                      </div>
-
-                      <div className="flex flex-col gap-xs pt-xs border-t border-outline">
-                        <div className="flex items-center gap-xs text-on-surface-secondary">
-                          <MapPin
-                            className="w-3.5 h-3.5 shrink-0"
-                            strokeWidth={1.75}
-                            aria-hidden="true"
-                          />
-                          <span className="font-body text-body-md text-on-surface-secondary truncate">
-                            {location?.name ?? cls.roomOrObs}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-xs text-on-surface-secondary">
-                          <User
-                            className="w-3.5 h-3.5 shrink-0"
-                            strokeWidth={1.75}
-                            aria-hidden="true"
-                          />
-                          <span className="font-body text-body-md text-on-surface-secondary truncate">
-                            Prof. {prof}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
+                })}
+              </div>
+            ))}
+          </m.div>
         </section>
 
         {/* iPad / Desktop: Grade Semanal por Horário de 5 Colunas (lg:) */}

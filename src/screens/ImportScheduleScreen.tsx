@@ -44,6 +44,7 @@ import {
   type Semester,
 } from "../types/domain";
 
+import { SlidingPill } from "../components/MotionPrimitives";
 interface ImportScheduleScreenProps {
   semesters: Semester[];
   activeSemesterId?: string;
@@ -503,12 +504,15 @@ export function ImportScheduleScreen({
                 setError(null);
                 setParseRecovery(null);
               }}
-              className={`py-2 px-sm min-h-[40px] rounded-sm font-label text-body-medium inline-flex items-center justify-center gap-xs transition-colors duration-120 ease-out ${
+              className={`relative isolate py-2 px-sm min-h-[40px] rounded-sm font-label text-body-medium inline-flex items-center justify-center gap-xs transition-colors duration-120 ease-out ${
                 sourceMode === "ai"
-                  ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  ? "text-on-surface"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
             >
+              {sourceMode === "ai" ? (
+                <SlidingPill layoutId="import-schedule-seg-1" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+              ) : null}
               <Sparkles className="w-3.5 h-3.5 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
               <span>Extrair com IA</span>
             </button>
@@ -521,12 +525,15 @@ export function ImportScheduleScreen({
                 setError(null);
                 setParseRecovery(null);
               }}
-              className={`py-2 px-sm min-h-[40px] rounded-sm font-label text-body-medium inline-flex items-center justify-center gap-xs transition-colors duration-120 ease-out ${
+              className={`relative isolate py-2 px-sm min-h-[40px] rounded-sm font-label text-body-medium inline-flex items-center justify-center gap-xs transition-colors duration-120 ease-out ${
                 sourceMode === "classmate"
-                  ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  ? "text-on-surface"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
             >
+              {sourceMode === "classmate" ? (
+                <SlidingPill layoutId="import-schedule-seg-1" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+              ) : null}
               <Users className="w-3.5 h-3.5 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
               <span>Recebi de um colega</span>
             </button>
@@ -631,12 +638,15 @@ export function ImportScheduleScreen({
                         setSubgroupFilter(selectedExistingSemester.subgroup);
                       }
                     }}
-                    className={`py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+                    className={`relative isolate py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
                       importMode === "existing"
-                        ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                        ? "text-on-surface"
                         : "text-on-surface-secondary hover:text-on-surface"
                     }`}
                   >
+                    {importMode === "existing" ? (
+                      <SlidingPill layoutId="import-schedule-seg-2" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+                    ) : null}
                     Período já criado
                   </button>
                   <button
@@ -647,12 +657,15 @@ export function ImportScheduleScreen({
                       setImportMode("new");
                       setError(null);
                     }}
-                    className={`py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+                    className={`relative isolate py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
                       importMode === "new"
-                        ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                        ? "text-on-surface"
                         : "text-on-surface-secondary hover:text-on-surface"
                     }`}
                   >
+                    {importMode === "new" ? (
+                      <SlidingPill layoutId="import-schedule-seg-2" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+                    ) : null}
                     Criar novo período
                   </button>
                 </div>

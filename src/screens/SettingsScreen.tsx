@@ -21,6 +21,7 @@ import { formatErrorMessage } from "../lib/errorUtils";
 import type { ThemePreference } from "../lib/theme";
 import type { PracticeLocation, Semester } from "../types/domain";
 
+import { SlidingPill } from "../components/MotionPrimitives";
 interface SettingsScreenProps {
   semesters: Semester[];
   locations: PracticeLocation[];
@@ -374,12 +375,15 @@ export function SettingsScreen({
                       role="radio"
                       aria-checked={selected}
                       onClick={() => onChangeThemePreference(id)}
-                      className={`py-2 px-sm min-h-[40px] rounded-sm font-label text-body-medium inline-flex items-center justify-center gap-xs transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                      className={`relative isolate py-2 px-sm min-h-[40px] rounded-sm font-label text-body-medium inline-flex items-center justify-center gap-xs transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                         selected
-                          ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                          ? "text-on-surface"
                           : "text-on-surface-secondary hover:text-on-surface"
                       }`}
                     >
+                      {selected ? (
+                        <SlidingPill layoutId="settings-seg-1" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+                      ) : null}
                       <Icon className="w-4 h-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
                       <span>{label}</span>
                     </button>

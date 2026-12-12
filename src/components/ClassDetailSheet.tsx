@@ -4,6 +4,7 @@ import { formatShortPtDate, getIsoWeekday, getWeekdayMediumName, parseDateKey } 
 import type { AttendanceStatus, ClassSession, DayOfWeek, PracticeLocation, Subject } from "../types/domain";
 import { useRetainedValue } from "../hooks/useRetainedValue";
 import { AdaptivePanel } from "./AdaptivePanel";
+import { SlidingPill } from "./MotionPrimitives";
 
 interface ClassDetailSheetProps {
   classSession: ClassSession | null;
@@ -226,12 +227,18 @@ export function ClassDetailSheet({
               onClick={() => {
                 if (!isReadOnly) void onSetAttendance("present");
               }}
-              className={`min-h-[40px] px-sm rounded-sm font-label text-label-md inline-flex items-center justify-center gap-xs transition-colors duration-120 ease-out disabled:opacity-60 ${
+              className={`relative isolate min-h-[40px] px-sm rounded-sm font-label text-label-md inline-flex items-center justify-center gap-xs transition-colors duration-120 ease-out disabled:opacity-60 ${
                 attendanceStatus === "present"
-                  ? "bg-primary-container text-on-primary-container shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  ? "text-on-primary-container"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
             >
+              {attendanceStatus === "present" ? (
+                <SlidingPill
+                  layoutId="class-attendance-indicator"
+                  className="inset-0 -z-10 rounded-sm bg-primary-container shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                />
+              ) : null}
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
               <span>Presente</span>
             </button>
@@ -244,12 +251,18 @@ export function ClassDetailSheet({
               onClick={() => {
                 if (!isReadOnly) void onSetAttendance("absent");
               }}
-              className={`min-h-[40px] px-sm rounded-sm font-label text-label-md inline-flex items-center justify-center gap-xs transition-colors duration-120 ease-out disabled:opacity-60 ${
+              className={`relative isolate min-h-[40px] px-sm rounded-sm font-label text-label-md inline-flex items-center justify-center gap-xs transition-colors duration-120 ease-out disabled:opacity-60 ${
                 attendanceStatus === "absent"
-                  ? "bg-error-container text-error shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  ? "text-error"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
             >
+              {attendanceStatus === "absent" ? (
+                <SlidingPill
+                  layoutId="class-attendance-indicator"
+                  className="inset-0 -z-10 rounded-sm bg-error-container shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                />
+              ) : null}
               <XCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
               <span>Falta</span>
             </button>
@@ -262,12 +275,18 @@ export function ClassDetailSheet({
               onClick={() => {
                 if (!isReadOnly) void onSetAttendance(null);
               }}
-              className={`min-h-[40px] px-sm rounded-sm font-label text-label-md inline-flex items-center justify-center transition-colors duration-120 ease-out disabled:opacity-60 ${
+              className={`relative isolate min-h-[40px] px-sm rounded-sm font-label text-label-md inline-flex items-center justify-center transition-colors duration-120 ease-out disabled:opacity-60 ${
                 attendanceStatus === null
-                  ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  ? "text-on-surface"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
             >
+              {attendanceStatus === null ? (
+                <SlidingPill
+                  layoutId="class-attendance-indicator"
+                  className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                />
+              ) : null}
               <span>Sem reg.</span>
             </button>
           </div>

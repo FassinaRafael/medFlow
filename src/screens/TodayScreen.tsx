@@ -69,6 +69,7 @@ import type {
   WeekParity,
 } from "../types/domain";
 
+import { SlidingPill } from "../components/MotionPrimitives";
 interface TodayScreenProps {
   semester: Semester | undefined;
   isReadOnly?: boolean;
@@ -337,12 +338,15 @@ export function TodayScreen({
             role="tab"
             aria-selected={weekParity === "week_a"}
             onClick={() => onSelectWeekParity("week_a")}
-            className={`px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+            className={`relative isolate px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
               weekParity === "week_a"
-                ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                ? "text-on-surface"
                 : "text-on-surface-secondary hover:text-on-surface"
             }`}
           >
+            {weekParity === "week_a" ? (
+              <SlidingPill layoutId="today-seg-1" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+            ) : null}
             Semana A
           </button>
           <button
@@ -350,12 +354,15 @@ export function TodayScreen({
             role="tab"
             aria-selected={weekParity === "week_b"}
             onClick={() => onSelectWeekParity("week_b")}
-            className={`px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+            className={`relative isolate px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
               weekParity === "week_b"
-                ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                ? "text-on-surface"
                 : "text-on-surface-secondary hover:text-on-surface"
             }`}
           >
+            {weekParity === "week_b" ? (
+              <SlidingPill layoutId="today-seg-1" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+            ) : null}
             Semana B
           </button>
         </div>

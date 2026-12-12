@@ -10,6 +10,7 @@ import type { CloudSyncState } from "../lib/cloudSync";
 import { isSupabaseConfigured, supabase } from "../lib/supabaseClient";
 import { ModalSheet } from "./ModalSheet";
 
+import { SlidingPill } from "./MotionPrimitives";
 interface AuthModalProps {
   open: boolean;
   user: User | null;
@@ -219,12 +220,15 @@ export function AuthModal({
                 setMode("login");
                 setError(null);
               }}
-              className={`py-xs px-md rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+              className={`relative isolate py-xs px-md rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
                 mode === "login"
-                  ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  ? "text-on-surface"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
             >
+              {mode === "login" ? (
+                <SlidingPill layoutId="auth-seg-1" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+              ) : null}
               Entrar
             </button>
             <button
@@ -235,12 +239,15 @@ export function AuthModal({
                 setMode("signup");
                 setError(null);
               }}
-              className={`py-xs px-md rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
+              className={`relative isolate py-xs px-md rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
                 mode === "signup"
-                  ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  ? "text-on-surface"
                   : "text-on-surface-secondary hover:text-on-surface"
               }`}
             >
+              {mode === "signup" ? (
+                <SlidingPill layoutId="auth-seg-1" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+              ) : null}
               Criar conta
             </button>
           </div>

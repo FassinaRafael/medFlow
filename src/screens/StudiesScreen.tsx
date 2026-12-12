@@ -26,6 +26,7 @@ import type {
 } from "../types/domain";
 import { StudiesProgressView } from "../components/StudiesProgressView";
 
+import { SlidingPill } from "../components/MotionPrimitives";
 interface StudiesScreenProps {
   semester: Semester | undefined;
   exams: Exam[];
@@ -306,12 +307,15 @@ export function StudiesScreen({
             role="tab"
             aria-selected={viewMode === "routine"}
             onClick={() => setViewMode("routine")}
-            className={`py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+            className={`relative isolate py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
               viewMode === "routine"
-                ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                ? "text-on-surface"
                 : "text-on-surface-secondary hover:text-on-surface"
             }`}
           >
+            {viewMode === "routine" ? (
+              <SlidingPill layoutId="studies-seg-1" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+            ) : null}
             Rotina
           </button>
           <button
@@ -319,12 +323,15 @@ export function StudiesScreen({
             role="tab"
             aria-selected={viewMode === "progress"}
             onClick={() => setViewMode("progress")}
-            className={`py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+            className={`relative isolate py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
               viewMode === "progress"
-                ? "bg-surface-card text-on-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                ? "text-on-surface"
                 : "text-on-surface-secondary hover:text-on-surface"
             }`}
           >
+            {viewMode === "progress" ? (
+              <SlidingPill layoutId="studies-seg-1" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+            ) : null}
             Progresso
           </button>
         </div>

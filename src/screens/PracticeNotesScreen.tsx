@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BookPlus, ChevronDown, Plus, ScanLine, Search, Trash2 } from "lucide-react";
+import { m } from "motion/react";
+import { SlidingPill } from "../components/MotionPrimitives";
 import { useDismissable } from "../hooks/useDismissable";
 import { formatShortPtDate, toDateKey } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
+import { EASE_CLINICAL } from "../lib/motion";
 import type { FieldNote, PracticeLocation, Semester, Subject } from "../types/domain";
 
 interface PracticeNotesScreenProps {
@@ -471,13 +474,19 @@ export function PracticeNotesScreen({
                     flushPendingInlineSave();
                     setLocationFilter(filter.id);
                   }}
-                  className={`shrink-0 px-md lg:px-sm py-2 lg:py-xs min-h-[40px] lg:min-h-0 inline-flex items-center rounded-full font-label text-label-sm transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  className={`relative shrink-0 px-md lg:px-sm py-2 lg:py-xs min-h-[40px] lg:min-h-0 inline-flex items-center rounded-full font-label text-label-sm transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                     active
-                      ? "bg-primary text-on-primary"
+                      ? "z-10 border border-transparent text-on-primary"
                       : "bg-surface-card border border-outline text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
                   }`}
                 >
-                  {filter.label}
+                  {active ? (
+                    <SlidingPill
+                      layoutId="practice-filter-pill"
+                      className="-inset-px rounded-full bg-primary"
+                    />
+                  ) : null}
+                  <span className="relative">{filter.label}</span>
                 </button>
               );
             })}
@@ -522,12 +531,18 @@ export function PracticeNotesScreen({
                         onOpenNoteModal(note);
                       }
                     }}
-                    className={`w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-page-margin lg:p-md flex flex-col gap-sm lg:gap-xs transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                    className={`relative w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-page-margin lg:p-md flex flex-col gap-sm lg:gap-xs transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                       isSelected
                         ? "bg-surface-card border border-outline lg:bg-primary-container lg:border-primary/40"
                         : "bg-surface-card border border-outline hover:bg-surface-subtle"
                     }`}
                   >
+                    {isSelected ? (
+                      <SlidingPill
+                        layoutId="practice-active-note"
+                        className="hidden lg:block left-0 top-md bottom-md w-1 rounded-r-full bg-primary"
+                      />
+                    ) : null}
                     <div className="w-full flex items-center justify-between gap-sm min-w-0">
                       <span
                         role="status"
@@ -580,7 +595,13 @@ export function PracticeNotesScreen({
         className="hidden lg:flex lg:flex-col lg:justify-between lg:h-full lg:overflow-y-auto bg-surface-card p-xl"
       >
         {activeNote ? (
-          <>
+          <m.div
+            key={activeNote.id}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.15, ease: EASE_CLINICAL }}
+            className="flex-1 flex flex-col justify-between"
+          >
             <div className="flex flex-col gap-lg">
               {/* Topo do Editor */}
               <div className="flex items-center justify-between gap-md pb-md border-b border-outline">
@@ -831,7 +852,7 @@ export function PracticeNotesScreen({
                       : "Edição automática ativada"}
               </span>
             </footer>
-          </>
+          </m.div>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center gap-md text-center">
             <p className="font-body text-body-md text-on-surface-secondary">
