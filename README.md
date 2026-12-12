@@ -25,7 +25,7 @@
   - **Preparação para prova (`ExamPrepSheet`):** sugestões de blocos de estudo nas janelas livres (priorizando a véspera) ou agendamento manual.
   - **Progresso semanal:** minutos de foco por dia, meta diária configurável (45/60/90/120 min), distribuição por formato e prontidão para provas.
 - ✅ **Frequência (`AttendanceHistorySheet`):** registro de presença/falta por aula e data, contagem por disciplina e alertas ao se aproximar do limite de faltas.
-- 🩺 **Caderno de prática clínica (`PracticeNotesScreen`):** anotações vinculadas a disciplina e local, com tags e marcador *"Pesquisar depois"*.
+- 🩺 **Caderno de prática clínica (`PracticeNotesScreen`):** anotações vinculadas a disciplina e local, com tags e marcador *"Pesquisar depois"*, modelos prontos (Anamnese, SOAP, Procedimento, Dúvida) e aviso de LGPD no campo de texto.
 - 📍 **Locais de prática & checklists:** hospitais, UBS etc. reutilizáveis entre períodos, com endereço, link do Maps e checklist padrão por local (estado salvo por aula e data).
 - 🌗 **Tema claro/escuro/sistema**, persistido no dispositivo.
 - 🧭 **Onboarding** em 5 passos na primeira abertura.

@@ -3,6 +3,8 @@ import { BookPlus, ChevronDown, Plus, ScanLine, Search, Trash2 } from "lucide-re
 import { m } from "motion/react";
 import { SlidingPill } from "../components/MotionPrimitives";
 import { PatientPrivacyHint } from "../components/PatientPrivacyHint";
+import { NoteTemplatePicker } from "../components/NoteTemplatePicker";
+import { applyNoteTemplate } from "../lib/noteTemplates";
 import { useDismissable } from "../hooks/useDismissable";
 import { formatShortPtDate, toDateKey } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
@@ -730,6 +732,21 @@ export function PracticeNotesScreen({
                   className="w-full border-0 bg-transparent p-0 font-headline text-headline-lg text-on-surface placeholder:text-on-surface-muted focus:ring-0 focus:outline-none"
                 />
 
+                <NoteTemplatePicker
+                  className="pb-sm"
+                  onPick={(template) => {
+                    const nextContent = applyNoteTemplate(draftContent, template);
+                    setDraftContent(nextContent);
+                    scheduleInlineSave({
+                      title: draftTitle,
+                      content: nextContent,
+                      tagsRaw: draftTagsRaw,
+                      locationId: draftLocationId,
+                      semesterId: draftSemesterId,
+                      researchLater: draftResearchLater,
+                    });
+                  }}
+                />
                 <textarea
                   aria-label="Conteúdo da anotação clínica"
                   rows={14}

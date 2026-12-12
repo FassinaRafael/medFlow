@@ -4,6 +4,8 @@ import { formatErrorMessage } from "../lib/errorUtils";
 import type { FieldNote, PracticeLocation, Semester, Subject } from "../types/domain";
 import { ModalSheet } from "./ModalSheet";
 import { PatientPrivacyHint } from "./PatientPrivacyHint";
+import { NoteTemplatePicker } from "./NoteTemplatePicker";
+import { applyNoteTemplate } from "../lib/noteTemplates";
 
 export interface FieldNoteDefaultContext {
   semesterId?: string;
@@ -234,9 +236,10 @@ export function FieldNoteModal({
           <label htmlFor="note-content" className="font-label text-label-md text-on-surface">
             Conduta, achados e pontos-chave
           </label>
+          <NoteTemplatePicker onPick={(template) => setContent((prev) => applyNoteTemplate(prev, template))} />
           <textarea
             id="note-content"
-            rows={4}
+            rows={Math.min(12, Math.max(4, content.split("\n").length + 1))}
             value={content}
             onChange={(e) => setContent(e.target.value)}
             placeholder="Descreva sinais clínicos, doses, conduta ou dúvidas da preceptoria..."
