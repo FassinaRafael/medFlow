@@ -302,3 +302,35 @@ describe("computeExamReadiness", () => {
     });
   });
 });
+
+describe("planReviewAdjustment before an exam", () => {
+  const review = (intervalDays: 1 | 7 | 15, dueDate: string, completedAt: string | null = null) => ({
+    id: `rev-${intervalDays}`,
+    semesterId: "s",
+    topicId: "t",
+    intervalDays,
+    dueDate,
+    completedAt,
+  });
+  const d1 = review(1, "2026-08-11", "2026-08-11T10:00:00.000Z");
+  const d7 = review(7, "2026-08-17");
+
+  it("caps an easy postponement at the day before the next exam", () => {
+    // Without the exam it would move to 08-20.
+    expect(planReviewAdjustment(d1, [d1, d7], "easy", "2026-08-11", "2026-08-19")).toEqual({
+      reviewId: d7.id,
+      dueDate: "2026-08-18",
+      effect: "later",
+    });
+  });
+
+  it("does not postpone at all when the review is already on the eve of the exam", () => {
+    expect(planReviewAdjustment(d1, [d1, d7], "easy", "2026-08-11", "2026-08-18")).toBeNull();
+  });
+
+  it("ignores exams the review was already scheduled after", () => {
+    expect(planReviewAdjustment(d1, [d1, d7], "easy", "2026-08-11", "2026-08-15")).toMatchObject({
+      dueDate: "2026-08-20",
+    });
+  });
+});

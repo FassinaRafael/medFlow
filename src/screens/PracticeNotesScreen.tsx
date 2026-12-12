@@ -3,8 +3,8 @@ import { BookPlus, ChevronDown, Plus, ScanLine, Search, Trash2 } from "lucide-re
 import { m } from "motion/react";
 import { SlidingPill } from "../components/MotionPrimitives";
 import { PatientPrivacyHint } from "../components/PatientPrivacyHint";
-import { NoteTemplatePicker } from "../components/NoteTemplatePicker";
-import { applyNoteTemplate } from "../lib/noteTemplates";
+import { focusTextareaAt, NoteTemplatePicker } from "../components/NoteTemplatePicker";
+import { insertNoteTemplate } from "../lib/noteTemplates";
 import { useDismissable } from "../hooks/useDismissable";
 import { formatShortPtDate, toDateKey } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
@@ -23,6 +23,8 @@ interface PracticeNotesScreenProps {
     options?: { silent?: boolean },
   ) => Promise<FieldNote>;
   onDeleteNote: (noteId: string) => Promise<void>;
+  /** Select this note (e.g. after it was restored by "Desfazer"). `nonce` re-triggers the same id. */
+  focusNoteRequest?: { noteId: string; nonce: number } | null;
   onConvertNoteToTopic?: (note: FieldNote) => void;
   onCreateSemester?: () => void;
   onStartImport?: () => void;
@@ -57,6 +59,7 @@ export function PracticeNotesScreen({
   onOpenNoteModal,
   onSaveNote,
   onDeleteNote,
+  focusNoteRequest,
   onConvertNoteToTopic,
   onCreateSemester,
   onStartImport,
@@ -70,6 +73,15 @@ export function PracticeNotesScreen({
 
   // Split View state (lg:)
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+
+  // Apply a focus request once the note is back in `notes` (live query lags the restore).
+  const handledFocusNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!focusNoteRequest || handledFocusNonceRef.current === focusNoteRequest.nonce) return;
+    if (!notes.some((n) => n.id === focusNoteRequest.noteId)) return;
+    handledFocusNonceRef.current = focusNoteRequest.nonce;
+    setSelectedNoteId(focusNoteRequest.noteId);
+  }, [focusNoteRequest, notes]);
   const [draftTitle, setDraftTitle] = useState("");
   const [draftContent, setDraftContent] = useState("");
   const [draftTagsRaw, setDraftTagsRaw] = useState("");
@@ -81,6 +93,7 @@ export function PracticeNotesScreen({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const saveTimerRef = useRef<number | null>(null);
+  const inlineContentRef = useRef<HTMLTextAreaElement | null>(null);
   const activeNoteIdRef = useRef<string | null>(null);
   const pendingNoteRef = useRef<FieldNote | null>(null);
   const pendingDraftRef = useRef<{
@@ -669,10 +682,16 @@ export function PracticeNotesScreen({
                   {confirmDeleteId === activeNote.id ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        clearPendingTimerAndDraft();
-                        void onDeleteNote(activeNote.id);
+                      onClick={async () => {
+                        const noteId = activeNote.id;
                         setConfirmDeleteId(null);
+                        // Save the last keystrokes first so "Desfazer" restores the full text.
+                        const pending = pendingDraftRef.current;
+                        clearPendingTimerAndDraft();
+                        if (pending && pending.note.id === noteId) {
+                          await commitInlineSave(pending.note, pending.draft);
+                        }
+                        void onDeleteNote(noteId);
                       }}
                       className="px-sm py-xs bg-error text-on-error rounded-md font-label text-label-sm"
                     >
@@ -735,8 +754,9 @@ export function PracticeNotesScreen({
                 <NoteTemplatePicker
                   className="pb-sm"
                   onPick={(template) => {
-                    const nextContent = applyNoteTemplate(draftContent, template);
+                    const { content: nextContent, caret } = insertNoteTemplate(draftContent, template);
                     setDraftContent(nextContent);
+                    focusTextareaAt(inlineContentRef.current, caret);
                     scheduleInlineSave({
                       title: draftTitle,
                       content: nextContent,
@@ -748,6 +768,7 @@ export function PracticeNotesScreen({
                   }}
                 />
                 <textarea
+                  ref={inlineContentRef}
                   aria-label="Conteúdo da anotação clínica"
                   rows={14}
                   value={draftContent}

@@ -24,7 +24,19 @@ export async function applyReviewRating(
   if (!completed || completed.completedAt === null) return null;
 
   const topicReviews = await database.reviews.where("topicId").equals(completed.topicId).toArray();
-  const adjustment = planReviewAdjustment(completed, topicReviews, rating, todayKey);
+  const topic = await database.studyTopics.get(completed.topicId);
+  const nextExam = topic
+    ? (await database.exams.where("subjectId").equals(topic.subjectId).toArray())
+        .filter((e) => e.semesterId === topic.semesterId && e.examDate > todayKey)
+        .sort((a, b) => a.examDate.localeCompare(b.examDate))[0]
+    : undefined;
+  const adjustment = planReviewAdjustment(
+    completed,
+    topicReviews,
+    rating,
+    todayKey,
+    nextExam?.examDate ?? null,
+  );
   if (!adjustment) return null;
 
   const previous = topicReviews.find((r) => r.id === adjustment.reviewId);

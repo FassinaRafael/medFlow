@@ -151,7 +151,7 @@ PWA mobile-first, projetado para `390px` de largura, com margem lateral de `16px
 
 - **Mobile (< `lg`):** conteúdo em coluna única com `max-width: 560px` centralizado. **Bottom tab bar** fixa de `64px` com 5 itens (ícone `20px` + label `label-sm`): **Hoje**, **Grade**, **Estudos**, **Prática**, **Ajustes**. Fundo `surface-card/85` com `backdrop-blur-md`, borda superior `outline` e respeito a `safe-area-inset-bottom`. O conteúdo reserva `pb-[calc(6rem+safe-area)]`.
 - **Tablet/desktop (≥ `lg`, alvo iPad `1194px`):** **sidebar** fixa de `220px` (logo, seletor de período, navegação, ciclo Semana A/B, conta/nuvem, Ajustes) e conteúdo com margem `24px`. Telas com painel auxiliar usam grid `1.85fr / 1fr`, com a coluna direita `sticky`.
-- **Alvos de toque:** mínimo `40px` de altura (`44px` em itens de checklist/revisão).
+- **Alvos de toque:** mínimo `40px` de altura (`44px` em itens de checklist/revisão). Chips compactos de ação (`+1d`, avaliação, modelos) usam `min-h-[40px] lg:min-h-[30px]`: grandes no toque, densos no desktop.
 - **Cabeçalho de tela:** data/contexto em `label-md` secundário acima do título `headline-lg`; ações compactas à direita.
 
 ```yaml
@@ -251,7 +251,7 @@ Padrões canônicos (os nomes entre parênteses são os componentes React corres
 - **Checklist item:** `role="checkbox"`, caixa `16px` `rounded-sm`; marcada fica `bg-primary` com `check` e o texto passa a secundário riscado. Itens de revisão usam marcador circular.
 - **Input / select / textarea:** `surface-card`, borda `outline`, `rounded-md`, `px-md py-sm`, `body-md`; foco troca a borda para `primary`.
 - **Sheet / modal (`AdaptivePanel`, `ModalSheet`):** mobile = bottom sheet (`max-h 90vh`, `max-w 520px`); `lg` = **drawer** lateral direito em altura total, ou **dialog** centralizado (`max-h 85vh`). Cabeçalho com `headline-lg` + subtítulo opcional + botão fechar (`X`, borda `outline`). Fecha com Esc e clique no overlay; foco preso no painel.
-- **Toast (`ToastBanner`):** topo da tela (mobile em largura total com margem `16px`; desktop `380px` à direita), `rounded-lg`, ícone de sucesso (`on-practice-container`) ou erro (`error`), botão fechar `28px`. Fica acima de sheets e modais (`z-[60]` > `z-50`). Ações de um toque que alteram dados (concluir/avaliar revisão, frequência) e **toda exclusão** mostram **Desfazer** no toast (`showUndoToast`, 6 s); exclusões restauram a cascata inteira.
+- **Toast (`ToastBanner`):** desktop no topo à direita (`380px`); mobile em largura total com margem `16px`, **logo acima da barra de abas** (alcance do polegar) e no topo enquanto houver sheet/modal aberto (`useAnyPanelOpen`), para não cobrir as ações do painel; `rounded-lg`, ícone de sucesso (`on-practice-container`) ou erro (`error`), botão fechar `28px`. Fica acima de sheets e modais (`z-[60]` > `z-50`). Ações de um toque que alteram dados (concluir/avaliar revisão, frequência) e **toda exclusão** mostram **Desfazer** no toast (`showUndoToast`, 6 s); exclusões restauram a cascata inteira.
 - **Avaliação de revisão (`ReviewRatingPrompt`):** faixa "Como foi?" com `Difícil · Ok · Fácil` (mesmo estilo dos chips `+1d`) que aparece recolhida abaixo da revisão recém-concluída; ignorar mantém o cronograma.
 - **Aviso de privacidade (`PatientPrivacyHint`):** abaixo de todo campo de texto livre clínico; `label-sm`, ícone `ShieldAlert` em `warning`, ligado ao campo por `aria-describedby`.
 - **Alert banner** (revisões do dia, prova próxima): `warning-container` + ícone `bell-ring` em `warning`, micro-label em caixa alta e seta à direita.

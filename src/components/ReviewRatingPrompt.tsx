@@ -37,7 +37,12 @@ export function ReviewRatingPrompt({ open, topicTitle, onRate, compact = false }
             aria-label={`Como foi a revisão de ${topicTitle}?`}
             className={`${compact ? "px-sm" : "px-md"} py-xs bg-surface-subtle/60 border-t border-outline/60 flex items-center justify-between gap-xs flex-wrap`}
           >
-            <span className="font-label text-label-sm text-on-surface-secondary">Como foi?</span>
+            <div className="flex flex-col">
+              <span className="font-label text-label-sm text-on-surface">Como foi?</span>
+              <span className="font-label text-[11px] text-on-surface-secondary">
+                Difícil antecipa a próxima · Fácil adia
+              </span>
+            </div>
             <div className="flex items-center gap-xs">
               {OPTIONS.map((option) => (
                 <button
@@ -45,7 +50,7 @@ export function ReviewRatingPrompt({ open, topicTitle, onRate, compact = false }
                   type="button"
                   title={option.hint}
                   onClick={() => onRate(option.rating)}
-                  className="min-h-[30px] px-sm rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className="min-h-[40px] lg:min-h-[30px] px-sm rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   {option.label}
                 </button>

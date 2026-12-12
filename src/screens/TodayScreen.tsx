@@ -258,7 +258,11 @@ export function TodayScreen({
   ) => {
     const attStatus = getAttendanceForOccurrence(classAttendance, cls.id, dateKey);
     const attStats = subject ? computeSubjectAttendanceStats(subject, classAttendance) : undefined;
-    if (!attStatus && !attStats) return null;
+    // Neutral allowance only matters before attendance is marked; risk badges always show.
+    const showAllowance = Boolean(
+      attStats && (attStats.statusVariant !== "neutral" || attStatus === null),
+    );
+    if (!attStatus && !showAllowance) return null;
 
     return (
       <div className="flex flex-wrap items-center gap-xs pt-xxs">
@@ -274,7 +278,7 @@ export function TodayScreen({
             <span>Falta</span>
           </span>
         ) : null}
-        {attStats ? (
+        {attStats && showAllowance ? (
           <span
             title={`${attStats.absences} de ${attStats.maxAbsences} faltas usadas`}
             className={`inline-flex items-center gap-xs px-xs py-xxs rounded-full font-label text-label-sm tabular-nums ${
@@ -1384,7 +1388,7 @@ export function TodayScreen({
                                         setBusyReviewId((prev) => (prev === review.id ? null : prev)),
                                       );
                                     }}
-                                    className="px-xs py-xxs rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
+                                    className="min-h-[40px] lg:min-h-[28px] min-w-[40px] lg:min-w-0 px-xs py-xxs rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
                                   >
                                     +1d
                                   </button>
@@ -1397,7 +1401,7 @@ export function TodayScreen({
                                         setBusyReviewId((prev) => (prev === review.id ? null : prev)),
                                       );
                                     }}
-                                    className="px-xs py-xxs rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
+                                    className="min-h-[40px] lg:min-h-[28px] min-w-[40px] lg:min-w-0 px-xs py-xxs rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
                                   >
                                     +3d
                                   </button>
@@ -1418,7 +1422,7 @@ export function TodayScreen({
                                       setBusyReviewId((prev) => (prev === review.id ? null : prev)),
                                     );
                                   }}
-                                  className="inline-flex items-center gap-xxs px-xs py-xxs rounded-sm bg-primary-container text-primary font-label text-label-sm hover:opacity-85 disabled:opacity-45"
+                                  className="inline-flex items-center gap-xxs min-h-[40px] lg:min-h-[28px] px-xs py-xxs rounded-sm bg-primary-container text-primary font-label text-label-sm hover:opacity-85 disabled:opacity-45"
                                 >
                                   <CalendarPlus className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                                   <span>Encaixar</span>

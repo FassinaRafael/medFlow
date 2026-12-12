@@ -1,7 +1,9 @@
 import { AlertCircle, CheckCircle2, X } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { useRetainedValue } from "../hooks/useRetainedValue";
+import { useIsDesktop } from "../hooks/useMediaQuery";
 import { FADE_EXIT, SPRING_SNAPPY } from "../lib/motion";
+import { useAnyPanelOpen } from "../lib/openPanels";
 
 export interface ToastAction {
   label: string;
@@ -22,24 +24,34 @@ interface ToastBannerProps {
   hasBottomTabBar: boolean;
 }
 
-export function ToastBanner({ toast, onDismiss }: ToastBannerProps) {
+export function ToastBanner({ toast, onDismiss, hasBottomTabBar }: ToastBannerProps) {
   // The live region stays mounted so screen readers announce every new toast.
   const lastToast = useRetainedValue(toast);
   const isErrorRegion = lastToast?.kind === "error";
+  const isDesktop = useIsDesktop();
+  const anyPanelOpen = useAnyPanelOpen();
+  // Mobile: sit above the tab bar, within thumb reach. With a sheet open, stay on
+  // top so the toast never covers the sheet's own actions.
+  const atBottom = !isDesktop && hasBottomTabBar && !anyPanelOpen;
+  const offsetY = atBottom ? 12 : -12;
 
   return (
     <div
       role={isErrorRegion ? "alert" : "status"}
       aria-live={isErrorRegion ? "assertive" : "polite"}
-      className="fixed z-[60] top-[calc(1rem+env(safe-area-inset-top,0px))] left-4 right-4 lg:left-auto lg:right-6 lg:w-[380px] pointer-events-none"
+      className={`fixed z-[60] left-4 right-4 lg:left-auto lg:right-6 lg:w-[380px] pointer-events-none ${
+        atBottom
+          ? "bottom-[calc(var(--spacing-tab-bar)+0.75rem+env(safe-area-inset-bottom,0px))]"
+          : "top-[calc(1rem+env(safe-area-inset-top,0px))]"
+      }`}
     >
       <AnimatePresence mode="wait" initial={false}>
         {toast ? (
           <m.div
             key={toast.id}
-            initial={{ opacity: 0, y: -12, scale: 0.98 }}
+            initial={{ opacity: 0, y: offsetY, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1, transition: SPRING_SNAPPY }}
-            exit={{ opacity: 0, y: -8, scale: 0.98, transition: FADE_EXIT }}
+            exit={{ opacity: 0, y: offsetY * 0.66, scale: 0.98, transition: FADE_EXIT }}
             className={`pointer-events-auto flex items-center gap-sm px-md py-sm rounded-lg border shadow-[0_10px_28px_rgba(15,23,42,0.14)] ${
               toast.kind === "error"
                 ? "bg-error-container border-error/40 text-error"

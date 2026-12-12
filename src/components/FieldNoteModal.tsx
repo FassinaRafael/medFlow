@@ -1,11 +1,11 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { BookPlus, Trash2 } from "lucide-react";
 import { formatErrorMessage } from "../lib/errorUtils";
 import type { FieldNote, PracticeLocation, Semester, Subject } from "../types/domain";
 import { ModalSheet } from "./ModalSheet";
 import { PatientPrivacyHint } from "./PatientPrivacyHint";
-import { NoteTemplatePicker } from "./NoteTemplatePicker";
-import { applyNoteTemplate } from "../lib/noteTemplates";
+import { focusTextareaAt, NoteTemplatePicker } from "./NoteTemplatePicker";
+import { insertNoteTemplate } from "../lib/noteTemplates";
 
 export interface FieldNoteDefaultContext {
   semesterId?: string;
@@ -48,6 +48,7 @@ export function FieldNoteModal({
   const [subjectId, setSubjectId] = useState<string>("");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const contentRef = useRef<HTMLTextAreaElement | null>(null);
   const [tagsRaw, setTagsRaw] = useState("");
   const [researchLater, setResearchLater] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -236,8 +237,15 @@ export function FieldNoteModal({
           <label htmlFor="note-content" className="font-label text-label-md text-on-surface">
             Conduta, achados e pontos-chave
           </label>
-          <NoteTemplatePicker onPick={(template) => setContent((prev) => applyNoteTemplate(prev, template))} />
+          <NoteTemplatePicker
+            onPick={(template) => {
+              const insertion = insertNoteTemplate(content, template);
+              setContent(insertion.content);
+              focusTextareaAt(contentRef.current, insertion.caret);
+            }}
+          />
           <textarea
+            ref={contentRef}
             id="note-content"
             rows={Math.min(12, Math.max(4, content.split("\n").length + 1))}
             value={content}

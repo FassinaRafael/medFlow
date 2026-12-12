@@ -188,7 +188,7 @@ export function StudiesScreen({
                       setBusyReviewId((prev) => (prev === review.id ? null : prev)),
                     );
                   }}
-                  className="min-h-[30px] px-sm rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
+                  className="min-h-[40px] lg:min-h-[30px] px-sm rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
                 >
                   +1d
                 </button>
@@ -201,7 +201,7 @@ export function StudiesScreen({
                       setBusyReviewId((prev) => (prev === review.id ? null : prev)),
                     );
                   }}
-                  className="min-h-[30px] px-sm rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
+                  className="min-h-[40px] lg:min-h-[30px] px-sm rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
                 >
                   +3d
                 </button>
@@ -225,7 +225,7 @@ export function StudiesScreen({
                     setBusyReviewId((prev) => (prev === review.id ? null : prev)),
                   );
                 }}
-                className="inline-flex items-center gap-xs min-h-[30px] px-sm rounded-sm bg-primary-container text-primary font-label text-label-sm hover:opacity-85 disabled:opacity-45"
+                className="inline-flex items-center gap-xs min-h-[40px] lg:min-h-[30px] px-sm rounded-sm bg-primary-container text-primary font-label text-label-sm hover:opacity-85 disabled:opacity-45"
               >
                 <CalendarPlus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                 <span>Encaixar na Grade</span>

@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { registerOpenPanel } from "../lib/openPanels";
 import {
   AnimatePresence,
   animate,
@@ -89,6 +90,11 @@ export function AdaptivePanel({
   const dragControls = useDragControls();
   const dragOffset = useMotionValue(0);
   const backdropDragOpacity = useTransform(dragOffset, [0, 320], [1, 0.35]);
+
+  useEffect(() => {
+    if (!open) return;
+    return registerOpenPanel();
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;

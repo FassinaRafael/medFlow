@@ -178,6 +178,9 @@ export function App() {
   });
   const syncedUserIdRef = useRef<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [noteFocusRequest, setNoteFocusRequest] = useState<{ noteId: string; nonce: number } | null>(
+    null,
+  );
   const [ratingPromptReviewIds, setRatingPromptReviewIds] = useState<ReadonlySet<string>>(() => new Set());
   const toastTimerRef = useRef<number | null>(null);
   const [themePreference, setThemePreference] = useState<ThemePreference>(readThemePreference);
@@ -222,13 +225,23 @@ export function App() {
     target: DeletionTarget,
     deletedMessage: string,
     restoredMessage: string,
+    onRestored?: () => void,
   ): Promise<void> => {
     const snapshot = await deleteWithSnapshot(target);
-    showUndoToast(deletedMessage, () => restoreDeletionSnapshot(snapshot), restoredMessage);
+    showUndoToast(
+      deletedMessage,
+      async () => {
+        await restoreDeletionSnapshot(snapshot);
+        onRestored?.();
+      },
+      restoredMessage,
+    );
   };
 
   const deleteFieldNoteWithUndo = (noteId: string): Promise<void> =>
-    deleteWithUndo({ kind: "fieldNote", id: noteId }, "Anotação excluída.", "Anotação restaurada.");
+    deleteWithUndo({ kind: "fieldNote", id: noteId }, "Anotação excluída.", "Anotação restaurada.", () =>
+      setNoteFocusRequest({ noteId, nonce: Date.now() }),
+    );
 
   useEffect(() => {
     return () => {
@@ -1041,6 +1054,7 @@ export function App() {
                   return saved;
                 }}
                 onDeleteNote={deleteFieldNoteWithUndo}
+                focusNoteRequest={noteFocusRequest}
                 onConvertNoteToTopic={handleConvertNoteToTopic}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 onStartImport={() => openImportFrom("none")}

@@ -122,6 +122,8 @@ export interface ReviewAdjustment {
  * - hard: the next review comes sooner (half the planned gap, counted from today);
  *   if it was the last review, it is reopened in 7 days.
  * - easy: the next review moves later (1.5x the planned gap, counted from today).
+ *   Never pushed past the day before the subject's next exam (`nextExamDate`),
+ *   when the review was due before it.
  * - ok: schedule unchanged.
  * Returns null when nothing changes (e.g. the next review is already due sooner).
  */
@@ -130,6 +132,7 @@ export function planReviewAdjustment(
   topicReviews: SpacedReview[],
   rating: ReviewRating,
   todayKey: string,
+  nextExamDate: string | null = null,
 ): ReviewAdjustment | null {
   if (rating === "ok") return null;
 
@@ -154,7 +157,11 @@ export function planReviewAdjustment(
     return dueDate < next.dueDate ? { reviewId: next.id, dueDate, effect: "sooner" } : null;
   }
 
-  const dueDate = addDays(todayKey, Math.round(plannedGap * 1.5));
+  let dueDate = addDays(todayKey, Math.round(plannedGap * 1.5));
+  if (nextExamDate && next.dueDate < nextExamDate) {
+    const lastDayBeforeExam = addDays(nextExamDate, -1);
+    if (dueDate > lastDayBeforeExam) dueDate = lastDayBeforeExam;
+  }
   return dueDate > next.dueDate ? { reviewId: next.id, dueDate, effect: "later" } : null;
 }
 
