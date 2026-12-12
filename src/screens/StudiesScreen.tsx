@@ -28,6 +28,8 @@ import { StudiesProgressView } from "../components/StudiesProgressView";
 
 import { AnimatedCheck, SlidingPill } from "../components/MotionPrimitives";
 import { AnimatePresence, m } from "motion/react";
+import { ReviewRatingPrompt } from "../components/ReviewRatingPrompt";
+import type { ReviewRating } from "../lib/studyEngine";
 import { FADE } from "../lib/motion";
 interface StudiesScreenProps {
   semester: Semester | undefined;
@@ -43,6 +45,9 @@ interface StudiesScreenProps {
   onOpenExamModal: (exam: Exam | null) => void;
   onOpenSubjectModal: (subject: Subject | null) => void;
   onToggleReview: (reviewId: string) => void;
+  /** Reviews just completed in this session that still await a difficulty rating. */
+  ratingPromptReviewIds?: ReadonlySet<string>;
+  onRateReview?: (reviewId: string, rating: ReviewRating) => void;
   onOpenAttendanceHistory?: (subjectId: string) => void;
   onPlanExamPrep?: (exam: Exam) => void;
   onRescheduleReview?: (reviewId: string, daysOffset: 1 | 3) => Promise<void>;
@@ -65,6 +70,8 @@ export function StudiesScreen({
   onOpenExamModal,
   onOpenSubjectModal,
   onToggleReview,
+  ratingPromptReviewIds,
+  onRateReview,
   onOpenAttendanceHistory,
   onPlanExamPrep,
   onRescheduleReview,
@@ -227,6 +234,11 @@ export function StudiesScreen({
           </m.div>
         ) : null}
         </AnimatePresence>
+        <ReviewRatingPrompt
+          open={isDone && !isReadOnly && Boolean(onRateReview && ratingPromptReviewIds?.has(review.id))}
+          topicTitle={topic?.title ?? "tema"}
+          onRate={(rating) => onRateReview?.(review.id, rating)}
+        />
       </div>
     );
   };

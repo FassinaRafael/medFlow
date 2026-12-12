@@ -40,7 +40,7 @@ function newId(): string {
   return generateUuid();
 }
 
-function shouldSyncCloud(database: MedFlowDatabase): boolean {
+export function shouldSyncCloud(database: MedFlowDatabase): boolean {
   return database === db;
 }
 

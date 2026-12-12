@@ -482,7 +482,6 @@ export function FreeWindowPlannerSheet({
       if (editingBlockId === blockId) {
         resetFormToNew(false);
       }
-      onNotify?.("Atividade removida da janela.");
     } catch (err) {
       onNotify?.(formatErrorMessage(err, "Erro ao excluir atividade."), "error");
     } finally {

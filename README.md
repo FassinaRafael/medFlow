@@ -19,6 +19,8 @@
   - Disciplinas com meta de temas e limite de faltas.
   - Provas com contagem regressiva e alertas de urgência.
   - Revisão espaçada automática em **D+1, D+7 e D+15**, com reagendamento e lista de revisões da semana.
+  - **Revisão adaptativa:** ao concluir, o aluno avalia (Difícil / Ok / Fácil). Difícil antecipa a próxima revisão (ou repete a última em 7 dias); Fácil a adia.
+- ↩️ **Desfazer:** toda exclusão (disciplina, aula, prova, tema, anotação, local, bloco) e as ações de um toque (concluir revisão, frequência, avaliação) oferecem *Desfazer* no toast; exclusões em cascata são restauradas por completo, inclusive na nuvem.
   - **Preparação para prova (`ExamPrepSheet`):** sugestões de blocos de estudo nas janelas livres (priorizando a véspera) ou agendamento manual.
   - **Progresso semanal:** minutos de foco por dia, meta diária configurável (45/60/90/120 min), distribuição por formato e prontidão para provas.
 - ✅ **Frequência (`AttendanceHistorySheet`):** registro de presença/falta por aula e data, contagem por disciplina e alertas ao se aproximar do limite de faltas.

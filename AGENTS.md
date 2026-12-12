@@ -59,7 +59,9 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 | Sync, outbox, snapshot mapping (camelCase ↔ snake_case) | `src/lib/cloudSync.ts` |
 | Week A/B parity, day timeline | `src/lib/scheduleEngine.ts` |
 | Free windows, time-grid, occupancy | `src/lib/freeWindowEngine.ts` |
-| Spaced reviews, exam urgency | `src/lib/studyEngine.ts` |
+| Spaced reviews, exam urgency, adaptive rating (`planReviewAdjustment`) | `src/lib/studyEngine.ts` |
+| Undo for deletions (cascade snapshot + restore) | `src/db/deletionUndo.ts` |
+| Apply / undo a review rating | `src/db/reviewRating.ts` |
 | Monthly calendar, exam prep suggestions | `src/lib/examPrepEngine.ts` |
 | Weekly progress, focus goal | `src/lib/progressEngine.ts` |
 | Attendance stats | `src/lib/attendanceEngine.ts` |
@@ -77,6 +79,7 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 4. `cloudSync.ts`: snapshot read/replace, push/pull mappers, outbox operation type, `cloudMutations`.
 5. `repository.ts`: mutation + `queueCloudOperation`.
 6. Tests: engine logic + repository round-trip (`repository.test.ts`) + mapping (`cloudSync.test.ts`).
+   If the entity can be deleted or is touched by a cascade, update `captureDeletionSnapshot` / `restoreDeletionSnapshot` in `deletionUndo.ts` and its round-trip test.
 7. Remind the user to run the new SQL in the Supabase SQL Editor — it is not applied automatically.
 
 ## Conventions & gotchas
@@ -89,6 +92,7 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 - localStorage keys are prefixed `medflow_` and suffixed `_v1` (onboarding, selected semester, parity overrides, focus goal, theme, sync outbox, banners).
 - PWA uses `autoUpdate` + `skipWaiting`; Vercel serves `/sw.js` with no cache.
 - Animation: use `m.*` from `motion/react` (never `motion.*` — `<LazyMotion strict>` throws), tokens from `src/lib/motion.ts`, `SlidingPill` / `AnimatedCheckIcon` from `src/components/MotionPrimitives.tsx`. Panels that derive content from a nullable prop must use `useRetainedValue` so the exit animation has data. Rules in `DESIGN.md` → *Motion*; reusable patterns and the pitfalls we hit are in the workspace playbook `../../.agents/skills/design/references/motion-react-playbook.md`.
+- **Every user-facing deletion goes through `deleteWithUndo` (App.tsx → `deletionUndo.ts`)**, never a bare `deleteX` + toast. `clearAllData` / `resetToSeed` are the only exceptions (explicit confirmation instead).
 - `src/lib/appLogger.ts` must stay silent: never throw, sanitize payloads, no PII.
 - Large files (>1000 lines): `TodayScreen.tsx`, `ImportScheduleScreen.tsx`, `App.tsx`, `FreeWindowPlannerSheet.tsx`, `cloudSync.ts`, `repository.ts`. Prefer extracting new code into separate components/modules instead of growing them.
 - Tests cover `src/lib` and the repository only; there are no component tests.

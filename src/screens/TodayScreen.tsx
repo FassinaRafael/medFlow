@@ -71,6 +71,8 @@ import type {
 
 import { AnimatedCheck, SlidingPill } from "../components/MotionPrimitives";
 import { AnimatePresence, m } from "motion/react";
+import { ReviewRatingPrompt } from "../components/ReviewRatingPrompt";
+import type { ReviewRating } from "../lib/studyEngine";
 import { FADE, SPRING_SNAPPY } from "../lib/motion";
 interface TodayScreenProps {
   semester: Semester | undefined;
@@ -93,6 +95,9 @@ interface TodayScreenProps {
   onOpenClassDetail: (cls: ClassSession, dateKey: string) => void;
   onToggleChecklistItem: (classId: string, dateKey: string, item: string) => void;
   onToggleReview: (reviewId: string) => void;
+  /** Reviews just completed in this session that still await a difficulty rating. */
+  ratingPromptReviewIds?: ReadonlySet<string>;
+  onRateReview?: (reviewId: string, rating: ReviewRating) => void;
   onRescheduleReview?: (reviewId: string, daysOffset: 1 | 3) => Promise<void>;
   onScheduleReviewInWindow?: (review: SpacedReview) => Promise<void>;
   onToggleFreeBlockCompleted: (blockId: string, dateKey: string) => void;
@@ -137,6 +142,8 @@ export function TodayScreen({
   onOpenClassDetail,
   onToggleChecklistItem,
   onToggleReview,
+  ratingPromptReviewIds,
+  onRateReview,
   onRescheduleReview,
   onScheduleReviewInWindow,
   onToggleFreeBlockCompleted,
@@ -1421,6 +1428,12 @@ export function TodayScreen({
                             </m.div>
                           ) : null}
                           </AnimatePresence>
+                          <ReviewRatingPrompt
+                            compact
+                            open={isDone && !isReadOnly && Boolean(onRateReview && ratingPromptReviewIds?.has(review.id))}
+                            topicTitle={topic?.title ?? "tema"}
+                            onRate={(rating) => onRateReview?.(review.id, rating)}
+                          />
                         </li>
                       );
                     })}

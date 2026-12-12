@@ -7,6 +7,7 @@ import {
   getExamUrgencyVariant,
   getUpcomingWeekReviews,
   isoTimestampToLocalDateKey,
+  planReviewAdjustment,
   sortUpcomingExams,
 } from "../studyEngine";
 
@@ -173,5 +174,57 @@ describe("studyEngine", () => {
 
     const upcoming = getUpcomingWeekReviews(reviews, "2026-08-10", 7);
     expect(upcoming.map((r) => r.id)).toEqual(["r-d1", "r-d7"]);
+  });
+});
+
+describe("planReviewAdjustment", () => {
+  const today = "2026-08-11";
+  const base = (intervalDays: 1 | 7 | 15, dueDate: string, completedAt: string | null = null) => ({
+    id: `rev-t-${intervalDays}`,
+    semesterId: "s",
+    topicId: "t",
+    intervalDays,
+    dueDate,
+    completedAt,
+  });
+  // Topic studied 2026-08-10: D+1 = 08-11, D+7 = 08-17, D+15 = 08-25.
+  const d1 = base(1, "2026-08-11", "2026-08-11T10:00:00.000Z");
+  const d7 = base(7, "2026-08-17");
+  const d15 = base(15, "2026-08-25");
+
+  it("keeps the schedule when rated ok", () => {
+    expect(planReviewAdjustment(d1, [d1, d7, d15], "ok", today)).toBeNull();
+  });
+
+  it("brings the next review sooner when hard (half the 6-day gap)", () => {
+    expect(planReviewAdjustment(d1, [d1, d7, d15], "hard", today)).toEqual({
+      reviewId: d7.id,
+      dueDate: "2026-08-14",
+      effect: "sooner",
+    });
+  });
+
+  it("pushes the next review later when easy (1.5x the 6-day gap)", () => {
+    expect(planReviewAdjustment(d1, [d1, d7, d15], "easy", today)).toEqual({
+      reviewId: d7.id,
+      dueDate: "2026-08-20",
+      effect: "later",
+    });
+  });
+
+  it("does not delay a hard review that is already due sooner", () => {
+    const d7Soon = { ...d7, dueDate: "2026-08-12" };
+    expect(planReviewAdjustment(d1, [d1, d7Soon, d15], "hard", today)).toBeNull();
+  });
+
+  it("reopens the last review in 7 days when it was hard", () => {
+    const d15Done = { ...d15, completedAt: "2026-08-25T10:00:00.000Z" };
+    const done = [{ ...d1 }, { ...d7, completedAt: "2026-08-17T10:00:00.000Z" }, d15Done];
+    expect(planReviewAdjustment(d15Done, done, "hard", "2026-08-25")).toEqual({
+      reviewId: d15.id,
+      dueDate: "2026-09-01",
+      effect: "repeat",
+    });
+    expect(planReviewAdjustment(d15Done, done, "easy", "2026-08-25")).toBeNull();
   });
 });

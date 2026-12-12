@@ -18,6 +18,9 @@ import { SidebarNav } from "./components/SidebarNav";
 import { StudyTopicModal } from "./components/StudyTopicModal";
 import { SubjectModal } from "./components/SubjectModal";
 import { ToastBanner, type ToastAction, type ToastMessage } from "./components/ToastBanner";
+import { deleteWithSnapshot, restoreDeletionSnapshot, type DeletionTarget } from "./db/deletionUndo";
+import { applyReviewRating, restoreReview } from "./db/reviewRating";
+import type { ReviewRating } from "./lib/studyEngine";
 import { db } from "./db/medflowDb";
 import {
   activateSemester,
@@ -25,13 +28,6 @@ import {
   clearAllData,
   createSemester,
   createStudyTopicWithReviews,
-  deleteClassSession,
-  deleteExam,
-  deleteFieldNote,
-  deleteFreeWindowBlock,
-  deletePracticeLocation,
-  deleteStudyTopic,
-  deleteSubject,
   importSemesterBatch,
   logFreeWindowBlockMinutes,
   resetLocalToSeedOnly,
@@ -182,6 +178,7 @@ export function App() {
   });
   const syncedUserIdRef = useRef<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [ratingPromptReviewIds, setRatingPromptReviewIds] = useState<ReadonlySet<string>>(() => new Set());
   const toastTimerRef = useRef<number | null>(null);
   const [themePreference, setThemePreference] = useState<ThemePreference>(readThemePreference);
 
@@ -220,15 +217,18 @@ export function App() {
     });
   };
 
-  const deleteFieldNoteWithUndo = async (noteId: string): Promise<void> => {
-    const snapshot = fieldNotes.find((n) => n.id === noteId);
-    await deleteFieldNote(noteId);
-    if (snapshot) {
-      showUndoToast("Anotação excluída.", () => saveFieldNote(snapshot), "Anotação restaurada.");
-    } else {
-      showToast("Anotação excluída.");
-    }
+  /** Deletes with a full cascade snapshot and offers "Desfazer" in the toast. */
+  const deleteWithUndo = async (
+    target: DeletionTarget,
+    deletedMessage: string,
+    restoredMessage: string,
+  ): Promise<void> => {
+    const snapshot = await deleteWithSnapshot(target);
+    showUndoToast(deletedMessage, () => restoreDeletionSnapshot(snapshot), restoredMessage);
   };
+
+  const deleteFieldNoteWithUndo = (noteId: string): Promise<void> =>
+    deleteWithUndo({ kind: "fieldNote", id: noteId }, "Anotação excluída.", "Anotação restaurada.");
 
   useEffect(() => {
     return () => {
@@ -519,10 +519,48 @@ export function App() {
     }
   };
 
+  const setRatingPrompt = (reviewId: string, visible: boolean): void => {
+    setRatingPromptReviewIds((prev) => {
+      if (prev.has(reviewId) === visible) return prev;
+      const next = new Set(prev);
+      if (visible) next.add(reviewId);
+      else next.delete(reviewId);
+      return next;
+    });
+  };
+
+  const handleRateReview = (reviewId: string, rating: ReviewRating): void => {
+    setRatingPrompt(reviewId, false);
+    void applyReviewRating(reviewId, rating, todayKey)
+      .then((applied) => {
+        if (!applied) {
+          showToast("Cronograma do tema mantido.");
+          return;
+        }
+        const when = formatShortPtDate(applied.adjustment.dueDate);
+        const message =
+          applied.adjustment.effect === "sooner"
+            ? `Próxima revisão antecipada para ${when}.`
+            : applied.adjustment.effect === "later"
+              ? `Próxima revisão adiada para ${when}.`
+              : `O tema volta para revisão em ${when}.`;
+        showUndoToast(
+          message,
+          async () => {
+            await restoreReview(applied.previous);
+            setRatingPrompt(reviewId, true);
+          },
+          "Cronograma restaurado.",
+        );
+      })
+      .catch((err) => showToast(formatErrorMessage(err, "Erro ao ajustar revisões."), "error"));
+  };
+
   const handleToggleReview = (reviewId: string): void => {
     if (currentSemester?.isArchived) return;
     const targetReview = reviews.find((r) => r.id === reviewId);
     const willComplete = targetReview ? targetReview.completedAt === null : true;
+    setRatingPrompt(reviewId, willComplete);
     void toggleReviewCompleted(reviewId)
       .then(() => {
         showUndoToast(
@@ -876,6 +914,8 @@ export function App() {
                   });
                 }}
                 onToggleReview={handleToggleReview}
+                ratingPromptReviewIds={ratingPromptReviewIds}
+                onRateReview={handleRateReview}
                 onRescheduleReview={handleRescheduleReview}
                 onScheduleReviewInWindow={handleScheduleReviewInWindow}
                 onToggleFreeBlockCompleted={(blockId, dateKey) => {
@@ -972,6 +1012,8 @@ export function App() {
                   setSubjectModalState({ open: true, subject })
                 }
                 onToggleReview={handleToggleReview}
+                ratingPromptReviewIds={ratingPromptReviewIds}
+                onRateReview={handleRateReview}
                 onOpenAttendanceHistory={(subId) => setAttendanceHistorySubjectId(subId)}
                 onPlanExamPrep={(exam) => setExamPrepExamId(exam.id)}
                 onRescheduleReview={handleRescheduleReview}
@@ -1131,10 +1173,7 @@ export function App() {
           await saveClassSession(payload);
           showToast(isEdit ? "Aula atualizada." : "Aula adicionada.");
         }}
-        onDelete={async (id) => {
-          await deleteClassSession(id);
-          showToast("Aula excluída.");
-        }}
+        onDelete={(id) => deleteWithUndo({ kind: "class", id }, "Aula excluída.", "Aula restaurada.")}
       />
 
       <FreeWindowPlannerSheet
@@ -1148,7 +1187,13 @@ export function App() {
         blocks={currentFreeBlocks}
         onClose={() => setPlannerContext(null)}
         onSaveBlock={saveFreeWindowBlock}
-        onDeleteBlock={deleteFreeWindowBlock}
+        onDeleteBlock={(id) =>
+          deleteWithUndo(
+            { kind: "freeWindowBlock", id },
+            "Atividade removida da janela.",
+            "Atividade restaurada.",
+          )
+        }
         onToggleBlockCompleted={async (blockId, dateKey) => {
           const updated = await toggleFreeWindowBlockCompleted(blockId, dateKey);
           if (updated) {
@@ -1180,17 +1225,23 @@ export function App() {
           await saveSubject(payload);
           showToast(isEdit ? "Disciplina atualizada." : "Disciplina adicionada.");
         }}
-        onDelete={async (id) => {
-          await deleteSubject(id);
-          showToast("Disciplina excluída.");
-        }}
+        onDelete={(id) =>
+          deleteWithUndo(
+            { kind: "subject", id },
+            "Disciplina excluída.",
+            "Disciplina restaurada com aulas, temas e provas.",
+          )
+        }
         onQuickAddTopic={(subjId) =>
           setTopicModalState({ open: true, defaultSubjectId: subjId })
         }
-        onDeleteTopic={async (topicId) => {
-          await deleteStudyTopic(topicId);
-          showToast("Tema de estudo excluído.");
-        }}
+        onDeleteTopic={(topicId) =>
+          deleteWithUndo(
+            { kind: "topic", id: topicId },
+            "Tema de estudo excluído.",
+            "Tema restaurado com as revisões.",
+          )
+        }
         onOpenAttendanceHistory={(subId) => setAttendanceHistorySubjectId(subId)}
       />
 
@@ -1209,8 +1260,7 @@ export function App() {
         }}
         onDelete={async (id) => {
           if (examModalState.exam && isSemesterArchived(examModalState.exam.semesterId)) return;
-          await deleteExam(id);
-          showToast("Prova excluída.");
+          await deleteWithUndo({ kind: "exam", id }, "Prova excluída.", "Prova restaurada.");
         }}
         onPlanExamPrep={(ex) => setExamPrepExamId(ex.id)}
       />
@@ -1347,10 +1397,13 @@ export function App() {
           await savePracticeLocation(payload);
           showToast(isEdit ? "Local atualizado." : "Local de prática adicionado.");
         }}
-        onDelete={async (id) => {
-          await deletePracticeLocation(id);
-          showToast("Local de prática excluído.");
-        }}
+        onDelete={(id) =>
+          deleteWithUndo(
+            { kind: "location", id },
+            "Local de prática excluído.",
+            "Local de prática restaurado.",
+          )
+        }
       />
 
       <ToastBanner
