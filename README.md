@@ -1,89 +1,105 @@
 # 🩺 MedFlow
 
-> **Assistente de Estudos & Rotina para estudantes de Medicina.**  
-> PWA *local-first* para organização acadêmica multi-período, grade quinzenal (Semana A / Semana B), planejamento de janelas livres com modo foco, checklists de prática clínica, revisão espaçada (`D+1`, `D+7`, `D+15`) e caderno de campo, com sincronização opcional na nuvem via **Supabase**.
+> **Assistente de Estudos & Rotina para estudantes de Medicina.**
+> PWA *local-first* para organização acadêmica multi-período: grade quinzenal (Semana A / Semana B), planejamento de janelas livres com modo foco, frequência por disciplina, preparação para provas, revisão espaçada (`D+1`, `D+7`, `D+15`) e caderno de prática clínica — com sincronização opcional na nuvem via **Supabase**.
 
 ---
 
-## ✨ Funcionalidades Principais
+## ✨ Funcionalidades
 
-- 📅 **Painel Hoje (`TodayScreen`):** Linha do tempo diária unificada (aulas + blocos planejados em janelas livres), prévia de segunda-feira nos finais de semana, revisões espaçadas pendentes do dia, checklists rápidos de prática e links diretos para rotas no Google Maps.
-- 🗓️ **Grade Semanal & Quinzenal (`ScheduleScreen`):** Alternância entre **Semana A** e **Semana B** (calculada automaticamente via `weekAStartDate` do período, com suporte a ajuste manual), *time-grid* proporcional à duração no desktop, distinção visual para aulas teóricas, práticas e quinzenais (borda tracejada) e gestão de múltiplos períodos (incluindo arquivamento em modo somente leitura).
-- ⏱️ **Planejador de Janelas Livres & Modo Foco (`FreeWindowPlannerSheet`):** Alocação de blocos nas categorias `Estudo`, `Revisão`, `Treino`, `Pessoal` e `Outro`, seleção de formatos de estudo (`Teoria`, `Questões`, `Resumo`, `Flashcards`), recorrência pontual, semanal ou quinzenal, vínculo com disciplinas, provas ou revisões, detecção de sobreposição, indicador de ocupação da janela e timer de foco com registro de minutos.
-- 🤖 **Importador de Grade Assistido por IA (`ImportScheduleScreen`):** Gera um prompt pronto para extrair aulas de PDF/imagem da grade filtrando `TODOS` + subgrupo do aluno, interpreta respostas em texto separado por `|` ou JSON, normaliza tipos de aula e frequências, cria locais de prática automaticamente e permite revisar/editar em lote antes de salvar.
-- 🧠 **Estudos & Revisão Espaçada (`StudiesScreen`):** Controle de disciplinas com meta de temas estudados, agenda de provas com contagem regressiva e alertas de urgência, e geração automática de revisões espaçadas em **D+1, D+7 e D+15** (`studyEngine.ts`).
-- 🩺 **Caderno de Prática Clínica (`PracticeNotesScreen`):** Anotações multi-período vinculadas a disciplina e local de prática, com tags e marcador *"Pesquisar depois"*.
-- 📍 **Locais de Prática & Checklists:** Cadastro reutilizável entre períodos (hospitais, UBS, CME) com endereço, URL do Google Maps e checklist padrão por local com estado persistido por aula e data.
-- 💾 **Local-First, Sync na Nuvem & PWA:** Persistência offline em IndexedDB via **Dexie.js**, seed inicial de demonstração (modelo P6 A), sincronização opcional multi-dispositivo com **Supabase** (Auth + PostgreSQL com RLS) ao autenticar e reconectar, e suporte a PWA instalável com atualização imediata (`vite-plugin-pwa` com `autoUpdate`, `skipWaiting` e `clientsClaim`).
+- 📅 **Hoje (`TodayScreen`):** linha do tempo do dia unificada (aulas + blocos planejados nas janelas livres), prévia de segunda-feira no fim de semana, revisões pendentes, checklists rápidos de prática, marcação de presença/falta direto no card da aula e atalhos para o Google Maps.
+- 🗓️ **Grade (`ScheduleScreen` + `MonthlyScheduleView`):**
+  - Alternância **Semana A / Semana B** calculada a partir de `weekAStartDate` do período (com ajuste manual).
+  - *Time-grid* proporcional à duração no desktop; aulas teóricas, práticas e quinzenais (borda tracejada) visualmente distintas.
+  - **Visão mensal** com aulas, provas, revisões e blocos de preparação.
+  - Gestão de múltiplos períodos, com arquivamento em modo somente leitura.
+- ⏱️ **Janelas livres & Modo Foco (`FreeWindowPlannerSheet`):** blocos de `Estudo`, `Revisão`, `Treino`, `Pessoal` e `Outro`; formatos de estudo (`Teoria`, `Questões`, `Resumo`, `Flashcards`); recorrência pontual, semanal ou quinzenal; vínculo com disciplina, prova ou revisão; detecção de sobreposição, indicador de ocupação e timer de foco com registro de minutos.
+- 🤖 **Importador de grade com IA (`ImportScheduleScreen`):** fluxo guiado com vídeo tutorial. Gera um prompt para extrair as aulas de um PDF/imagem filtrando `TODOS` + o subgrupo do aluno, interpreta respostas em texto separado por `|` ou JSON (com diagnóstico e prompt de correção), normaliza tipos e frequências, cria locais de prática automaticamente e permite revisar/editar em lote antes de salvar. A grade pode ser **compartilhada com colegas** em texto pronto para importar. Exige login (o fluxo continua após a autenticação).
+- 🧠 **Estudos (`StudiesScreen` + `StudiesProgressView`):**
+  - Disciplinas com meta de temas e limite de faltas.
+  - Provas com contagem regressiva e alertas de urgência.
+  - Revisão espaçada automática em **D+1, D+7 e D+15**, com reagendamento e lista de revisões da semana.
+  - **Preparação para prova (`ExamPrepSheet`):** sugestões de blocos de estudo nas janelas livres (priorizando a véspera) ou agendamento manual.
+  - **Progresso semanal:** minutos de foco por dia, meta diária configurável (45/60/90/120 min), distribuição por formato e prontidão para provas.
+- ✅ **Frequência (`AttendanceHistorySheet`):** registro de presença/falta por aula e data, contagem por disciplina e alertas ao se aproximar do limite de faltas.
+- 🩺 **Caderno de prática clínica (`PracticeNotesScreen`):** anotações vinculadas a disciplina e local, com tags e marcador *"Pesquisar depois"*.
+- 📍 **Locais de prática & checklists:** hospitais, UBS etc. reutilizáveis entre períodos, com endereço, link do Maps e checklist padrão por local (estado salvo por aula e data).
+- 🌗 **Tema claro/escuro/sistema**, persistido no dispositivo.
+- 🧭 **Onboarding** em 5 passos na primeira abertura.
+- 💾 **Local-first + nuvem + PWA:** funciona offline com IndexedDB (**Dexie.js**) e dados de demonstração (modelo P6 A). Com login, sincroniza com o **Supabase** através de uma fila de alterações (*outbox*) que sobrevive a quedas de conexão. Contas novas começam vazias; contas existentes baixam os dados da nuvem. PWA instalável com atualização imediata.
+- 🪵 **Logs silenciosos:** erros globais e falhas de sincronização são registrados (sanitizados) na tabela `app_logs` do Supabase, sem interromper o usuário.
 
 ---
 
-## 🏗️ Arquitetura do Sistema
+## 🏗️ Arquitetura
 
 ```mermaid
 flowchart TD
-    UI["React 19 + Tailwind CSS 4 (PWA)"] --> Engines["Engines & Validação (scheduleEngine, freeWindowEngine, studyEngine, scheduleImporter, Zod)"]
-    Engines --> Repo["Repository (src/db/repository.ts)"]
-    Repo --> LocalDB["Dexie.js / IndexedDB (Local-First)"]
-    LocalDB <--> Sync["Cloud Sync (src/lib/cloudSync.ts)"]
+    UI["React 19 + Tailwind CSS 4 (PWA)"] --> Engines["Engines puras (schedule, freeWindow, study, examPrep, progress, attendance, scheduleImporter)"]
+    UI --> Repo["Repository (src/db/repository.ts)"]
+    Repo --> LocalDB["Dexie.js / IndexedDB (fonte da verdade local)"]
+    Repo --> Outbox["Outbox de sync (localStorage)"]
+    Outbox --> Sync["cloudSync.ts (fila serializada)"]
     Sync <--> Supabase["Supabase (Auth + PostgreSQL + RLS)"]
 ```
 
-### Stack Tecnológica
+Toda escrita passa pelo `repository`: grava no IndexedDB e, se houver sessão autenticada, enfileira a operação no outbox, que é enviada ao Supabase em série. No login, `syncOnSignIn` baixa o snapshot da nuvem para o banco local.
+
+### Stack
 
 | Camada | Tecnologias |
 | :--- | :--- |
-| **Frontend** | [React 19](https://react.dev/), [TypeScript 5.7](https://www.typescriptlang.org/), [Vite 6](https://vite.dev/), [Tailwind CSS 4](https://tailwindcss.com/), [Lucide React](https://lucide.dev/) |
-| **Persistência Local** | [Dexie.js 4](https://dexie.org/) (`dexie`, `dexie-react-hooks`) sobre IndexedDB |
-| **Validação** | [Zod 3](https://zod.dev/) |
-| **Nuvem & Auth (opcional)** | [Supabase](https://supabase.com/) (`@supabase/supabase-js`, PostgreSQL, Auth, Row Level Security) |
-| **PWA** | [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) (Workbox com atualização automática) |
-| **Testes** | [Vitest 3](https://vitest.dev/) + `fake-indexeddb` (7 suítes, 41 testes unitários) |
-| **Deploy** | [Vercel](https://vercel.com/) (`vercel.json` com rewrites SPA e `Cache-Control` para SW/Manifest) |
+| **Frontend** | React 19, TypeScript 5.7, Vite 6, Tailwind CSS 4, Lucide React |
+| **Persistência local** | Dexie.js 4 (`dexie`, `dexie-react-hooks`) sobre IndexedDB |
+| **Validação** | Zod 3 |
+| **Nuvem & Auth (opcional)** | Supabase (`@supabase/supabase-js`, PostgreSQL, Auth, Row Level Security) |
+| **PWA** | `vite-plugin-pwa` (Workbox, `autoUpdate`, `skipWaiting`, `clientsClaim`) |
+| **Testes** | Vitest 3 + `fake-indexeddb` |
+| **Deploy** | Vercel |
 
 ---
 
-## 📁 Estrutura do Projeto
+## 📁 Estrutura
 
 ```text
 medflow/
 ├── public/
-│   └── icons/icon.svg            # Ícone do PWA
+│   ├── icons/icon.svg              # Ícone do PWA
+│   └── videos/                     # Vídeo tutorial do importador (+ poster)
 ├── src/
-│   ├── components/               # Modais, sheets, navegação (SidebarNav, BottomTabBar, FreeWindowPlannerSheet, etc.)
-│   ├── data/seedData.ts          # Dados iniciais de demonstração (P6 A)
+│   ├── components/                 # Modais, sheets, navegação, visão mensal, onboarding, auth
+│   ├── data/seedData.ts            # Dados de demonstração (P6 A)
 │   ├── db/
-│   │   ├── medflowDb.ts          # Schema Dexie (IndexedDB v1/v2)
-│   │   └── repository.ts         # Operações CRUD locais e integração com sync
-│   ├── hooks/useDismissable.ts   # Hook para fechamento acessível de modais/menus
+│   │   ├── medflowDb.ts            # Schema Dexie (versões 1–3)
+│   │   └── repository.ts           # CRUD local + enfileiramento de sync
+│   ├── hooks/useDismissable.ts     # Fechamento acessível de modais/menus
 │   ├── lib/
-│   │   ├── __tests__/            # 7 suítes de testes unitários (Vitest)
-│   │   ├── classCardStyles.ts    # Estilos e badges de cards de aula
-│   │   ├── cloudSync.ts          # Sincronização bidirecional IndexedDB <-> Supabase
-│   │   ├── dateUtils.ts          # Utilitários de data e duração
-│   │   ├── errorUtils.ts         # Formatação consistente de erros
-│   │   ├── freeWindowEngine.ts   # Cálculo de janelas livres, time-grid e ocupação
-│   │   ├── scheduleEngine.ts     # Paridade Semana A/B, linha do tempo e conflitos
-│   │   ├── scheduleImporter.ts   # Prompt IA e parser pipe/JSON para importação de grade
-│   │   ├── studyEngine.ts        # Revisão espaçada D+1/D+7/D+15 e urgência de provas
-│   │   └── supabaseClient.ts     # Inicialização condicional do cliente Supabase
-│   ├── screens/                  # TodayScreen, ScheduleScreen, StudiesScreen, PracticeNotesScreen, ImportScheduleScreen, SettingsScreen
-│   ├── types/domain.ts           # Tipos de domínio e schemas Zod
-│   ├── App.tsx                   # Orquestração principal, navegação e estado
-│   └── main.tsx                  # Entry point React
-├── supabase/schema.sql           # DDL PostgreSQL + índices + políticas RLS
-├── vercel.json                   # Configuração de build, headers PWA e rewrites SPA
-└── vite.config.ts                # Configuração Vite + Tailwind + VitePWA
+│   │   ├── __tests__/              # Testes unitários (Vitest)
+│   │   ├── scheduleEngine.ts       # Paridade A/B, linha do tempo, conflitos
+│   │   ├── freeWindowEngine.ts     # Janelas livres, time-grid, ocupação
+│   │   ├── studyEngine.ts          # Revisão espaçada e urgência de provas
+│   │   ├── examPrepEngine.ts       # Calendário mensal e sugestões de preparação
+│   │   ├── progressEngine.ts       # Progresso semanal e meta de foco
+│   │   ├── attendanceEngine.ts     # Estatísticas de frequência
+│   │   ├── scheduleImporter.ts     # Prompt de IA, parser pipe/JSON, compartilhamento
+│   │   ├── cloudSync.ts            # Snapshot, outbox e sincronização com Supabase
+│   │   ├── appLogger.ts            # Logs sanitizados para app_logs
+│   │   ├── theme.ts                # Tema claro/escuro/sistema
+│   │   └── ...                     # dateUtils, authUtils, clipboardUtils, errorUtils, classCardStyles
+│   ├── screens/                    # Today, Schedule, Studies, PracticeNotes, ImportSchedule, Settings
+│   ├── types/domain.ts             # Tipos de domínio e schemas Zod
+│   ├── App.tsx                     # Orquestração, navegação e estado global
+│   └── main.tsx                    # Entry point
+├── supabase/schema.sql             # DDL, índices e políticas RLS
+├── vercel.json                     # Build, headers PWA e rewrites SPA
+└── vite.config.ts                  # Vite + Tailwind + PWA
 ```
 
 ---
 
-## 🚀 Como Rodar Localmente
+## 🚀 Como rodar
 
-### Pré-requisitos
-- **Node.js 18+** e **npm**
-
-### Instalação e Execução
+**Pré-requisitos:** Node.js 18+ e npm.
 
 ```bash
 git clone https://github.com/FassinaRafael/medFlow.git
@@ -93,40 +109,42 @@ npm run dev
 ```
 
 > [!NOTE]
-> O MedFlow funciona **100% offline / local-first** logo após `npm run dev`, sem exigir configuração prévia do Supabase — os dados iniciais de demonstração são carregados automaticamente no IndexedDB.
+> O app funciona **100% offline** sem configurar o Supabase — os dados de demonstração são carregados automaticamente no IndexedDB. Login, importação de grade e sincronização exigem a nuvem configurada.
 
 ---
 
-## ☁️ Configuração Opcional da Nuvem (Supabase)
+## ☁️ Supabase (opcional)
 
-Para habilitar autenticação e sincronização entre dispositivos:
+1. Copie `.env.example` para `.env.local` e preencha:
 
-1. Copie `.env.example` para `.env.local` e preencha as credenciais do seu projeto Supabase:
+   ```env
+   VITE_SUPABASE_URL=https://your-project.supabase.co
+   VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_your_key
+   ```
 
-```env
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_your_key
-```
+   *(`VITE_SUPABASE_ANON_KEY` também é aceita como fallback.)*
 
-*(O cliente também aceita `VITE_SUPABASE_ANON_KEY` como fallback.)*
+2. No **SQL Editor** do Supabase, execute [supabase/schema.sql](supabase/schema.sql). O script cria:
+   - 11 tabelas de dados (`semesters`, `practice_locations`, `subjects`, `classes`, `class_checklist_states`, `class_attendance`, `exams`, `study_topics`, `reviews`, `field_notes`, `free_window_blocks`) com RLS restrita ao dono;
+   - a tabela `app_logs`, que aceita apenas inserção (usuários autenticados e anônimos) e não é legível pelo cliente.
 
-2. No **SQL Editor** do painel do Supabase, execute o script [supabase/schema.sql](supabase/schema.sql). Ele cria as 10 tabelas da aplicação (`semesters`, `practice_locations`, `subjects`, `classes`, `class_checklist_states`, `exams`, `study_topics`, `reviews`, `field_notes`, `free_window_blocks`) com índices em chaves estrangeiras e políticas **Row Level Security (RLS)** restritas ao usuário autenticado.
+   > Tabelas e índices usam `IF NOT EXISTS`, mas os `CREATE POLICY` falham se já existirem: em um banco já configurado, aplique só o trecho novo.
 
 ---
 
-## 📜 Scripts Disponíveis
+## 📜 Scripts
 
 | Comando | Descrição |
 | :--- | :--- |
-| `npm run dev` | Inicia o servidor de desenvolvimento Vite |
-| `npm run build` | Executa checagem de tipos (`tsc --noEmit`) e build de produção (`vite build`) |
-| `npm run preview` | Sobe uma pré-visualização local do build de produção (`dist/`) |
-| `npm test` | Executa a suíte de testes unitários com Vitest (`vitest run`) |
+| `npm run dev` | Servidor de desenvolvimento Vite |
+| `npm run build` | Checagem de tipos (`tsc --noEmit`) + build de produção |
+| `npm run preview` | Pré-visualiza o build (`dist/`) |
+| `npm test` | Testes unitários (`vitest run`) |
 
 ---
 
-## ▲ Deploy na Vercel
+## ▲ Deploy (Vercel)
 
-O arquivo [vercel.json](vercel.json) já está configurado para o framework **Vite**, com rewrites SPA (`/(.*) -> /index.html`) e cabeçalhos `Cache-Control: public, max-age=0, must-revalidate` para `/sw.js` e `/manifest.webmanifest`, garantindo atualização imediata do PWA em produção.
+[vercel.json](vercel.json) já define o framework **Vite**, rewrites SPA (`/(.*) → /index.html`) e `Cache-Control: public, max-age=0, must-revalidate` para `/sw.js` e `/manifest.webmanifest`, garantindo atualização imediata do PWA.
 
-Caso utilize sincronização na nuvem, configure `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` nas variáveis de ambiente do projeto na Vercel.
+Com sincronização na nuvem, configure `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` nas variáveis de ambiente do projeto na Vercel.
