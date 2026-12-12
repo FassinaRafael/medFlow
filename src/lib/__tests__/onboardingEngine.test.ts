@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { buildInitialSeed } from "../../data/seedData";
 import { remapLegacyIdsToUuids } from "../cloudSync";
-import { hasOwnSchedule, isDemoSemester, shouldAutoOpenOnboarding } from "../onboardingEngine";
+import {
+  computeGettingStarted,
+  hasOwnSchedule,
+  isDemoSemester,
+  shouldAutoOpenOnboarding,
+} from "../onboardingEngine";
 
 const ownSemester = { code: "P6", createdAt: "2026-08-20T12:34:56.000Z" };
 
@@ -56,5 +61,49 @@ describe("shouldAutoOpenOnboarding", () => {
     expect(
       shouldAutoOpenOnboarding({ completed: false, isSignedIn: true, semesters: [ownSemester] }),
     ).toBe(false);
+  });
+});
+
+describe("computeGettingStarted", () => {
+  const seed = buildInitialSeed(new Date(2026, 8, 1));
+  const own = { id: "own-1", ...ownSemester };
+
+  it("ignores demo data, which ships with exams", () => {
+    const progress = computeGettingStarted({
+      semesters: seed.semesters,
+      exams: seed.exams,
+      freeWindowBlocks: seed.semesters.map((s) => ({ semesterId: s.id })),
+      parityConfirmed: false,
+    });
+    expect(seed.exams.length).toBeGreaterThan(0);
+    expect(progress.doneCount).toBe(0);
+    expect(progress.allDone).toBe(false);
+  });
+
+  it("ticks each step from the user's own data", () => {
+    const progress = computeGettingStarted({
+      semesters: [...seed.semesters, own],
+      exams: [{ semesterId: "own-1" }],
+      freeWindowBlocks: [],
+      parityConfirmed: true,
+    });
+    expect(progress.steps.map((s) => [s.id, s.done])).toEqual([
+      ["own_schedule", true],
+      ["week_parity", true],
+      ["first_exam", true],
+      ["first_study_window", false],
+    ]);
+    expect(progress.doneCount).toBe(3);
+    expect(progress.total).toBe(4);
+  });
+
+  it("is all done once every step is complete", () => {
+    const progress = computeGettingStarted({
+      semesters: [own],
+      exams: [{ semesterId: "own-1" }],
+      freeWindowBlocks: [{ semesterId: "own-1" }],
+      parityConfirmed: true,
+    });
+    expect(progress.allDone).toBe(true);
   });
 });

@@ -42,3 +42,50 @@ export function shouldAutoOpenOnboarding({
   if (isSignedIn && hasOwnSchedule(semesters)) return false;
   return true;
 }
+
+export type GettingStartedStepId =
+  | "own_schedule"
+  | "week_parity"
+  | "first_exam"
+  | "first_study_window";
+
+export interface GettingStartedStep {
+  id: GettingStartedStepId;
+  done: boolean;
+}
+
+export interface GettingStartedInput {
+  semesters: ReadonlyArray<Pick<Semester, "id" | "code" | "createdAt">>;
+  exams: ReadonlyArray<{ semesterId: string }>;
+  freeWindowBlocks: ReadonlyArray<{ semesterId: string }>;
+  /** The user confirmed (or corrected) which week is A/B. */
+  parityConfirmed: boolean;
+}
+
+export interface GettingStartedProgress {
+  steps: GettingStartedStep[];
+  doneCount: number;
+  total: number;
+  allDone: boolean;
+}
+
+/**
+ * "Primeiros passos" checklist. Only the user's own periods count: the demo
+ * seed ships with exams, so they must not tick the list.
+ */
+export function computeGettingStarted({
+  semesters,
+  exams,
+  freeWindowBlocks,
+  parityConfirmed,
+}: GettingStartedInput): GettingStartedProgress {
+  const ownIds = new Set(semesters.filter((s) => !isDemoSemester(s)).map((s) => s.id));
+  const steps: GettingStartedStep[] = [
+    { id: "own_schedule", done: ownIds.size > 0 },
+    { id: "week_parity", done: parityConfirmed },
+    { id: "first_exam", done: exams.some((e) => ownIds.has(e.semesterId)) },
+    { id: "first_study_window", done: freeWindowBlocks.some((b) => ownIds.has(b.semesterId)) },
+  ];
+  const doneCount = steps.filter((s) => s.done).length;
+  return { steps, doneCount, total: steps.length, allDone: doneCount === steps.length };
+}
