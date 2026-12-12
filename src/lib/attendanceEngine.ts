@@ -61,6 +61,15 @@ export function computeSubjectAttendanceStats(
   };
 }
 
+/** Short pt-BR copy answering "can I still skip this class?". */
+export function describeAbsenceAllowance(
+  stats: Pick<SubjectAttendanceStats, "remaining" | "statusVariant">,
+): string {
+  if (stats.remaining <= 0) return "Limite de faltas atingido";
+  if (stats.remaining === 1) return "Pode faltar mais 1 vez";
+  return `Pode faltar mais ${stats.remaining} vezes`;
+}
+
 export function getAttendanceForOccurrence(
   records: ClassAttendance[],
   classId: string,

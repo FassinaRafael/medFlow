@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeSubjectAttendanceStats,
   DEFAULT_MAX_ABSENCES,
+  describeAbsenceAllowance,
   getAttendanceForOccurrence,
   getSubjectMaxAbsences,
   sortAttendanceHistory,
@@ -74,5 +75,25 @@ describe("attendanceEngine", () => {
 
     const sorted = sortAttendanceHistory(records);
     expect(sorted.map((r) => r.id)).toEqual(["same-day-later", "new", "old"]);
+  });
+});
+
+describe("describeAbsenceAllowance", () => {
+  it("pluralizes the remaining absences", () => {
+    expect(describeAbsenceAllowance({ remaining: 4, statusVariant: "neutral" })).toBe(
+      "Pode faltar mais 4 vezes",
+    );
+  });
+
+  it("uses singular when one absence is left", () => {
+    expect(describeAbsenceAllowance({ remaining: 1, statusVariant: "warning" })).toBe(
+      "Pode faltar mais 1 vez",
+    );
+  });
+
+  it("reports the limit once no absences remain", () => {
+    expect(describeAbsenceAllowance({ remaining: 0, statusVariant: "error" })).toBe(
+      "Limite de faltas atingido",
+    );
   });
 });

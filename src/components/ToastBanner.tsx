@@ -3,10 +3,17 @@ import { AnimatePresence, m } from "motion/react";
 import { useRetainedValue } from "../hooks/useRetainedValue";
 import { FADE_EXIT, SPRING_SNAPPY } from "../lib/motion";
 
+export interface ToastAction {
+  label: string;
+  onAction: () => void;
+}
+
 export interface ToastMessage {
   id: number;
   kind: "success" | "error";
   message: string;
+  /** Optional inline action (e.g. "Desfazer"). Clicking it also dismisses the toast. */
+  action?: ToastAction;
 }
 
 interface ToastBannerProps {
@@ -24,7 +31,7 @@ export function ToastBanner({ toast, onDismiss }: ToastBannerProps) {
     <div
       role={isErrorRegion ? "alert" : "status"}
       aria-live={isErrorRegion ? "assertive" : "polite"}
-      className="fixed z-40 top-[calc(1rem+env(safe-area-inset-top,0px))] left-4 right-4 lg:left-auto lg:right-6 lg:w-[380px] pointer-events-none"
+      className="fixed z-[60] top-[calc(1rem+env(safe-area-inset-top,0px))] left-4 right-4 lg:left-auto lg:right-6 lg:w-[380px] pointer-events-none"
     >
       <AnimatePresence mode="wait" initial={false}>
         {toast ? (
@@ -53,6 +60,18 @@ export function ToastBanner({ toast, onDismiss }: ToastBannerProps) {
               />
             )}
             <p className="flex-1 min-w-0 font-body text-body-md leading-snug">{toast.message}</p>
+            {toast.action ? (
+              <button
+                type="button"
+                onClick={() => {
+                  toast.action?.onAction();
+                  onDismiss();
+                }}
+                className="shrink-0 min-h-[32px] px-sm rounded-md font-label text-label-md text-primary hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                {toast.action.label}
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={onDismiss}

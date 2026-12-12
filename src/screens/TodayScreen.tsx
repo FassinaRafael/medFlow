@@ -24,6 +24,7 @@ import type { User as AuthUser } from "@supabase/supabase-js";
 import { FreeBlockCategoryIcon } from "../components/FreeWindowPlannerSheet";
 import {
   computeSubjectAttendanceStats,
+  describeAbsenceAllowance,
   getAttendanceForOccurrence,
 } from "../lib/attendanceEngine";
 import type { CloudSyncState } from "../lib/cloudSync";
@@ -250,8 +251,7 @@ export function TodayScreen({
   ) => {
     const attStatus = getAttendanceForOccurrence(classAttendance, cls.id, dateKey);
     const attStats = subject ? computeSubjectAttendanceStats(subject, classAttendance) : undefined;
-    const hasRisk = Boolean(attStats && attStats.statusVariant !== "neutral");
-    if (!attStatus && !hasRisk) return null;
+    if (!attStatus && !attStats) return null;
 
     return (
       <div className="flex flex-wrap items-center gap-xs pt-xxs">
@@ -267,18 +267,21 @@ export function TodayScreen({
             <span>Falta</span>
           </span>
         ) : null}
-        {attStats && attStats.statusVariant !== "neutral" ? (
+        {attStats ? (
           <span
+            title={`${attStats.absences} de ${attStats.maxAbsences} faltas usadas`}
             className={`inline-flex items-center gap-xs px-xs py-xxs rounded-full font-label text-label-sm tabular-nums ${
               attStats.statusVariant === "error"
                 ? "bg-error-container text-error"
-                : "bg-warning-container text-warning"
+                : attStats.statusVariant === "warning"
+                  ? "bg-warning-container text-warning"
+                  : "bg-surface-subtle text-on-surface-secondary"
             }`}
           >
-            <AlertTriangle className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-            <span>
-              {attStats.absences}/{attStats.maxAbsences} faltas
-            </span>
+            {attStats.statusVariant !== "neutral" ? (
+              <AlertTriangle className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            ) : null}
+            <span>{describeAbsenceAllowance(attStats)}</span>
           </span>
         ) : null}
       </div>

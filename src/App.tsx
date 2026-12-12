@@ -17,7 +17,7 @@ import { SemesterModal } from "./components/SemesterModal";
 import { SidebarNav } from "./components/SidebarNav";
 import { StudyTopicModal } from "./components/StudyTopicModal";
 import { SubjectModal } from "./components/SubjectModal";
-import { ToastBanner, type ToastMessage } from "./components/ToastBanner";
+import { ToastBanner, type ToastAction, type ToastMessage } from "./components/ToastBanner";
 import { db } from "./db/medflowDb";
 import {
   activateSemester,
@@ -193,15 +193,41 @@ export function App() {
     });
   }, [themePreference]);
 
-  const showToast = (message: string, kind: "success" | "error" = "success"): void => {
+  const showToast = (
+    message: string,
+    kind: "success" | "error" = "success",
+    action?: ToastAction,
+  ): void => {
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
-    setToast({ id: Date.now(), kind, message });
+    setToast({ id: Date.now(), kind, message, action });
+    // Toasts with an action stay longer so there is time to reach the button.
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
       toastTimerRef.current = null;
-    }, 3500);
+    }, action ? 6000 : 3500);
+  };
+
+  const showUndoToast = (message: string, undo: () => Promise<unknown>, undoneMessage: string): void => {
+    showToast(message, "success", {
+      label: "Desfazer",
+      onAction: () => {
+        void undo()
+          .then(() => showToast(undoneMessage))
+          .catch((err) => showToast(formatErrorMessage(err, "Não foi possível desfazer."), "error"));
+      },
+    });
+  };
+
+  const deleteFieldNoteWithUndo = async (noteId: string): Promise<void> => {
+    const snapshot = fieldNotes.find((n) => n.id === noteId);
+    await deleteFieldNote(noteId);
+    if (snapshot) {
+      showUndoToast("Anotação excluída.", () => saveFieldNote(snapshot), "Anotação restaurada.");
+    } else {
+      showToast("Anotação excluída.");
+    }
   };
 
   useEffect(() => {
@@ -499,8 +525,10 @@ export function App() {
     const willComplete = targetReview ? targetReview.completedAt === null : true;
     void toggleReviewCompleted(reviewId)
       .then(() => {
-        showToast(
+        showUndoToast(
           willComplete ? "Revisão marcada como concluída." : "Revisão reaberta.",
+          () => toggleReviewCompleted(reviewId),
+          willComplete ? "Revisão reaberta." : "Revisão marcada como concluída.",
         );
       })
       .catch((err) => {
@@ -970,10 +998,7 @@ export function App() {
                   }
                   return saved;
                 }}
-                onDeleteNote={async (id) => {
-                  await deleteFieldNote(id);
-                  showToast("Anotação excluída.");
-                }}
+                onDeleteNote={deleteFieldNoteWithUndo}
                 onConvertNoteToTopic={handleConvertNoteToTopic}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 onStartImport={() => openImportFrom("none")}
@@ -1026,20 +1051,24 @@ export function App() {
         }}
         onSetAttendance={async (status) => {
           if (!detailClassLive || detailSemester?.isArchived) return;
+          const occurrence = {
+            semesterId: detailClassLive.semesterId,
+            subjectId: detailClassLive.subjectId,
+            classId: detailClassLive.id,
+            dateKey: detailDateKey,
+          };
+          const previousStatus = detailAttendanceStatus;
+          if (previousStatus === status) return;
           try {
-            await setClassAttendance({
-              semesterId: detailClassLive.semesterId,
-              subjectId: detailClassLive.subjectId,
-              classId: detailClassLive.id,
-              dateKey: detailDateKey,
-              status,
-            });
-            showToast(
+            await setClassAttendance({ ...occurrence, status });
+            showUndoToast(
               status === "present"
                 ? "Presença registrada."
                 : status === "absent"
                   ? "Falta registrada."
                   : "Registro de frequência removido.",
+              () => setClassAttendance({ ...occurrence, status: previousStatus }),
+              "Frequência restaurada.",
             );
           } catch (err) {
             showToast(formatErrorMessage(err, "Erro ao registrar frequência."), "error");
@@ -1273,10 +1302,7 @@ export function App() {
           await saveFieldNote(payload);
           showToast(isEdit ? "Anotação atualizada." : "Anotação criada.");
         }}
-        onDelete={async (id) => {
-          await deleteFieldNote(id);
-          showToast("Anotação excluída.");
-        }}
+        onDelete={deleteFieldNoteWithUndo}
         onConvertToTopic={handleConvertNoteToTopic}
       />
 

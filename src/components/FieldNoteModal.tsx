@@ -3,6 +3,7 @@ import { BookPlus, Trash2 } from "lucide-react";
 import { formatErrorMessage } from "../lib/errorUtils";
 import type { FieldNote, PracticeLocation, Semester, Subject } from "../types/domain";
 import { ModalSheet } from "./ModalSheet";
+import { PatientPrivacyHint } from "./PatientPrivacyHint";
 
 export interface FieldNoteDefaultContext {
   semesterId?: string;
@@ -239,8 +240,10 @@ export function FieldNoteModal({
             value={content}
             onChange={(e) => setContent(e.target.value)}
             placeholder="Descreva sinais clínicos, doses, conduta ou dúvidas da preceptoria..."
+            aria-describedby="note-content-privacy"
             className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
           />
+          <PatientPrivacyHint id="note-content-privacy" />
         </div>
 
         <div className="flex flex-col gap-xs">

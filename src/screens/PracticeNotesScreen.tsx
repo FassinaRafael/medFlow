@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BookPlus, ChevronDown, Plus, ScanLine, Search, Trash2 } from "lucide-react";
 import { m } from "motion/react";
 import { SlidingPill } from "../components/MotionPrimitives";
+import { PatientPrivacyHint } from "../components/PatientPrivacyHint";
 import { useDismissable } from "../hooks/useDismissable";
 import { formatShortPtDate, toDateKey } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
@@ -756,8 +757,10 @@ export function PracticeNotesScreen({
                     })
                   }
                   placeholder="Descreva avaliação inicial, exames, conduta terapêutica e observações da preceptoria..."
+                  aria-describedby="inline-note-content-privacy"
                   className="w-full border-0 bg-transparent p-0 font-body text-body-md text-on-surface-secondary leading-relaxed placeholder:text-on-surface-muted resize-y focus:ring-0 focus:outline-none"
                 />
+                <PatientPrivacyHint id="inline-note-content-privacy" className="pt-xs" />
               </div>
             </div>
 
