@@ -14,10 +14,13 @@ import { FreeWindowPlannerSheet } from "./components/FreeWindowPlannerSheet";
 import { LocationModal } from "./components/LocationModal";
 import { OnboardingTourModal } from "./components/OnboardingTourModal";
 import {
+  computeGettingStarted,
   hasOwnSchedule as computeHasOwnSchedule,
   isDemoSemester,
   shouldAutoOpenOnboarding,
 } from "./lib/onboardingEngine";
+import { useGettingStartedPrefs } from "./lib/gettingStartedPrefs";
+import { GettingStartedCard } from "./components/GettingStartedCard";
 import { SemesterModal } from "./components/SemesterModal";
 import { SidebarNav } from "./components/SidebarNav";
 import { StudyTopicModal } from "./components/StudyTopicModal";
@@ -505,6 +508,25 @@ export function App() {
   const isCurrentSemesterDemo = isDemoSemester(currentSemester);
   const userHasOwnSchedule = computeHasOwnSchedule(semesters);
 
+  const gettingStartedPrefs = useGettingStartedPrefs();
+  const gettingStarted = computeGettingStarted({
+    semesters,
+    exams,
+    freeWindowBlocks,
+    parityConfirmed: gettingStartedPrefs.parityConfirmed,
+  });
+  const showGettingStarted =
+    Boolean(currentSemester) &&
+    !isCurrentSemesterDemo &&
+    !currentSemester?.isArchived &&
+    !gettingStartedPrefs.dismissed;
+
+  /** Parity picked by the user in the UI (not the automatic reset on import). */
+  const chooseWeekParity = (semesterId: string, parity: WeekParity): void => {
+    setWeekParityForSemester(semesterId, parity);
+    if (!isCurrentSemesterDemo) gettingStartedPrefs.confirmParity();
+  };
+
   const currentSemesterId = currentSemester?.id ?? "";
   const activeSemesterId = activeSemester?.id ?? "";
 
@@ -834,7 +856,7 @@ export function App() {
         weekParity={effectiveWeekParity}
         onToggleWeekParity={() => {
           if (currentSemester) {
-            setWeekParityForSemester(currentSemester.id, invertWeekParity(effectiveWeekParity));
+            chooseWeekParity(currentSemester.id, invertWeekParity(effectiveWeekParity));
           }
         }}
         pendingReviewsCount={pendingReviewsCount}
@@ -917,7 +939,7 @@ export function App() {
                 weekParity={effectiveWeekParity}
                 onToggleWeekParity={() => {
                   if (currentSemester) {
-                    setWeekParityForSemester(
+                    chooseWeekParity(
                       currentSemester.id,
                       invertWeekParity(effectiveWeekParity),
                     );
@@ -925,7 +947,7 @@ export function App() {
                 }}
                 onSelectWeekParity={(p) => {
                   if (currentSemester) {
-                    setWeekParityForSemester(currentSemester.id, p);
+                    chooseWeekParity(currentSemester.id, p);
                   }
                 }}
                 classes={currentClasses}
@@ -970,6 +992,20 @@ export function App() {
                 onStartImport={() => openImportFrom("none")}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 isDemo={isCurrentSemesterDemo}
+                gettingStartedSlot={
+                  showGettingStarted && currentSemester ? (
+                    <GettingStartedCard
+                      progress={gettingStarted}
+                      weekParity={effectiveWeekParity}
+                      onConfirmParity={gettingStartedPrefs.confirmParity}
+                      onSwapParity={() =>
+                        chooseWeekParity(currentSemester.id, invertWeekParity(effectiveWeekParity))
+                      }
+                      onAddExam={() => setExamModalState({ open: true, exam: null })}
+                      onDismiss={gettingStartedPrefs.dismiss}
+                    />
+                  ) : null
+                }
                 onLoadP6ATemplate={async () => {
                   try {
                     await resetToSeed();
@@ -999,7 +1035,7 @@ export function App() {
                 weekParity={effectiveWeekParity}
                 onSelectWeekParity={(p) => {
                   if (currentSemester) {
-                    setWeekParityForSemester(currentSemester.id, p);
+                    chooseWeekParity(currentSemester.id, p);
                   }
                 }}
                 selectedDay={selectedScheduleDay}
@@ -1194,7 +1230,7 @@ export function App() {
         weekParity={currentSemester && !isCurrentSemesterDemo ? effectiveWeekParity : undefined}
         onSelectWeekParity={(p) => {
           if (currentSemester) {
-            setWeekParityForSemester(currentSemester.id, p);
+            chooseWeekParity(currentSemester.id, p);
           }
         }}
         onComplete={handleCompleteOnboarding}

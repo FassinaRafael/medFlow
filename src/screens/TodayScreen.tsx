@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -110,6 +110,8 @@ interface TodayScreenProps {
   onLoadP6ATemplate: () => Promise<void>;
   /** The selected period is the demo seed (P6 A). */
   isDemo?: boolean;
+  /** "Primeiros passos" card, rendered by App when it applies. */
+  gettingStartedSlot?: ReactNode;
   user: AuthUser | null;
   syncState: CloudSyncState;
   onOpenAuth: () => void;
@@ -157,6 +159,7 @@ export function TodayScreen({
   onCreateSemester,
   onLoadP6ATemplate,
   isDemo = false,
+  gettingStartedSlot = null,
   user,
   syncState: _syncState,
   onOpenAuth,
@@ -444,6 +447,8 @@ export function TodayScreen({
             </div>
           </section>
         ) : null}
+
+        {gettingStartedSlot}
 
         {!semester ? (
           <section

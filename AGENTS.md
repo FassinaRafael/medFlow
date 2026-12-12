@@ -69,7 +69,7 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 | Silent logging → `app_logs` | `src/lib/appLogger.ts` |
 | Theme (light/dark/system) | `src/lib/theme.ts` + `:root.dark` in `src/index.css` |
 | Demo seed (P6 A) | `src/data/seedData.ts` |
-| Demo detection (by `code` + `createdAt`, ids get remapped), tour auto-open rule | `src/lib/onboardingEngine.ts` |
+| Demo detection (by `code` + `createdAt`, ids get remapped), tour auto-open rule, "Primeiros passos" checklist (`computeGettingStarted`; device-local prefs in `gettingStartedPrefs.ts`) | `src/lib/onboardingEngine.ts` |
 | Postgres DDL + RLS | `supabase/schema.sql` |
 
 ## Adding a new persisted field or entity (checklist)
