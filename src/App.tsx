@@ -13,6 +13,11 @@ import { FieldNoteModal, type FieldNoteDefaultContext } from "./components/Field
 import { FreeWindowPlannerSheet } from "./components/FreeWindowPlannerSheet";
 import { LocationModal } from "./components/LocationModal";
 import { OnboardingTourModal } from "./components/OnboardingTourModal";
+import {
+  hasOwnSchedule as computeHasOwnSchedule,
+  isDemoSemester,
+  shouldAutoOpenOnboarding,
+} from "./lib/onboardingEngine";
 import { SemesterModal } from "./components/SemesterModal";
 import { SidebarNav } from "./components/SidebarNav";
 import { StudyTopicModal } from "./components/StudyTopicModal";
@@ -379,8 +384,22 @@ export function App() {
       setSeeded(true);
 
       try {
-        if (!window.localStorage.getItem(ONBOARDING_STORAGE_KEY)) {
-          setOnboardingOpen(true);
+        const completed = Boolean(window.localStorage.getItem(ONBOARDING_STORAGE_KEY));
+        if (!completed) {
+          const existingSemesters = await db.semesters.toArray();
+          if (!active) return;
+          if (
+            shouldAutoOpenOnboarding({
+              completed,
+              isSignedIn: Boolean(sessionUser),
+              semesters: existingSemesters,
+            })
+          ) {
+            setOnboardingOpen(true);
+          } else {
+            // Returning user on a new device: they already know the app.
+            window.localStorage.setItem(ONBOARDING_STORAGE_KEY, "true");
+          }
         }
       } catch {
         // Ignore storage errors in restricted contexts
@@ -483,6 +502,8 @@ export function App() {
     ? (weekParityOverrides[currentSemester.id] ?? null)
     : null;
   const effectiveWeekParity = weekParityOverride ?? computedParity;
+  const isCurrentSemesterDemo = isDemoSemester(currentSemester);
+  const userHasOwnSchedule = computeHasOwnSchedule(semesters);
 
   const currentSemesterId = currentSemester?.id ?? "";
   const activeSemesterId = activeSemester?.id ?? "";
@@ -948,6 +969,7 @@ export function App() {
                 onNavigateToSettings={() => setOverlay("settings")}
                 onStartImport={() => openImportFrom("none")}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
+                isDemo={isCurrentSemesterDemo}
                 onLoadP6ATemplate={async () => {
                   try {
                     await resetToSeed();
@@ -1168,9 +1190,16 @@ export function App() {
       <OnboardingTourModal
         open={onboardingOpen}
         isSignedIn={Boolean(authUser)}
+        hasOwnSchedule={userHasOwnSchedule}
+        weekParity={currentSemester && !isCurrentSemesterDemo ? effectiveWeekParity : undefined}
+        onSelectWeekParity={(p) => {
+          if (currentSemester) {
+            setWeekParityForSemester(currentSemester.id, p);
+          }
+        }}
         onComplete={handleCompleteOnboarding}
-        onOpenAuth={() => openAuthModal("login", "default")}
         onStartImport={() => openImportFrom("none")}
+        onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
       />
 
       {/* Modais CRUD (adaptativos via AdaptivePanel) */}

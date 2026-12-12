@@ -72,6 +72,7 @@ import type {
 import { AnimatedCheck, SlidingPill } from "../components/MotionPrimitives";
 import { AnimatePresence, m } from "motion/react";
 import { ReviewRatingPrompt } from "../components/ReviewRatingPrompt";
+import { DemoModeBanner } from "../components/DemoModeBanner";
 import type { ReviewRating } from "../lib/studyEngine";
 import { FADE, SPRING_SNAPPY } from "../lib/motion";
 interface TodayScreenProps {
@@ -107,6 +108,8 @@ interface TodayScreenProps {
   onStartImport: () => void;
   onCreateSemester: () => void;
   onLoadP6ATemplate: () => Promise<void>;
+  /** The selected period is the demo seed (P6 A). */
+  isDemo?: boolean;
   user: AuthUser | null;
   syncState: CloudSyncState;
   onOpenAuth: () => void;
@@ -153,6 +156,7 @@ export function TodayScreen({
   onStartImport,
   onCreateSemester,
   onLoadP6ATemplate,
+  isDemo = false,
   user,
   syncState: _syncState,
   onOpenAuth,
@@ -397,7 +401,11 @@ export function TodayScreen({
       </header>
 
       <main className="flex-1 overflow-x-clip px-page-margin pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:px-xl lg:pb-xl flex flex-col gap-lg">
-        {!user && !syncBannerDismissed ? (
+        {isDemo ? (
+          <DemoModeBanner onStartImport={onStartImport} onCreateSemester={onCreateSemester} />
+        ) : null}
+
+        {!isDemo && !user && !syncBannerDismissed ? (
           <section
             aria-label="Aviso de modo local"
             className="bg-primary-container border border-primary/20 rounded-lg px-page-margin py-md flex flex-col sm:flex-row sm:items-center justify-between gap-md"
