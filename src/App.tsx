@@ -42,6 +42,7 @@ import {
   resetLocalToSeedOnly,
   resetToSeed,
   rescheduleReview,
+  setReviewDueDates,
   saveClassSession,
   saveExam,
   saveFieldNote,
@@ -93,7 +94,8 @@ import { placeReviewInWindow } from "./lib/gradePendingsEngine";
 import { DAILY_FOCUS_GOAL_MINUTES } from "./lib/progressEngine";
 import { computeWeekParity, invertWeekParity } from "./lib/scheduleEngine";
 import { formatScheduleForSharing } from "./lib/scheduleImporter";
-import { getDueReviewsForDate, getPendingReviewsCount } from "./lib/studyEngine";
+import { getDueReviewsForDate, getPendingReviewsCount, sortUpcomingExams } from "./lib/studyEngine";
+import { planOverdueRedistribution } from "./lib/overdueReviewsEngine";
 import { getNextPendingReviewForTopic } from "./lib/reviewGuide";
 import { logAppEvent } from "./lib/appLogger";
 import { EASE_CLINICAL } from "./lib/motion";
@@ -713,6 +715,37 @@ export function App() {
     }
   };
 
+  const handleRedistributeOverdueReviews = async (): Promise<void> => {
+    if (currentSemester?.isArchived) return;
+    try {
+      const subjectByTopic = new Map(currentTopics.map((t) => [t.id, t.subjectId]));
+      const nextExamBySubject = new Map<string, string>();
+      for (const exam of sortUpcomingExams(currentExams, todayKey)) {
+        if (!nextExamBySubject.has(exam.subjectId)) nextExamBySubject.set(exam.subjectId, exam.examDate);
+      }
+      const nextExamDateByTopicId = new Map<string, string>();
+      for (const [topicId, subjectId] of subjectByTopic) {
+        const examDate = nextExamBySubject.get(subjectId);
+        if (examDate) nextExamDateByTopicId.set(topicId, examDate);
+      }
+
+      const moves = planOverdueRedistribution(currentReviews, todayKey, { nextExamDateByTopicId });
+      if (moves.length === 0) return;
+      await setReviewDueDates(moves.map((m) => ({ reviewId: m.reviewId, dueDate: m.toDate })));
+
+      const lastDate = moves.reduce((max, m) => (m.toDate > max ? m.toDate : max), todayKey);
+      const count = moves.length === 1 ? "1 revisão atrasada" : `${moves.length} revisões atrasadas`;
+      const span = lastDate === todayKey ? "para hoje" : `entre hoje e ${formatShortPtDate(lastDate)}`;
+      showUndoToast(
+        `${count} distribuída${moves.length === 1 ? "" : "s"} ${span}.`,
+        () => setReviewDueDates(moves.map((m) => ({ reviewId: m.reviewId, dueDate: m.fromDate }))),
+        "Datas anteriores restauradas.",
+      );
+    } catch (err) {
+      showToast(formatErrorMessage(err, "Erro ao reorganizar revisões."), "error");
+    }
+  };
+
   const handleScheduleReviewInWindow = async (review: SpacedReview): Promise<void> => {
     if (!currentSemester || currentSemester.isArchived) return;
     const topic = studyTopics.find((t) => t.id === review.topicId);
@@ -1258,6 +1291,7 @@ export function App() {
                 onOpenAttendanceHistory={(subId) => setAttendanceHistorySubjectId(subId)}
                 onPlanExamPrep={(exam) => setExamPrepExamId(exam.id)}
                 onRescheduleReview={handleRescheduleReview}
+                onRedistributeOverdueReviews={handleRedistributeOverdueReviews}
                 onScheduleReviewInWindow={handleScheduleReviewInWindow}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 onStartImport={() => openImportFrom("none")}

@@ -762,6 +762,39 @@ export async function rescheduleReview(
   return updated;
 }
 
+/**
+ * Moves several reviews to new due dates in one transaction (used by
+ * "Reorganizar atrasadas" and its undo). Keeps completedAt as it is.
+ */
+export async function setReviewDueDates(
+  changes: ReadonlyArray<{ reviewId: string; dueDate: string }>,
+  database: MedFlowDatabase = db,
+): Promise<SpacedReview[]> {
+  for (const change of changes) {
+    if (!dateKeyPattern.test(change.dueDate)) {
+      throw new Error("Data inválida para reagendamento.");
+    }
+  }
+
+  const updated: SpacedReview[] = [];
+  await database.transaction("rw", database.reviews, async () => {
+    for (const change of changes) {
+      const review = await database.reviews.get(change.reviewId);
+      if (!review) continue;
+      await database.reviews.update(review.id, { dueDate: change.dueDate });
+      updated.push({ ...review, dueDate: change.dueDate });
+    }
+  });
+
+  if (shouldSyncCloud(database)) {
+    for (const review of updated) {
+      await queueCloudOperation({ type: "upsert_review", review }, database);
+    }
+  }
+
+  return updated;
+}
+
 // --- Field Notes ---
 export async function saveFieldNote(
   input: Omit<FieldNote, "id" | "createdAt"> & { id?: string; createdAt?: string },

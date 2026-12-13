@@ -11,6 +11,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import { ReviewStageChip } from "../components/ReviewStageChip";
+import { OverdueReviewsCallout } from "../components/OverdueReviewsCallout";
+import { countOverdueReviews } from "../lib/overdueReviewsEngine";
 import { getNextReviewDateAfter, getReviewStage } from "../lib/reviewGuide";
 import { CompletedReviewsGroup, CompletionTimingChip } from "../components/CompletedReviewsGroup";
 import { computeSubjectAttendanceStats } from "../lib/attendanceEngine";
@@ -66,6 +68,8 @@ interface StudiesScreenProps {
   onOpenAttendanceHistory?: (subjectId: string) => void;
   onPlanExamPrep?: (exam: Exam) => void;
   onRescheduleReview?: (reviewId: string, daysOffset: 1 | 3) => Promise<void>;
+  /** Spreads overdue reviews over today and the next days (shown from 2 overdue). */
+  onRedistributeOverdueReviews?: () => Promise<void>;
   onScheduleReviewInWindow?: (review: SpacedReview) => Promise<void>;
   onCreateSemester?: () => void;
   onStartImport?: () => void;
@@ -90,6 +94,7 @@ export function StudiesScreen({
   onOpenAttendanceHistory,
   onPlanExamPrep,
   onRescheduleReview,
+  onRedistributeOverdueReviews,
   onScheduleReviewInWindow,
   onCreateSemester,
   onStartImport,
@@ -106,6 +111,7 @@ export function StudiesScreen({
   const upcomingExams = sortUpcomingExams(exams, todayKey);
   const dueSplit = splitDueReviewsForDate(reviews, todayKey);
   const pendingCount = dueSplit.pending.length;
+  const overdueCount = countOverdueReviews(reviews, todayKey);
   const { main: todayListReviews, completed: completedTodayReviews } = partitionTodayReviews(
     dueSplit,
     onRateReview && ratingPromptReviewIds ? ratingPromptReviewIds : new Set<string>(),
@@ -431,6 +437,13 @@ export function StudiesScreen({
               {pendingCount}
             </span>
           </div>
+
+          {overdueCount >= 2 && onRedistributeOverdueReviews && !isReadOnly ? (
+            <OverdueReviewsCallout
+              overdueCount={overdueCount}
+              onRedistribute={onRedistributeOverdueReviews}
+            />
+          ) : null}
 
           {todayListReviews.length === 0 && semesterTopicsCount === 0 && !isReadOnly ? (
             <HowReviewsWork onStart={() => onOpenAddTopic()} />

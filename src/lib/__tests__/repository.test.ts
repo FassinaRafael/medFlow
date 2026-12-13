@@ -21,6 +21,7 @@ import {
   savePracticeLocation,
   saveSubject,
   seedIfEmpty,
+  setReviewDueDates,
   setClassAttendance,
   toggleChecklistItem,
   toggleReviewCompleted,
@@ -428,6 +429,34 @@ describe("repository & Dexie integration", () => {
     const updated = await rescheduleReview(rev.id, "2026-08-14", testDb);
     expect(updated?.dueDate).toBe("2026-08-14");
     expect(updated?.completedAt).toBeNull();
+  });
+
+  it("moves several reviews at once and keeps their completion state", async () => {
+    await seedIfEmpty(testDb, new Date("2026-08-10T09:00:00"));
+    const firstSem = (await testDb.semesters.toArray())[0]!;
+    const firstSub = (await testDb.subjects.toArray())[0]!;
+    const topic = await createStudyTopicWithReviews(
+      { semesterId: firstSem.id, subjectId: firstSub.id, title: "Sepse", studiedAt: "2026-08-01" },
+      testDb,
+    );
+    const [d1, d7] = (await testDb.reviews.where("topicId").equals(topic.id).sortBy("dueDate"))!;
+    await toggleReviewCompleted(d7!.id, new Date("2026-08-09T10:00:00Z"), testDb);
+
+    const updated = await setReviewDueDates(
+      [
+        { reviewId: d1!.id, dueDate: "2026-08-12" },
+        { reviewId: d7!.id, dueDate: "2026-08-13" },
+        { reviewId: "missing", dueDate: "2026-08-14" },
+      ],
+      testDb,
+    );
+
+    expect(updated.map((r) => r.id)).toEqual([d1!.id, d7!.id]);
+    expect((await testDb.reviews.get(d1!.id))?.dueDate).toBe("2026-08-12");
+    const storedD7 = await testDb.reviews.get(d7!.id);
+    expect(storedD7?.dueDate).toBe("2026-08-13");
+    expect(storedD7?.completedAt).not.toBeNull();
+    await expect(setReviewDueDates([{ reviewId: d1!.id, dueDate: "12/08" }], testDb)).rejects.toThrow();
   });
 
   it("clears orphaned freeWindowBlocks foreign keys on deleteSubject, deleteExam, and deleteStudyTopic", async () => {
