@@ -59,6 +59,7 @@ import {
   updateSemester,
   updateSubjectMaxAbsences,
   exportBackupJson,
+  restoreBackupSnapshot,
 } from "./db/repository";
 import {
   computeSubjectAttendanceStats,
@@ -1135,6 +1136,11 @@ export function App() {
             onExportBackup={async () => {
               const content = await exportBackupJson();
               downloadJsonFile(buildBackupFileName(new Date()), content);
+            }}
+            onRestoreBackup={async (snapshot) => {
+              await restoreBackupSnapshot(snapshot);
+              setSelectedSemesterId(null);
+              clearWeekParityOverrides();
             }}
             onShowGettingStarted={
               canRestoreGettingStarted

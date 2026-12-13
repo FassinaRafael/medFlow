@@ -6,6 +6,7 @@ import {
   readLocalSnapshot,
   remapLegacyIdsToUuids,
   replaceLocalSnapshot,
+  type LocalSnapshot,
 } from "../lib/cloudSync";
 import { buildGoogleMapsSearchUrl, toDateKey } from "../lib/dateUtils";
 import { generateSpacedReviews } from "../lib/studyEngine";
@@ -1311,4 +1312,22 @@ export async function exportBackupJson(database: MedFlowDatabase = db): Promise<
     null,
     2,
   );
+}
+
+/**
+ * Replaces every local table with a validated backup (see `parseBackupJson`).
+ * When signed in, the cloud copy is wiped and re-filled with the backup so
+ * both sides match.
+ */
+export async function restoreBackupSnapshot(
+  snapshot: LocalSnapshot,
+  database: MedFlowDatabase = db,
+): Promise<void> {
+  const remapped = remapLegacyIdsToUuids(snapshot);
+  await replaceLocalSnapshot(remapped, database);
+
+  if (shouldSyncCloud(database)) {
+    await queueCloudOperation({ type: "clear_all" }, database);
+    await queueCloudOperation({ type: "push_snapshot", snapshot: remapped }, database);
+  }
 }

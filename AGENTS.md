@@ -78,6 +78,7 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 | Daily digest server entry (row mappers, `composeUserDigest`), bundled for Deno | `src/lib/serverDigest.ts` → `supabase/functions/send-daily-digest/engine.js` |
 | Daily digest sender (pg_cron every 15 min) | `supabase/functions/send-daily-digest/index.ts` + `supabase/cron.sql` |
 | AI import prompt + pipe/JSON parser, sharing | `src/lib/scheduleImporter.ts` |
+| JSON backup: export (`exportBackupJson`), Zod validation + reference checks (`parseBackupJson`), restore replacing local + cloud (`restoreBackupSnapshot`); UI in `BackupSettingsSection.tsx`. A new persisted field must also go into the backup schemas | `src/lib/backupExport.ts`, `src/lib/backupImport.ts` |
 | Silent logging → `app_logs` | `src/lib/appLogger.ts` |
 | Theme (light/dark/system) | `src/lib/theme.ts` + `:root.dark` in `src/index.css` |
 | Demo seed (P6 A) | `src/data/seedData.ts` |

@@ -5,7 +5,6 @@ import {
   ChevronRight,
   Cloud,
   Compass,
-  Download,
   ListChecks,
   Monitor,
   Moon,
@@ -17,7 +16,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { CloudSyncState } from "../lib/cloudSync";
+import type { CloudSyncState, LocalSnapshot } from "../lib/cloudSync";
 import { formatDayMonthNumeric } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
 import type { ThemePreference } from "../lib/theme";
@@ -25,6 +24,7 @@ import type { PracticeLocation, Semester } from "../types/domain";
 
 import { SlidingPill } from "../components/MotionPrimitives";
 import { RemindersSettingsSection } from "../components/RemindersSettingsSection";
+import { BackupSettingsSection } from "../components/BackupSettingsSection";
 import type { ReminderPrefs } from "../lib/notificationSupport";
 interface SettingsScreenProps {
   semesters: Semester[];
@@ -49,6 +49,8 @@ interface SettingsScreenProps {
   pendingReviewsCount?: number;
   /** Downloads a JSON backup of every local table. */
   onExportBackup?: () => Promise<void>;
+  /** Replaces every local table (and the cloud copy, when signed in) with a backup. */
+  onRestoreBackup?: (snapshot: LocalSnapshot) => Promise<void>;
   /** Shown only when the "Primeiros passos" card was dismissed and can return. */
   onShowGettingStarted?: () => void;
 }
@@ -75,17 +77,18 @@ export function SettingsScreen({
   onChangeReminderPrefs,
   pendingReviewsCount = 0,
   onExportBackup,
+  onRestoreBackup,
   onShowGettingStarted,
 }: SettingsScreenProps) {
   const [feedback, setFeedback] = useState<{
     kind: "success" | "error";
     message: string;
   } | null>(null);
-  const [busyAction, setBusyAction] = useState<"sync" | "clear" | "export" | null>(null);
+  const [busyAction, setBusyAction] = useState<"sync" | "clear" | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   const runAction = async (
-    kind: "sync" | "clear" | "export",
+    kind: "sync" | "clear",
     task: () => Promise<void>,
     successMessage: string,
   ): Promise<void> => {
@@ -449,33 +452,13 @@ export function SettingsScreen({
         ) : null}
 
         {/* Seção: Seus dados */}
-        {onExportBackup ? (
-          <section aria-labelledby="section-data" className="flex flex-col gap-sm">
-            <h2 id="section-data" className="font-title text-title-md text-on-surface">
-              Seus dados
-            </h2>
-
-            <div className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-page-margin flex flex-col gap-md">
-              <div className="flex flex-col gap-xs">
-                <h3 className="font-title text-title-md text-on-surface">Exportar backup</h3>
-                <p className="font-body text-body-md text-on-surface-secondary text-pretty">
-                  Baixa um arquivo JSON com períodos, aulas, provas, temas, revisões e anotações
-                  deste aparelho. Guarde uma cópia, principalmente se você usa o app sem conta.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() =>
-                  void runAction("export", onExportBackup, "Backup exportado.")
-                }
-                className="w-full sm:w-auto sm:self-start inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle disabled:opacity-45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                <Download className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                <span>{busyAction === "export" ? "Exportando…" : "Exportar backup (JSON)"}</span>
-              </button>
-            </div>
-          </section>
+        {onExportBackup && onRestoreBackup ? (
+          <BackupSettingsSection
+            isSignedIn={Boolean(user)}
+            onExportBackup={onExportBackup}
+            onRestoreBackup={onRestoreBackup}
+            onNotify={onNotify}
+          />
         ) : null}
 
         {/* Seção: Resetar Conta */}
