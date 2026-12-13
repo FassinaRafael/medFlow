@@ -92,6 +92,7 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 3. `supabase/schema.sql`: append `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` / new table + RLS policy (`FOR ALL TO authenticated USING ((select auth.uid()) = user_id)`).
 4. `cloudSync.ts`: snapshot read/replace, push/pull mappers, outbox operation type, `cloudMutations`.
 5. `repository.ts`: mutation + `queueCloudOperation`.
+5b. `src/lib/backupImport.ts`: add the field to the entity's Zod schema (unknown keys are stripped, so a missing field is silently lost on restore). Make it `.optional()`/`.default()` so older backups still parse.
 6. Tests: engine logic + repository round-trip (`repository.test.ts`) + mapping (`cloudSync.test.ts`).
    If the entity can be deleted or is touched by a cascade, update `captureDeletionSnapshot` / `restoreDeletionSnapshot` in `deletionUndo.ts` and its round-trip test.
 7. Remind the user to run the new SQL in the Supabase SQL Editor — it is not applied automatically.
