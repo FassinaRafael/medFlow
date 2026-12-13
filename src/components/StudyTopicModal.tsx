@@ -89,7 +89,7 @@ export function StudyTopicModal({
       open={open}
       onClose={onClose}
       title="Registrar tema estudado"
-      subtitle="Gera automaticamente revisões espaçadas em D+1, D+7 e D+15"
+      subtitle="Vamos lembrar você de revisar amanhã, em 7 dias e em 15 dias"
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-md">
         {error ? (

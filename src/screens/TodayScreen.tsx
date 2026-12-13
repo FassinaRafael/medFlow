@@ -74,6 +74,7 @@ import { AnimatePresence, m } from "motion/react";
 import { ReviewRatingPrompt } from "../components/ReviewRatingPrompt";
 import { DemoModeBanner } from "../components/DemoModeBanner";
 import { partitionTodayReviews, type ReviewRating } from "../lib/studyEngine";
+import { getReviewStage } from "../lib/reviewGuide";
 import { CompletedReviewsGroup, CompletionTimingChip } from "../components/CompletedReviewsGroup";
 import { FADE, SPRING_SNAPPY } from "../lib/motion";
 import { TodayDigestBanner } from "../components/TodayDigestBanner";
@@ -371,7 +372,7 @@ export function TodayScreen({
             </p>
             <div className="flex flex-wrap items-center gap-xs">
               <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
-                {subject?.name ?? "Disciplina"} • {review.intervalDays}d
+                {subject?.name ?? "Disciplina"} • {getReviewStage(review.intervalDays).label}
               </span>
               {isDone ? <CompletionTimingChip review={review} /> : null}
             </div>

@@ -1,3 +1,4 @@
+import { Frown, Meh, Smile, type LucideIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { FADE, FADE_EXIT } from "../lib/motion";
 import type { ReviewRating } from "../lib/studyEngine";
@@ -10,10 +11,10 @@ interface ReviewRatingPromptProps {
   compact?: boolean;
 }
 
-const OPTIONS: ReadonlyArray<{ rating: ReviewRating; label: string; hint: string }> = [
-  { rating: "hard", label: "Difícil", hint: "antecipa a próxima revisão" },
-  { rating: "ok", label: "Ok", hint: "mantém o cronograma" },
-  { rating: "easy", label: "Fácil", hint: "adia a próxima revisão" },
+const OPTIONS: ReadonlyArray<{ rating: ReviewRating; label: string; hint: string; Icon: LucideIcon }> = [
+  { rating: "hard", label: "Difícil", hint: "a próxima revisão vem mais cedo", Icon: Frown },
+  { rating: "ok", label: "Ok", hint: "mantém as datas", Icon: Meh },
+  { rating: "easy", label: "Fácil", hint: "você ganha mais tempo até a próxima", Icon: Smile },
 ];
 
 /**
@@ -38,9 +39,9 @@ export function ReviewRatingPrompt({ open, topicTitle, onRate, compact = false }
             className={`${compact ? "px-sm" : "px-md"} py-xs bg-surface-subtle/60 border-t border-outline/60 flex items-center justify-between gap-xs flex-wrap`}
           >
             <div className="flex flex-col">
-              <span className="font-label text-label-sm text-on-surface">Como foi?</span>
+              <span className="font-label text-label-sm text-on-surface">Como foi lembrar?</span>
               <span className="font-label text-[11px] text-on-surface-secondary">
-                Difícil antecipa a próxima · Fácil adia
+                Ajustamos a próxima revisão para você
               </span>
             </div>
             <div className="flex items-center gap-xs">
@@ -49,10 +50,12 @@ export function ReviewRatingPrompt({ open, topicTitle, onRate, compact = false }
                   key={option.rating}
                   type="button"
                   title={option.hint}
+                  aria-label={`${option.label}: ${option.hint}`}
                   onClick={() => onRate(option.rating)}
-                  className="min-h-[40px] lg:min-h-[30px] px-sm rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className="inline-flex items-center gap-xxs min-h-[40px] lg:min-h-[30px] px-sm rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  {option.label}
+                  <option.Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{option.label}</span>
                 </button>
               ))}
             </div>

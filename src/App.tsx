@@ -94,6 +94,7 @@ import { DAILY_FOCUS_GOAL_MINUTES } from "./lib/progressEngine";
 import { computeWeekParity, invertWeekParity } from "./lib/scheduleEngine";
 import { formatScheduleForSharing } from "./lib/scheduleImporter";
 import { getDueReviewsForDate, getPendingReviewsCount } from "./lib/studyEngine";
+import { getNextPendingReviewForTopic } from "./lib/reviewGuide";
 import { logAppEvent } from "./lib/appLogger";
 import { EASE_CLINICAL } from "./lib/motion";
 import { isSupabaseConfigured, supabase } from "./lib/supabaseClient";
@@ -653,7 +654,13 @@ export function App() {
     void applyReviewRating(reviewId, rating, todayKey)
       .then((applied) => {
         if (!applied) {
-          showToast("Cronograma do tema mantido.");
+          const rated = reviews.find((r) => r.id === reviewId);
+          const next = rated ? getNextPendingReviewForTopic(reviews, rated.topicId, reviewId) : null;
+          showToast(
+            next
+              ? `Datas mantidas. Próxima revisão em ${formatShortPtDate(next.dueDate)}.`
+              : "Ciclo de revisões deste tema concluído.",
+          );
           return;
         }
         const when = formatShortPtDate(applied.adjustment.dueDate);

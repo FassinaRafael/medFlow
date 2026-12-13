@@ -43,6 +43,7 @@ import type {
 import { AnimatedCheck, SlidingPill } from "./MotionPrimitives";
 import { AnimatePresence, m } from "motion/react";
 import { FADE, FADE_EXIT, SPRING_SNAPPY } from "../lib/motion";
+import { getReviewStage } from "../lib/reviewGuide";
 interface FreeWindowPlannerSheetProps {
   windowContext: FreeWindowContext | null;
   semesterId: string;
@@ -996,7 +997,7 @@ export function FreeWindowPlannerSheet({
                                 <span className="truncate">
                                   {t?.title ?? "Tema"} {subName ? `· ${subName}` : ""}
                                 </span>
-                                <span className="shrink-0 text-warning">{rev.intervalDays}d</span>
+                                <span className="shrink-0 text-warning">{getReviewStage(rev.intervalDays).step}ª rev.</span>
                               </button>
                             );
                           })}

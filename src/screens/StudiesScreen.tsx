@@ -1,5 +1,17 @@
 import { useState } from "react";
-import { CalendarPlus, Plus, ScanLine, Sparkles } from "lucide-react";
+import {
+  BellRing,
+  BookOpen,
+  CalendarPlus,
+  CheckCircle2,
+  Lightbulb,
+  PenLine,
+  Plus,
+  ScanLine,
+  Sparkles,
+} from "lucide-react";
+import { ReviewStageChip } from "../components/ReviewStageChip";
+import { getNextReviewDateAfter, getReviewStage } from "../lib/reviewGuide";
 import { CompletedReviewsGroup, CompletionTimingChip } from "../components/CompletedReviewsGroup";
 import { computeSubjectAttendanceStats } from "../lib/attendanceEngine";
 import {
@@ -103,6 +115,8 @@ export function StudiesScreen({
   const upcomingPendingReviews = upcomingWeekReviews.filter((r) => r.completedAt === null);
   const upcomingDoneEarlyReviews = upcomingWeekReviews.filter((r) => r.completedAt !== null);
   const upcomingPendingCount = upcomingPendingReviews.length;
+  const nextReviewDate = getNextReviewDateAfter(reviews, todayKey);
+  const semesterTopicsCount = topics.length;
 
   const SHORT_ISO_WEEKDAY = ["", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"] as const;
 
@@ -162,9 +176,7 @@ export function StudiesScreen({
               <span className="font-label text-label-sm text-on-surface-secondary">
                 {subject?.name ?? "Disciplina"}
               </span>
-              <span className="inline-flex items-center px-sm py-xs rounded-full bg-warning-container text-warning font-label text-label-sm tabular-nums">
-                Revisão {review.intervalDays}d
-              </span>
+              <ReviewStageChip intervalDays={review.intervalDays} />
               {mode === "week" ? (
                 <span className="inline-flex items-center px-sm py-xs rounded-full bg-surface-subtle border border-outline font-label text-label-sm text-on-surface-secondary tabular-nums">
                   {dayBadgeLabel}
@@ -177,6 +189,12 @@ export function StudiesScreen({
               ) : null}
               {mode !== "week" && isDone ? <CompletionTimingChip review={review} /> : null}
             </div>
+            {mode === "today" && !isDone ? (
+              <p className="flex items-start gap-xs font-label text-label-sm text-on-surface-secondary">
+                <Lightbulb className="w-3.5 h-3.5 mt-px shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                <span>{getReviewStage(review.intervalDays).tip}</span>
+              </p>
+            ) : null}
           </div>
         </button>
 
@@ -396,6 +414,79 @@ export function StudiesScreen({
           />
         ) : (
           <>
+        {/* Para Revisar Hoje: a tarefa do dia vem primeiro */}
+        <section aria-labelledby="section-spaced-review" className="flex flex-col gap-sm min-w-0">
+          <div className="flex items-center justify-between">
+            <h2 id="section-spaced-review" className="font-title text-title-md text-on-surface">
+              Para Revisar Hoje
+            </h2>
+            <span
+              role="status"
+              className={`inline-flex items-center justify-center min-w-[20px] h-5 px-xs rounded-full font-label text-label-sm tabular-nums ${
+                pendingCount === 0
+                  ? "bg-practice-container text-on-practice-container"
+                  : "bg-warning-container text-warning"
+              }`}
+            >
+              {pendingCount}
+            </span>
+          </div>
+
+          {todayListReviews.length === 0 && semesterTopicsCount === 0 && !isReadOnly ? (
+            <HowReviewsWork onStart={() => onOpenAddTopic()} />
+          ) : todayListReviews.length === 0 && completedTodayReviews.length > 0 ? (
+            <m.article
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={FADE}
+              className="bg-practice-container border border-outline rounded-lg p-page-margin flex items-center gap-md"
+            >
+              <CheckCircle2 className="w-6 h-6 shrink-0 text-practice" strokeWidth={1.75} aria-hidden="true" />
+              <div className="flex flex-col gap-xxs min-w-0">
+                <p className="font-title text-title-md text-on-practice-container">
+                  Revisões de hoje concluídas
+                </p>
+                <p className="font-body text-body-md text-on-practice-container/80 tabular-nums">
+                  {completedTodayReviews.length === 1
+                    ? "1 tema revisado."
+                    : `${completedTodayReviews.length} temas revisados.`}
+                  {nextReviewDate ? ` Próxima revisão em ${formatShortPtDate(nextReviewDate)}.` : ""}
+                </p>
+              </div>
+            </m.article>
+          ) : todayListReviews.length === 0 ? (
+            <article className="bg-surface-card border border-outline rounded-lg p-page-margin flex items-center justify-between gap-sm">
+              <div className="flex flex-col gap-xxs">
+                <p className="font-body text-body-md text-on-surface">Nada para revisar hoje.</p>
+                {nextReviewDate ? (
+                  <p className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+                    Próxima revisão em {formatShortPtDate(nextReviewDate)}.
+                  </p>
+                ) : null}
+              </div>
+              {!isReadOnly ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenAddTopic()}
+                  className="inline-flex items-center px-sm py-2 min-h-[40px] rounded-md font-label text-label-md text-primary shrink-0 hover:bg-primary-container"
+                >
+                  Registrar tema
+                </button>
+              ) : null}
+            </article>
+          ) : (
+            <div className="flex flex-col gap-sm lg:grid lg:grid-cols-2 lg:items-start">
+              {todayListReviews.map((review) => renderReviewCard(review, "today"))}
+            </div>
+          )}
+
+          <CompletedReviewsGroup count={completedTodayReviews.length}>
+            <div className="flex flex-col gap-sm">
+              {completedTodayReviews.map((review) => renderReviewCard(review, "done"))}
+            </div>
+          </CompletedReviewsGroup>
+        </section>
+
         {/* Faixa Superior: Próximas Provas */}
         <section aria-labelledby="section-exams" className="flex flex-col gap-sm">
           <div className="flex items-center justify-between">
@@ -512,7 +603,7 @@ export function StudiesScreen({
                         </span>
                       ) : (
                         <span className="font-label text-[11px] text-on-surface-secondary truncate">
-                          Sem preparo
+                          Nada na Grade ainda
                         </span>
                       )}
 
@@ -545,57 +636,12 @@ export function StudiesScreen({
           </div>
         </section>
 
-        {/* Corpo em 2 Colunas no lg: (45% Para Revisar | 55% Disciplinas) */}
-        <div className="flex flex-col gap-lg lg:grid lg:grid-cols-[minmax(0,45fr)_minmax(0,55fr)] lg:gap-xl lg:items-start">
-          {/* Esquerda: Para Revisar Hoje + Próximas da Semana */}
-          <div className="flex flex-col gap-lg min-w-0">
-          <section aria-labelledby="section-spaced-review" className="flex flex-col gap-sm min-w-0">
-            <div className="flex items-center justify-between">
-              <h2 id="section-spaced-review" className="font-title text-title-md text-on-surface">
-                Para Revisar Hoje
-              </h2>
-              <span
-                role="status"
-                className={`inline-flex items-center justify-center min-w-[20px] h-5 px-xs rounded-full font-label text-label-sm tabular-nums ${
-                  pendingCount === 0
-                    ? "bg-practice-container text-on-practice-container"
-                    : "bg-warning-container text-warning"
-                }`}
-              >
-                {pendingCount}
-              </span>
-            </div>
-
-            {todayListReviews.length === 0 ? (
-              <article className="bg-surface-card border border-outline rounded-lg p-page-margin flex items-center justify-between gap-sm">
-                <p className="font-body text-body-md text-on-surface-secondary">
-                  {completedTodayReviews.length > 0
-                    ? "Tudo revisado por hoje."
-                    : "Nenhuma revisão programada para hoje."}
-                </p>
-                {!isReadOnly ? (
-                  <button
-                    type="button"
-                    onClick={() => onOpenAddTopic()}
-                    className="inline-flex items-center px-sm py-2 min-h-[40px] rounded-md font-label text-label-md text-primary shrink-0 hover:bg-primary-container"
-                  >
-                    Registrar tema
-                  </button>
-                ) : null}
-              </article>
-            ) : (
-              <div className="flex flex-col gap-sm">
-                {todayListReviews.map((review) => renderReviewCard(review, "today"))}
-              </div>
-            )}
-
-            <CompletedReviewsGroup count={completedTodayReviews.length}>
-              <div className="flex flex-col gap-sm">
-                {completedTodayReviews.map((review) => renderReviewCard(review, "done"))}
-              </div>
-            </CompletedReviewsGroup>
-          </section>
-
+        {/* Próximas da Semana | Disciplinas (2 colunas no lg quando há revisões na semana) */}
+        <div
+          className={`flex flex-col gap-lg lg:gap-xl lg:items-start ${
+            upcomingWeekReviews.length > 0 ? "lg:grid lg:grid-cols-[minmax(0,45fr)_minmax(0,55fr)]" : ""
+          }`}
+        >
           {upcomingWeekReviews.length > 0 ? (
             <section aria-labelledby="section-upcoming-week-reviews" className="flex flex-col gap-sm min-w-0">
               <div className="flex items-center justify-between">
@@ -630,7 +676,6 @@ export function StudiesScreen({
               </CompletedReviewsGroup>
             </section>
           ) : null}
-          </div>
 
           {/* Direita: Grid de Disciplinas */}
           <section aria-labelledby="section-subjects" className="flex flex-col gap-sm min-w-0">
@@ -688,6 +733,7 @@ export function StudiesScreen({
                       </div>
                     </button>
 
+                    {attStats.statusVariant !== "neutral" ? (
                     <div className="flex items-center justify-between gap-xs">
                       <button
                         type="button"
@@ -703,6 +749,7 @@ export function StudiesScreen({
                         {attStats.absences}/{attStats.maxAbsences} faltas
                       </button>
                     </div>
+                    ) : null}
                   </div>
                 );
               })}
@@ -728,5 +775,51 @@ export function StudiesScreen({
         )}
       </main>
     </div>
+  );
+}
+
+const HOW_IT_WORKS_STEPS = [
+  { Icon: BookOpen, title: "Estudou um tema?", text: "Depois da aula ou do resumo, registre o que estudou." },
+  { Icon: PenLine, title: "Registre aqui", text: "Leva poucos segundos: disciplina, tema e data." },
+  {
+    Icon: BellRing,
+    title: "Nós lembramos você",
+    text: "Revise amanhã, em 7 dias e em 15 dias. Assim o conteúdo fica na memória.",
+  },
+] as const;
+
+/** First-run explainer of the spaced-review loop, shown while no topic was registered. */
+function HowReviewsWork({ onStart }: { onStart: () => void }) {
+  return (
+    <article className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-page-margin lg:p-lg flex flex-col gap-md">
+      <p className="font-body text-body-md text-on-surface-secondary">
+        Revisar no momento certo faz você esquecer menos. Funciona assim:
+      </p>
+      <ol className="grid grid-cols-1 sm:grid-cols-3 gap-sm">
+        {HOW_IT_WORKS_STEPS.map(({ Icon, title, text }, index) => (
+          <li
+            key={title}
+            className="bg-surface-subtle border border-outline rounded-md p-md flex flex-col gap-xs"
+          >
+            <span className="flex items-center gap-xs font-label text-label-md text-on-surface">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary-container text-primary tabular-nums">
+                {index + 1}
+              </span>
+              <Icon className="w-4 h-4 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              {title}
+            </span>
+            <span className="font-body text-body-md text-on-surface-secondary">{text}</span>
+          </li>
+        ))}
+      </ol>
+      <button
+        type="button"
+        onClick={onStart}
+        className="self-start inline-flex items-center gap-xs px-md py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        <Plus className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+        <span>Registrar primeiro tema</span>
+      </button>
+    </article>
   );
 }
