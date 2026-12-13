@@ -122,8 +122,14 @@ describe("reminder prefs", () => {
     expect(readReminderPrefs(storage)).toEqual(DEFAULT_REMINDER_PREFS);
     storage.setItem(REMINDER_PREFS_KEY, "{not json");
     expect(readReminderPrefs(storage)).toEqual(DEFAULT_REMINDER_PREFS);
-    writeReminderPrefs({ badgeEnabled: false }, storage);
-    expect(readReminderPrefs(storage)).toEqual({ badgeEnabled: false });
+    writeReminderPrefs({ badgeEnabled: false, pushEnabled: true }, storage);
+    expect(readReminderPrefs(storage)).toEqual({ badgeEnabled: false, pushEnabled: true });
+  });
+
+  it("fills fields missing from prefs saved by an older version", () => {
+    const storage = memoryStorage();
+    storage.setItem(REMINDER_PREFS_KEY, JSON.stringify({ badgeEnabled: false }));
+    expect(readReminderPrefs(storage)).toEqual({ badgeEnabled: false, pushEnabled: false });
   });
 
   it("stores the dismissed digest signature", () => {

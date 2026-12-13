@@ -63,11 +63,14 @@ import {
 import { shareOrCopyText } from "./lib/clipboardUtils";
 import {
   applyAppBadge,
+  readReminderEnvironment,
   readReminderPrefs,
   writeReminderPrefs,
   type ReminderPrefs,
 } from "./lib/notificationSupport";
 import { buildDailyDigest } from "./lib/reminderEngine";
+import { isPushNavigateMessage, resolveTabFromUrl } from "./lib/pushPayload";
+import { refreshPushSubscription } from "./lib/pushSubscription";
 import {
   pullCloudToLocal,
   resetCloudSyncState,
@@ -166,7 +169,10 @@ function readStoredWeekParityOverrides(): Record<string, WeekParity> {
 export function App() {
   const [seeded, setSeeded] = useState(false);
   const [dailyGoalMinutes, setDailyGoalMinutes] = useState<number>(readStoredDailyFocusGoal);
-  const [activeTab, setActiveTab] = useState<AppTab>("hoje");
+  // Notification clicks open "/?tab=<tab>" (see src/sw.ts).
+  const [activeTab, setActiveTab] = useState<AppTab>(() =>
+    typeof window === "undefined" ? "hoje" : (resolveTabFromUrl(window.location.href) ?? "hoje"),
+  );
   const [overlay, setOverlay] = useState<AppOverlayView>("none");
   const [importReturnOverlay, setImportReturnOverlay] = useState<"none" | "settings">("settings");
   const [previewMondayOnWeekend, setPreviewMondayOnWeekend] = useState(false);
@@ -594,6 +600,30 @@ export function App() {
   useEffect(() => {
     void applyAppBadge(reminderPrefs.badgeEnabled ? dailyDigest.badgeCount : 0);
   }, [reminderPrefs.badgeEnabled, dailyDigest.badgeCount]);
+
+  // Keep this device's push subscription stored (endpoints rotate; iOS may drop it).
+  const authUserId = authUser?.id ?? null;
+  useEffect(() => {
+    if (!authUserId || !reminderPrefs.pushEnabled) return;
+    void refreshPushSubscription(authUserId, readReminderEnvironment().platform);
+  }, [authUserId, reminderPrefs.pushEnabled]);
+
+  // Clear the "?tab=" deep link once consumed, and follow clicks while the app is open.
+  useEffect(() => {
+    if (window.location.search.includes("tab=")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    if (!("serviceWorker" in navigator)) return;
+    const handleMessage = (event: MessageEvent): void => {
+      if (!isPushNavigateMessage(event.data)) return;
+      const tab = resolveTabFromUrl(event.data.url);
+      if (!tab) return;
+      setOverlay("none");
+      setActiveTab(tab);
+    };
+    navigator.serviceWorker.addEventListener("message", handleMessage);
+    return () => navigator.serviceWorker.removeEventListener("message", handleMessage);
+  }, []);
 
   const handleSyncNow = async (): Promise<void> => {
     if (!authUser) return;

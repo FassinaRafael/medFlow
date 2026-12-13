@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { disablePushOnDevice } from "../lib/pushSubscription";
 import type { User } from "@supabase/supabase-js";
 import { AlertCircle, CheckCircle2, Cloud, LogOut, RefreshCw } from "lucide-react";
 import {
@@ -109,6 +110,8 @@ export function AuthModal({
     if (!supabase) return;
     setSubmitting(true);
     try {
+      // Drop this device's push subscription while the session can still delete it.
+      await disablePushOnDevice();
       await supabase.auth.signOut();
       await onSignedOut();
       onNotify?.("Você saiu da conta.");

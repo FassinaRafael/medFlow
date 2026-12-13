@@ -67,6 +67,10 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 | Attendance stats | `src/lib/attendanceEngine.ts` |
 | Daily digest (exams ≤7d, absence limits, overdue reviews) + pt-BR copy reusable for notifications | `src/lib/reminderEngine.ts` |
 | Notification permission, iOS/standalone detection, app badge, reminder prefs | `src/lib/notificationSupport.ts` |
+| Service worker (precache, SPA fallback, push display, notification click) | `src/sw.ts` |
+| Push payload contract, deep link `?tab=`, VAPID key decoding | `src/lib/pushPayload.ts` |
+| Device push subscription (subscribe, store, refresh, test) | `src/lib/pushSubscription.ts` |
+| Test push sender (Deno) | `supabase/functions/send-test-push/index.ts` |
 | AI import prompt + pipe/JSON parser, sharing | `src/lib/scheduleImporter.ts` |
 | Silent logging → `app_logs` | `src/lib/appLogger.ts` |
 | Theme (light/dark/system) | `src/lib/theme.ts` + `:root.dark` in `src/index.css` |
@@ -93,7 +97,9 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 - Styling: Tailwind 4 with tokens in `@theme` (`src/index.css`): `primary`, `surface*`, `on-surface*`, `outline`, `theory`, `practice`, `warning`, `error`. Use tokens, not raw palette colors, so dark mode keeps working (dark overrides live in `:root.dark`).
 - `schema.sql` is not fully re-runnable: `CREATE POLICY` has no `IF NOT EXISTS`. Write additive migrations with `DROP POLICY IF EXISTS` before `CREATE POLICY`.
 - localStorage keys are prefixed `medflow_` and suffixed `_v1` (onboarding, selected semester, parity overrides, focus goal, theme, sync outbox, banners).
-- PWA uses `autoUpdate` + `skipWaiting`; Vercel serves `/sw.js` with no cache.
+- PWA uses `autoUpdate` + `skipWaiting`; Vercel serves `/sw.js` with no cache. The worker is custom (`injectManifest` → `src/sw.ts`); add worker behavior there, not in `vite.config.ts`. Every `push` must call `showNotification` (iOS revokes silent pushes).
+- Push subscriptions are per device: `push_subscriptions` is written directly via Supabase (not `repository.ts`/outbox, not in the snapshot). Logout deletes this device's row before `signOut`. Push copy never includes field-note content.
+- Edge Functions live in `supabase/functions/` (Deno, not type-checked by `tsc`). Secrets: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`; front needs `VITE_VAPID_PUBLIC_KEY`.
 - Animation: use `m.*` from `motion/react` (never `motion.*` — `<LazyMotion strict>` throws), tokens from `src/lib/motion.ts`, `SlidingPill` / `AnimatedCheckIcon` from `src/components/MotionPrimitives.tsx`. Panels that derive content from a nullable prop must use `useRetainedValue` so the exit animation has data. Rules in `DESIGN.md` → *Motion*; reusable patterns and the pitfalls we hit are in the workspace playbook `../../.agents/skills/design/references/motion-react-playbook.md`.
 - **Every user-facing deletion goes through `deleteWithUndo` (App.tsx → `deletionUndo.ts`)**, never a bare `deleteX` + toast. `clearAllData` / `resetToSeed` are the only exceptions (explicit confirmation instead).
 - `src/lib/appLogger.ts` must stay silent: never throw, sanitize payloads, no PII.

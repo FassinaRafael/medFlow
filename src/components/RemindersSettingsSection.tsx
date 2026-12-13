@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BellOff, BellRing, Share, Smartphone, SquarePlus } from "lucide-react";
+import { BellOff, BellRing, LogIn, Send, Share, Smartphone, SquarePlus } from "lucide-react";
 import {
   readReminderEnvironment,
   requestNotificationPermission,
@@ -7,11 +7,22 @@ import {
   type ReminderEnvironment,
   type ReminderPrefs,
 } from "../lib/notificationSupport";
+import {
+  disablePushOnDevice,
+  enablePushOnDevice,
+  isPushConfigured,
+  sendTestPush,
+  showLocalTestNotification,
+} from "../lib/pushSubscription";
+import { formatErrorMessage } from "../lib/errorUtils";
 
 interface RemindersSettingsSectionProps {
   prefs: ReminderPrefs;
   onChangePrefs: (next: ReminderPrefs) => void;
   pendingReviewsCount: number;
+  /** Signed-in user id; push reminders need an account. */
+  userId: string | null;
+  onOpenAuth: () => void;
   onNotify?: (message: string, kind?: "success" | "error") => void;
 }
 
@@ -39,10 +50,14 @@ export function RemindersSettingsSection({
   prefs,
   onChangePrefs,
   pendingReviewsCount,
+  userId,
+  onOpenAuth,
   onNotify,
 }: RemindersSettingsSectionProps) {
   const [env, setEnv] = useState<ReminderEnvironment>(() => readReminderEnvironment());
   const [requesting, setRequesting] = useState(false);
+  const [busyPush, setBusyPush] = useState<"toggle" | "test" | null>(null);
+  const canUsePush = isPushConfigured && userId !== null;
   const status = resolveReminderStatus(env);
 
   // Permission can change in system settings while the app is in background.
@@ -60,9 +75,62 @@ export function RemindersSettingsSection({
     setRequesting(false);
     setEnv(readReminderEnvironment());
     if (result === "granted") {
+      if (canUsePush && userId) {
+        try {
+          await enablePushOnDevice(userId, env.platform);
+          onChangePrefs({ ...prefs, pushEnabled: true });
+        } catch (err) {
+          onNotify?.(formatErrorMessage(err, "Não foi possível inscrever este aparelho."), "error");
+          return;
+        }
+      }
       onNotify?.("Notificações ativadas neste aparelho.", "success");
     } else if (result === "denied") {
       onNotify?.("Notificações bloqueadas. Você pode reativar nas configurações.", "error");
+    }
+  }
+
+  async function handleTogglePush(): Promise<void> {
+    if (!canUsePush || !userId) return;
+    setBusyPush("toggle");
+    try {
+      if (prefs.pushEnabled) {
+        await disablePushOnDevice();
+        onChangePrefs({ ...prefs, pushEnabled: false });
+      } else {
+        await enablePushOnDevice(userId, env.platform);
+        onChangePrefs({ ...prefs, pushEnabled: true });
+      }
+    } catch (err) {
+      onNotify?.(formatErrorMessage(err, "Não foi possível alterar os lembretes."), "error");
+    } finally {
+      setBusyPush(null);
+    }
+  }
+
+  async function handleTest(): Promise<void> {
+    setBusyPush("test");
+    try {
+      if (canUsePush && prefs.pushEnabled) {
+        const result = await sendTestPush();
+        if (result.sent > 0) {
+          onNotify?.(
+            result.sent === 1
+              ? "Teste enviado. Deve chegar em alguns segundos."
+              : `Teste enviado para ${result.sent} aparelhos. Deve chegar em alguns segundos.`,
+            "success",
+          );
+        } else {
+          onNotify?.("Nenhum aparelho inscrito recebeu o teste. Desative e ative os lembretes de novo.", "error");
+        }
+      } else {
+        await showLocalTestNotification();
+        onNotify?.("Notificação de teste exibida neste aparelho.", "success");
+      }
+    } catch (err) {
+      onNotify?.(formatErrorMessage(err, "Não foi possível enviar o teste."), "error");
+    } finally {
+      setBusyPush(null);
     }
   }
 
@@ -108,7 +176,7 @@ export function RemindersSettingsSection({
               </h3>
               <p className="font-body text-body-md text-on-surface-secondary text-pretty" role="status">
                 {status === "granted"
-                  ? "Tudo pronto. O resumo diário por notificação chega em uma próxima atualização; até lá, os avisos aparecem no topo de Hoje."
+                  ? "O resumo diário por notificação chega em uma próxima atualização; até lá, os avisos aparecem no topo de Hoje."
                   : status === "denied"
                     ? DENIED_HELP[env.platform]
                     : status === "ios-install-required"
@@ -148,6 +216,72 @@ export function RemindersSettingsSection({
             </button>
           ) : null}
         </div>
+
+        {status === "granted" && isPushConfigured && !userId ? (
+          <div className="px-page-margin py-md flex items-center justify-between gap-md">
+            <span className="font-body text-body-md text-on-surface-secondary text-pretty">
+              Entre na sua conta para receber lembretes mesmo com o app fechado.
+            </span>
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="inline-flex items-center gap-xs px-md py-2 min-h-[40px] rounded-md bg-primary text-on-primary font-label text-body-medium shrink-0 transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <LogIn className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span>Entrar</span>
+            </button>
+          </div>
+        ) : null}
+
+        {status === "granted" && canUsePush ? (
+          <div className="px-page-margin py-md flex items-center justify-between gap-md">
+            <div className="flex flex-col min-w-0">
+              <span id="push-toggle-label" className="font-body text-body-medium text-on-surface">
+                Receber lembretes neste aparelho
+              </span>
+              <span className="font-label text-label-sm text-on-surface-secondary">
+                Funciona com o app fechado. Só contagens e nomes de disciplina, nunca suas anotações.
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={prefs.pushEnabled}
+              aria-labelledby="push-toggle-label"
+              disabled={busyPush !== null}
+              onClick={() => void handleTogglePush()}
+              className={`relative inline-flex items-center w-11 h-6 rounded-full shrink-0 transition-colors duration-120 ease-out disabled:opacity-45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                prefs.pushEnabled ? "bg-primary" : "bg-outline-dashed"
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`inline-block w-5 h-5 rounded-full bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.16)] transition-transform duration-120 ease-out ${
+                  prefs.pushEnabled ? "translate-x-[22px]" : "translate-x-[2px]"
+                }`}
+              />
+            </button>
+          </div>
+        ) : null}
+
+        {status === "granted" ? (
+          <div className="px-page-margin py-md flex items-center justify-between gap-md">
+            <span className="font-body text-body-md text-on-surface-secondary text-pretty">
+              {canUsePush && prefs.pushEnabled
+                ? "Envia um push pelo servidor para todos os seus aparelhos inscritos."
+                : "Mostra uma notificação local para conferir se este aparelho exibe lembretes."}
+            </span>
+            <button
+              type="button"
+              disabled={busyPush !== null}
+              onClick={() => void handleTest()}
+              className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium shrink-0 transition-colors duration-120 ease-out hover:bg-surface-subtle disabled:opacity-45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Send className="w-4 h-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
+              <span>{busyPush === "test" ? "Enviando..." : "Enviar teste"}</span>
+            </button>
+          </div>
+        ) : null}
 
         {env.badgeApi ? (
           <div className="px-page-margin py-md flex items-center justify-between gap-md">

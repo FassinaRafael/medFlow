@@ -283,3 +283,27 @@ CREATE POLICY "Authenticated users insert own logs" ON public.app_logs
 CREATE POLICY "Anon users insert anonymous logs" ON public.app_logs
   FOR INSERT TO anon
   WITH CHECK (user_id IS NULL);
+
+-- Web Push subscriptions (one row per device/browser; reminders phase 2)
+CREATE TABLE IF NOT EXISTS public.push_subscriptions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  endpoint text NOT NULL UNIQUE CHECK (char_length(endpoint) <= 1000),
+  p256dh text NOT NULL CHECK (char_length(p256dh) <= 200),
+  auth text NOT NULL CHECK (char_length(auth) <= 100),
+  platform text NOT NULL DEFAULT 'desktop' CHECK (platform IN ('ios', 'android', 'desktop')),
+  timezone text NOT NULL DEFAULT 'America/Sao_Paulo' CHECK (char_length(timezone) <= 64),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  last_success_at timestamptz NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON public.push_subscriptions(user_id);
+
+ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users manage own push subscriptions" ON public.push_subscriptions;
+CREATE POLICY "Users manage own push subscriptions" ON public.push_subscriptions
+  FOR ALL TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);

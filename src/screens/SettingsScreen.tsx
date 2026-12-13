@@ -226,6 +226,8 @@ export function SettingsScreen({
             prefs={reminderPrefs}
             onChangePrefs={onChangeReminderPrefs}
             pendingReviewsCount={pendingReviewsCount}
+            userId={user?.id ?? null}
+            onOpenAuth={onOpenAuth}
             onNotify={onNotify}
           />
         ) : null}

@@ -142,9 +142,11 @@ export const REMINDER_PREFS_KEY = "medflow_reminders_v1";
 
 export interface ReminderPrefs {
   badgeEnabled: boolean;
+  /** User opted in to push reminders on this device. */
+  pushEnabled: boolean;
 }
 
-export const DEFAULT_REMINDER_PREFS: ReminderPrefs = { badgeEnabled: true };
+export const DEFAULT_REMINDER_PREFS: ReminderPrefs = { badgeEnabled: true, pushEnabled: false };
 
 function getSafeStorage(): Storage | null {
   try {
@@ -160,8 +162,14 @@ export function readReminderPrefs(storage: Storage | null = getSafeStorage()): R
     const raw = storage.getItem(REMINDER_PREFS_KEY);
     if (!raw) return DEFAULT_REMINDER_PREFS;
     const parsed: unknown = JSON.parse(raw);
-    if (parsed && typeof parsed === "object" && typeof (parsed as ReminderPrefs).badgeEnabled === "boolean") {
-      return { badgeEnabled: (parsed as ReminderPrefs).badgeEnabled };
+    if (parsed && typeof parsed === "object") {
+      const record = parsed as Partial<Record<keyof ReminderPrefs, unknown>>;
+      return {
+        badgeEnabled:
+          typeof record.badgeEnabled === "boolean" ? record.badgeEnabled : DEFAULT_REMINDER_PREFS.badgeEnabled,
+        pushEnabled:
+          typeof record.pushEnabled === "boolean" ? record.pushEnabled : DEFAULT_REMINDER_PREFS.pushEnabled,
+      };
     }
   } catch {
     // Corrupted value: fall back to defaults.
