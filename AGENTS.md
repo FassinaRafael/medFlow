@@ -69,7 +69,7 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 | Review streak (main metric of the Progresso view) | `src/lib/reviewStreakEngine.ts` |
 | Attendance stats | `src/lib/attendanceEngine.ts` |
 | Daily digest (exams ≤7d, absence limits, overdue reviews) + pt-BR copy reusable for notifications | `src/lib/reminderEngine.ts` |
-| Today screen alerts: "Atenção hoje" items (no overdue reviews) + dismissal for the day unless new/worse (`digestDismissal.ts`); one guide banner at a time, planner window from an empty timeline, review counts copy (`todayScreenEngine.ts`). Today reads `now` from App's `useNow()` | `src/lib/digestDismissal.ts`, `src/lib/todayScreenEngine.ts` |
+| Today screen alerts: "Atenção hoje" items (no overdue reviews) + dismissal for the day unless new/worse (`digestDismissal.ts`); one guide banner at a time, planner window from an empty timeline (skips the day's classes, e.g. the practice), review counts copy (`todayScreenEngine.ts`). Today reads `now` from App's `useNow()` (ticks on each full minute and on resume; the Grade's selected day follows a midnight crossing) | `src/lib/digestDismissal.ts`, `src/lib/todayScreenEngine.ts` |
 | Notification permission, iOS/standalone detection, app badge, reminder prefs | `src/lib/notificationSupport.ts` |
 | Service worker (precache, SPA fallback, push display, notification click) | `src/sw.ts` |
 | Push payload contract, deep link `?tab=`, VAPID key decoding | `src/lib/pushPayload.ts` |

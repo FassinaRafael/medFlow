@@ -269,8 +269,11 @@ export function TodayScreen({
   const isPastBlock = (endTime: string): boolean =>
     isTimelineBlockPast(endTime, currentMinutes, timelineDateKey === todayKey);
 
-  /** Planner from an empty timeline: next quarter hour today, morning on a previewed Monday. */
-  const suggestedWindow = suggestPlannerWindow(timelineDateKey === todayKey ? currentMinutes : 0);
+  /** Planner from an empty timeline: next free quarter hour today (around the practice), morning on a previewed Monday. */
+  const suggestedWindow = suggestPlannerWindow(
+    timelineDateKey === todayKey ? currentMinutes : 0,
+    dayClasses,
+  );
   const openSuggestedPlanner = (initialMode?: "focus") => {
     if (!suggestedWindow) return;
     const { startTime, endTime } = suggestedWindow;

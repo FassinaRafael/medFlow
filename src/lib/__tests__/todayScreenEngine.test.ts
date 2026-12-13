@@ -53,6 +53,28 @@ describe("suggestPlannerWindow", () => {
     expect(suggestPlannerWindow(23 * 60 + 40)).toBeNull();
     expect(suggestPlannerWindow(23 * 60 + 50)).toBeNull();
   });
+
+  it("skips past a class taking the suggested start", () => {
+    const busy = [{ startTime: "13:30", endTime: "17:20" }];
+    expect(suggestPlannerWindow(14 * 60, busy)).toEqual({ startTime: "17:30", endTime: "19:30" });
+  });
+
+  it("ends the window when the next class starts", () => {
+    const busy = [{ startTime: "09:00", endTime: "12:00" }];
+    expect(suggestPlannerWindow(7 * 60, busy)).toEqual({ startTime: "08:00", endTime: "09:00" });
+  });
+
+  it("looks for the next gap when one is too short", () => {
+    const busy = [
+      { startTime: "08:10", endTime: "12:00" },
+      { startTime: "13:00", endTime: "14:00" },
+    ];
+    expect(suggestPlannerWindow(7 * 60, busy)).toEqual({ startTime: "12:00", endTime: "13:00" });
+  });
+
+  it("offers no window when classes fill the rest of the day", () => {
+    expect(suggestPlannerWindow(20 * 60, [{ startTime: "19:00", endTime: "23:59" }])).toBeNull();
+  });
 });
 
 describe("isTimelineBlockPast", () => {

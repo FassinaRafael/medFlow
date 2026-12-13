@@ -28,17 +28,39 @@ const EARLIEST_START = 8 * 60;
 const LATEST_END = 23 * 60 + 45;
 const SUGGESTED_LENGTH = 120;
 
+const MIN_SUGGESTED_LENGTH = 30;
+
+const ceilToQuarter = (minutes: number): number => Math.ceil(minutes / 15) * 15;
+
 /**
  * Planner window offered from an empty timeline: next quarter hour (not before
- * 08:00), up to two hours, ending by 23:45. `null` once the day is over.
+ * 08:00), up to two hours, ending by 23:45. Classes of the day (e.g. the
+ * practice shown above the timeline) are skipped, and gaps under 30 min before
+ * a class are passed over. `null` when no gap is left.
  */
 export function suggestPlannerWindow(
   currentMinutes: number,
+  busy: ReadonlyArray<{ startTime: string; endTime: string }> = [],
 ): { startTime: string; endTime: string } | null {
-  const start = Math.max(EARLIEST_START, Math.ceil(currentMinutes / 15) * 15);
-  const end = Math.min(LATEST_END, start + SUGGESTED_LENGTH);
-  if (end <= start) return null;
-  return { startTime: minutesToTime(start), endTime: minutesToTime(end) };
+  const intervals = busy
+    .map((b) => ({ start: timeToMinutes(b.startTime), end: timeToMinutes(b.endTime) }))
+    .sort((a, b) => a.start - b.start);
+  let start = Math.max(EARLIEST_START, ceilToQuarter(currentMinutes));
+  for (;;) {
+    const blocking = intervals.find((i) => i.start <= start && i.end > start);
+    if (blocking) {
+      start = ceilToQuarter(blocking.end);
+      continue;
+    }
+    const nextStart = intervals.find((i) => i.start > start)?.start ?? Infinity;
+    const end = Math.min(LATEST_END, start + SUGGESTED_LENGTH, nextStart);
+    if (end === nextStart && end - start < MIN_SUGGESTED_LENGTH) {
+      start = nextStart;
+      continue;
+    }
+    if (end <= start) return null;
+    return { startTime: minutesToTime(start), endTime: minutesToTime(end) };
+  }
 }
 
 export function isTimelineBlockPast(
