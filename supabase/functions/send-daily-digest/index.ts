@@ -149,7 +149,8 @@ Deno.serve(async (req) => {
           await webpush.sendNotification(
             { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
             payload,
-            { TTL: 6 * 60 * 60, urgency: "normal" },
+            // "high" so Android Doze does not hold it until the screen turns on; every push is user-visible.
+            { TTL: 6 * 60 * 60, urgency: "high" },
           );
           delivered += 1;
           await admin.from("push_subscriptions").update({ last_success_at: new Date().toISOString() }).eq("id", sub.id);
