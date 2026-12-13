@@ -24,11 +24,17 @@ export function CompletionTimingChip({ review }: { review: SpacedReview }) {
 
 interface CompletedReviewsGroupProps {
   count: number;
+  /** Header text before the count. Defaults to "Concluídas hoje". */
+  label?: string;
   children: ReactNode;
 }
 
-/** Collapsible "Concluídas hoje (N)" group, closed by default. */
-export function CompletedReviewsGroup({ count, children }: CompletedReviewsGroupProps) {
+/** Collapsible "<label> (N)" group of finished reviews, closed by default. */
+export function CompletedReviewsGroup({
+  count,
+  label = "Concluídas hoje",
+  children,
+}: CompletedReviewsGroupProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   if (count === 0) return null;
@@ -49,7 +55,9 @@ export function CompletedReviewsGroup({ count, children }: CompletedReviewsGroup
           strokeWidth={1.75}
           aria-hidden="true"
         />
-        <span className="tabular-nums">Concluídas hoje ({count})</span>
+        <span className="tabular-nums">
+          {label} ({count})
+        </span>
       </button>
       <AnimatePresence initial={false}>
         {open ? (

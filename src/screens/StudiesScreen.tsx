@@ -99,7 +99,10 @@ export function StudiesScreen({
     onRateReview && ratingPromptReviewIds ? ratingPromptReviewIds : new Set<string>(),
   );
   const upcomingWeekReviews = getUpcomingWeekReviews(reviews, todayKey, 7);
-  const upcomingPendingCount = upcomingWeekReviews.filter((r) => r.completedAt === null).length;
+  // Reviews already done ahead of time leave the main list and go to a collapsed group.
+  const upcomingPendingReviews = upcomingWeekReviews.filter((r) => r.completedAt === null);
+  const upcomingDoneEarlyReviews = upcomingWeekReviews.filter((r) => r.completedAt !== null);
+  const upcomingPendingCount = upcomingPendingReviews.length;
 
   const SHORT_ISO_WEEKDAY = ["", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"] as const;
 
@@ -610,9 +613,21 @@ export function StudiesScreen({
                 </span>
               </div>
 
-              <div className="flex flex-col gap-sm">
-                {upcomingWeekReviews.map((review) => renderReviewCard(review, "week"))}
-              </div>
+              {upcomingPendingReviews.length > 0 ? (
+                <div className="flex flex-col gap-sm">
+                  {upcomingPendingReviews.map((review) => renderReviewCard(review, "week"))}
+                </div>
+              ) : (
+                <p className="font-body text-body-md text-on-surface-secondary">
+                  Nada pendente nos próximos 7 dias.
+                </p>
+              )}
+
+              <CompletedReviewsGroup label="Já adiantadas" count={upcomingDoneEarlyReviews.length}>
+                <div className="flex flex-col gap-sm">
+                  {upcomingDoneEarlyReviews.map((review) => renderReviewCard(review, "done"))}
+                </div>
+              </CompletedReviewsGroup>
             </section>
           ) : null}
           </div>
