@@ -27,7 +27,6 @@ import type {
   SpacedReview,
   StudyTopic,
   Subject,
-  WeekParity,
 } from "../types/domain";
 
 interface MonthlyScheduleViewProps {
@@ -44,7 +43,7 @@ interface MonthlyScheduleViewProps {
   onOpenExamModal: (exam: Exam) => void;
   onPlanExamPrep: (exam: Exam) => void;
   onOpenWindowPlanner?: (context: FreeWindowContext) => void;
-  onJumpToWeekDay?: (dayOfWeek: DayOfWeek, weekParity: WeekParity) => void;
+  onJumpToWeekDay?: (dayOfWeek: DayOfWeek, dateKey: string) => void;
   onToggleReview?: (reviewId: string) => void;
   onScheduleReviewInWindow?: (review: SpacedReview) => Promise<void>;
 }
@@ -353,7 +352,7 @@ export function MonthlyScheduleView({
                 <button
                   type="button"
                   onClick={() =>
-                    onJumpToWeekDay(selectedDay.dayOfWeek as DayOfWeek, selectedDay.weekParity)
+                    onJumpToWeekDay(selectedDay.dayOfWeek as DayOfWeek, selectedDay.dateKey)
                   }
                   className="inline-flex items-center gap-xs px-sm py-xs min-h-[34px] rounded-md bg-surface-subtle border border-outline font-label text-label-sm text-primary hover:bg-primary-container transition-colors"
                 >

@@ -5,6 +5,8 @@ import {
   CalendarPlus,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Layers,
   Lock,
   MapPin,
@@ -23,7 +25,6 @@ import {
   isFortnightlyClass,
 } from "../lib/classCardStyles";
 import {
-  addDays,
   formatShortPtDate,
   getIsoWeekday,
   getWeekdayName,
@@ -33,10 +34,14 @@ import {
 } from "../lib/dateUtils";
 import {
   computeNowLineOffset,
+  computeWeekOffsetForDate,
+  formatWeekRangeLabel,
   getDayOfMonth,
   groupExamsByDateKey,
   isSessionPast,
+  resolveViewedWeek,
 } from "../lib/weekGridEngine";
+import { useAnyPanelOpen } from "../lib/openPanels";
 import {
   buildMobileShiftTimeline,
   computeDesktopTimeGrid,
@@ -45,10 +50,7 @@ import {
   getBlocksForWindow,
   isBlockCompletedOnDate,
 } from "../lib/freeWindowEngine";
-import {
-  computeWeekParity,
-  computeWeeklySummary,
-} from "../lib/scheduleEngine";
+import { computeWeeklySummary } from "../lib/scheduleEngine";
 import type {
   ClassSession,
   DayOfWeek,
@@ -92,6 +94,101 @@ interface ScheduleScreenProps {
   onCreateSemester?: () => void;
   onStartImport?: () => void;
   onShareSchedule?: () => Promise<void>;
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    target.tagName === "INPUT" ||
+    target.tagName === "TEXTAREA" ||
+    target.tagName === "SELECT"
+  );
+}
+
+interface WeekNavigatorProps {
+  rangeLabel: string;
+  parityLabel: string;
+  isAnchorWeek: boolean;
+  onPrevious: () => void;
+  onNext: () => void;
+  onToday: () => void;
+  layout: "toolbar" | "bar";
+}
+
+/** "Hoje ‹ ›" week navigation; `bar` is the full-width mobile variant with the range label. */
+function WeekNavigator({
+  rangeLabel,
+  parityLabel,
+  isAnchorWeek,
+  onPrevious,
+  onNext,
+  onToday,
+  layout,
+}: WeekNavigatorProps) {
+  const iconButton =
+    "inline-flex items-center justify-center w-10 h-10 lg:w-9 lg:h-9 shrink-0 bg-surface-card text-on-surface-secondary border border-outline rounded-md transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+  const todayButton = (
+    <button
+      type="button"
+      onClick={onToday}
+      disabled={isAnchorWeek}
+      aria-label="Hoje: voltar para a semana atual"
+      aria-keyshortcuts="T"
+      title="Ir para a semana atual (T)"
+      className="inline-flex items-center px-md min-h-[40px] lg:min-h-[36px] shrink-0 bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-surface-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+    >
+      Hoje
+    </button>
+  );
+  const previous = (
+    <button
+      type="button"
+      onClick={onPrevious}
+      aria-label="Semana anterior"
+      aria-keyshortcuts="ArrowLeft"
+      title="Semana anterior (←)"
+      className={iconButton}
+    >
+      <ChevronLeft className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+    </button>
+  );
+  const next = (
+    <button
+      type="button"
+      onClick={onNext}
+      aria-label="Próxima semana"
+      aria-keyshortcuts="ArrowRight"
+      title="Próxima semana (→)"
+      className={iconButton}
+    >
+      <ChevronRight className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+    </button>
+  );
+
+  if (layout === "toolbar") {
+    return (
+      <nav aria-label="Navegação semanal" className="flex items-center gap-xs">
+        {todayButton}
+        {previous}
+        {next}
+      </nav>
+    );
+  }
+
+  return (
+    <nav aria-label="Navegação semanal" className="flex items-center gap-sm">
+      {previous}
+      <div className="flex-1 min-w-0 flex flex-col items-center" aria-live="polite">
+        <span className="font-title text-title-md text-on-surface tabular-nums truncate">
+          {rangeLabel}
+        </span>
+        <span className="font-label text-label-sm text-on-surface-secondary">{parityLabel}</span>
+      </div>
+      {next}
+      {todayButton}
+    </nav>
+  );
 }
 
 interface ExamChipProps {
@@ -190,7 +287,8 @@ export function ScheduleScreen({
 }: ScheduleScreenProps) {
   const [semesterMenuOpen, setSemesterMenuOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"week" | "month">("week");
-  const [viewedWeekParity, setViewedWeekParity] = useState<WeekParity>(weekParity);
+  // Weeks away from the anchor week (current week, or next one on weekends).
+  const [weekOffset, setWeekOffset] = useState(0);
   // Direction of the last day change (1 = forward, -1 = back) for the mobile day crossfade.
   const prevDayRef = useRef(selectedDay);
   const dayDirection = selectedDay >= prevDayRef.current ? 1 : -1;
@@ -201,30 +299,26 @@ export function ScheduleScreen({
   const semesterMenuRef = useDismissable<HTMLDivElement>(semesterMenuOpen, closeSemesterMenu);
 
   useEffect(() => {
-    setViewedWeekParity(weekParity);
-  }, [selectedSemester?.id, weekParity]);
+    setWeekOffset(0);
+  }, [selectedSemester?.id]);
 
   const now = useNow();
   const isDesktop = useIsDesktop();
+  const anyPanelOpen = useAnyPanelOpen();
   const todayKey = toDateKey(now);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
-  const currentIsoDay = getIsoWeekday(now);
   const hasSemester = Boolean(selectedSemester);
   const isArchived = selectedSemester?.isArchived ?? false;
-  const baseParity = selectedSemester
-    ? computeWeekParity(todayKey, selectedSemester.weekAStartDate)
-    : viewedWeekParity;
-  // On weekends the relevant week is the upcoming one (whose parity is inverted)
-  const isWeekendToday = currentIsoDay > 5;
-  const getDateKeyForDay = (day: DayOfWeek): string => {
-    if (isWeekendToday) {
-      const nextMondayOffset = 8 - currentIsoDay;
-      const nextWeekParity = baseParity === "week_a" ? "week_b" : "week_a";
-      const extraWeek = viewedWeekParity === nextWeekParity ? 0 : 7;
-      return addDays(todayKey, nextMondayOffset + (day - 1) + extraWeek);
-    }
-    const extraWeek = viewedWeekParity !== baseParity ? 7 : 0;
-    return addDays(todayKey, day - currentIsoDay + extraWeek);
+  // The parity is a consequence of the date: weeks alternate from today's week.
+  const viewedWeek = resolveViewedWeek(todayKey, weekParity, weekOffset);
+  const viewedWeekParity = viewedWeek.parity;
+  const weekRangeLabel = formatWeekRangeLabel(viewedWeek.mondayKey);
+  const getDateKeyForDay = (day: DayOfWeek): string => viewedWeek.dateKeys[day - 1];
+  const goToWeek = (offset: number) => setWeekOffset(offset);
+  const goToToday = () => {
+    setWeekOffset(0);
+    const todayIsoDay = getIsoWeekday(now);
+    if (todayIsoDay <= 5) onSelectDay(todayIsoDay as DayOfWeek);
   };
   const subjectMap = new Map(subjects.map((s) => [s.id, s]));
   const locationMap = new Map(locations.map((l) => [l.id, l]));
@@ -236,7 +330,7 @@ export function ScheduleScreen({
   const gridTotalHeight =
     (desktopGrid.gridEndHour - desktopGrid.gridStartHour) * DESKTOP_PIXELS_PER_HOUR;
 
-  const weekDateKeys = DAYS.map(getDateKeyForDay);
+  const weekDateKeys = viewedWeek.dateKeys;
   const examsByDate = groupExamsByDateKey(exams, weekDateKeys);
   const isTodayInView = weekDateKeys.includes(todayKey);
   const nowLineOffset = isTodayInView
@@ -253,7 +347,37 @@ export function ScheduleScreen({
     if (!isArchived) onOpenExamModal?.(exam);
   };
   const parityShortLabel = viewedWeekParity === "week_a" ? "Sem A" : "Sem B";
-  const otherParityLabel = viewedWeekParity === "week_a" ? "Semana B" : "Semana A";
+  const parityLongLabel = viewedWeekParity === "week_a" ? "Semana A" : "Semana B";
+
+  // Desktop shortcuts: T (today), ←/→ (previous/next week), N (new class).
+  const shortcutsEnabled = isDesktop && hasSemester && !anyPanelOpen && !semesterMenuOpen;
+  useEffect(() => {
+    if (!shortcutsEnabled) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      if (isEditableTarget(event.target)) return;
+      const key = event.key.toLowerCase();
+      if (key === "n" && !isArchived) {
+        event.preventDefault();
+        onOpenAddClass();
+        return;
+      }
+      if (viewMode !== "week") return;
+      if (key === "t") {
+        event.preventDefault();
+        setWeekOffset(0);
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        setWeekOffset((o) => o - 1);
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        setWeekOffset((o) => o + 1);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [shortcutsEnabled, viewMode, isArchived, onOpenAddClass]);
 
   // Bring the "now" line into view once per visit to the weekly grid (desktop only).
   const nowLineRef = useRef<HTMLDivElement>(null);
@@ -341,7 +465,12 @@ export function ScheduleScreen({
             {viewMode === "month" ? "Grade Mensal" : "Grade Semanal"}
           </h1>
           {selectedSemester ? (
-            <p className="font-label text-label-md text-on-surface-secondary tabular-nums">
+            <p className="font-label text-label-md text-on-surface-secondary tabular-nums" aria-live="polite">
+              {viewMode === "week" ? (
+                <>
+                  <span className="text-on-surface">{weekRangeLabel}</span> · {parityLongLabel} ·{" "}
+                </>
+              ) : null}
               Turma {selectedSemester.code} · {selectedSemester.subgroup}
             </p>
           ) : null}
@@ -387,20 +516,24 @@ export function ScheduleScreen({
             </button>
           </div>
 
-          {viewMode === "week" && viewedWeekParity !== weekParity ? (
-            <button
-              type="button"
-              onClick={() => setViewedWeekParity(weekParity)}
-              className="px-sm py-xs rounded-full bg-primary-container text-primary font-label text-label-sm hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              Ciclo atual: {weekParity === "week_a" ? "Sem A" : "Sem B"} · Voltar
-            </button>
+          {viewMode === "week" && hasSemester ? (
+            <WeekNavigator
+              layout="toolbar"
+              rangeLabel={weekRangeLabel}
+              parityLabel={parityLongLabel}
+              isAnchorWeek={viewedWeek.isAnchorWeek}
+              onPrevious={() => goToWeek(weekOffset - 1)}
+              onNext={() => goToWeek(weekOffset + 1)}
+              onToday={goToToday}
+            />
           ) : null}
 
           {hasSemester && !isArchived ? (
             <button
               type="button"
               onClick={onOpenAddClass}
+              aria-keyshortcuts="N"
+              title="Nova aula (N)"
               className="inline-flex items-center gap-xs px-md py-sm bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <Plus className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
@@ -527,8 +660,8 @@ export function ScheduleScreen({
             onOpenWindowPlanner={onOpenWindowPlanner}
             onToggleReview={onToggleReview}
             onScheduleReviewInWindow={onScheduleReviewInWindow}
-            onJumpToWeekDay={(day, parity) => {
-              setViewedWeekParity(parity);
+            onJumpToWeekDay={(day, dateKey) => {
+              setWeekOffset(computeWeekOffsetForDate(todayKey, dateKey));
               onSelectDay(day);
               setViewMode("week");
             }}
@@ -537,53 +670,15 @@ export function ScheduleScreen({
           <>
         {/* Mobile: Filtros de Semana A/B e Dia Único (< lg) */}
         <section aria-label="Filtros da grade semanal" className="lg:hidden flex flex-col gap-md">
-          {viewedWeekParity !== weekParity ? (
-            <button
-              type="button"
-              onClick={() => setViewedWeekParity(weekParity)}
-              className="self-start px-sm py-xs rounded-full bg-primary-container text-primary font-label text-label-sm hover:opacity-85"
-            >
-              Ciclo atual: {weekParity === "week_a" ? "Sem A" : "Sem B"} · Voltar
-            </button>
-          ) : null}
-          <div
-            role="tablist"
-            aria-label="Alternar semana"
-            className="grid grid-cols-2 p-xs bg-surface-subtle border border-outline rounded-md gap-xs"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewedWeekParity === "week_a"}
-              onClick={() => setViewedWeekParity("week_a")}
-              className={`relative isolate py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                viewedWeekParity === "week_a"
-                  ? "text-on-surface"
-                  : "text-on-surface-secondary hover:text-on-surface"
-              }`}
-            >
-              {viewedWeekParity === "week_a" ? (
-                <SlidingPill layoutId="schedule-seg-4" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
-              ) : null}
-              Semana A
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewedWeekParity === "week_b"}
-              onClick={() => setViewedWeekParity("week_b")}
-              className={`relative isolate py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                viewedWeekParity === "week_b"
-                  ? "text-on-surface"
-                  : "text-on-surface-secondary hover:text-on-surface"
-              }`}
-            >
-              {viewedWeekParity === "week_b" ? (
-                <SlidingPill layoutId="schedule-seg-4" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
-              ) : null}
-              Semana B
-            </button>
-          </div>
+          <WeekNavigator
+            layout="bar"
+            rangeLabel={weekRangeLabel}
+            parityLabel={parityLongLabel}
+            isAnchorWeek={viewedWeek.isAnchorWeek}
+            onPrevious={() => goToWeek(weekOffset - 1)}
+            onNext={() => goToWeek(weekOffset + 1)}
+            onToday={goToToday}
+          />
 
           <div role="tablist" aria-label="Dias da semana" className="grid grid-cols-5 gap-sm">
             {DAYS.map((day, idx) => {
@@ -654,7 +749,7 @@ export function ScheduleScreen({
           </div>
 
           <m.div
-            key={`${selectedDay}-${viewedWeekParity}`}
+            key={`${selectedDay}-${viewedWeek.mondayKey}`}
             className="min-w-0 flex flex-col gap-md"
             initial={{ opacity: 0, x: 12 * dayDirection }}
             animate={{ opacity: 1, x: 0 }}
@@ -898,21 +993,12 @@ export function ScheduleScreen({
           {/* Cabeçalho das Colunas: chip da semana + dia com data */}
           <div className="flex border-b border-outline">
             <div className="w-[56px] shrink-0 flex items-end justify-center pb-sm border-r border-outline/70 bg-surface">
-              <button
-                type="button"
-                onClick={() =>
-                  setViewedWeekParity(viewedWeekParity === "week_a" ? "week_b" : "week_a")
-                }
-                aria-label={`${viewedWeekParity === "week_a" ? "Semana A" : "Semana B"} em exibição. Alternar para ${otherParityLabel}`}
-                title={`Alternar para ${otherParityLabel}`}
-                className={`px-1.5 py-[2px] rounded-full border font-label text-[10px] leading-[13px] uppercase tracking-wider tabular-nums whitespace-nowrap transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                  viewedWeekParity === weekParity
-                    ? "bg-surface-card border-outline text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
-                    : "bg-primary-container border-primary/40 text-primary hover:opacity-85"
-                }`}
+              <span
+                title={parityLongLabel}
+                className="px-1.5 py-[2px] rounded-full border border-outline bg-surface-card font-label text-[10px] leading-[13px] text-on-surface-secondary uppercase tracking-wider whitespace-nowrap"
               >
                 {parityShortLabel}
-              </button>
+              </span>
             </div>
             <div className="flex-1 grid grid-cols-5 min-w-0">
               {DAYS.map((day, idx) => {
