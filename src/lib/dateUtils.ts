@@ -137,3 +137,9 @@ export function buildGoogleMapsSearchUrl(locationName: string, address?: string)
   const query = address && address.trim().length > 0 ? `${locationName}, ${address}` : locationName;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
+
+/** Milliseconds until the next multiple of `intervalMs` on the wall clock (e.g. the next full minute). */
+export function msUntilNextBoundary(date: Date, intervalMs: number): number {
+  const elapsed = date.getTime() % intervalMs;
+  return intervalMs - elapsed;
+}
