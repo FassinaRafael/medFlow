@@ -21,7 +21,6 @@ import {
   XCircle,
 } from "lucide-react";
 import type { User as AuthUser } from "@supabase/supabase-js";
-import { FreeBlockCategoryIcon } from "../components/FreeWindowPlannerSheet";
 import {
   computeSubjectAttendanceStats,
   describeAbsenceAllowance,
@@ -44,9 +43,7 @@ import {
 import {
   computeEnrichedDayTimeline,
   computeWindowOccupancy,
-  formatMinutesBrief,
   getBlocksForWindow,
-  isBlockCompletedOnDate,
 } from "../lib/freeWindowEngine";
 import {
   findNextPractice,
@@ -78,7 +75,16 @@ import { CompletedReviewsGroup, CompletionTimingChip } from "../components/Compl
 import { FADE, SPRING_SNAPPY } from "../lib/motion";
 import { TodayDigestBanner } from "../components/TodayDigestBanner";
 import type { DailyDigest } from "../lib/reminderEngine";
-import { pickGuideBanner } from "../lib/todayScreenEngine";
+import {
+  describeReviewCounts,
+  isTimelineBlockPast,
+  pickGuideBanner,
+  shouldShowAbsenceAllowance,
+  suggestPlannerWindow,
+} from "../lib/todayScreenEngine";
+import { countOverdueReviews } from "../lib/overdueReviewsEngine";
+import { OverdueReviewsCallout } from "../components/OverdueReviewsCallout";
+import { FreeWindowCard } from "../components/today/FreeWindowCard";
 interface TodayScreenProps {
   /** Current time from App (`useNow`), so the screen follows the clock. */
   now: Date;
@@ -162,6 +168,7 @@ export function TodayScreen({
   onRateReview,
   onRescheduleReview,
   onScheduleReviewInWindow,
+  onRedistributeOverdueReviews,
   onToggleFreeBlockCompleted,
   onOpenWindowPlanner,
   onNavigateToStudies,
@@ -259,6 +266,25 @@ export function TodayScreen({
   const timelineDateKey =
     isWeekend && previewMondayOnWeekend ? addDays(todayKey, 8 - isoWeekday) : todayKey;
 
+  const isPastBlock = (endTime: string): boolean =>
+    isTimelineBlockPast(endTime, currentMinutes, timelineDateKey === todayKey);
+
+  /** Planner from an empty timeline: next quarter hour today, morning on a previewed Monday. */
+  const openSuggestedPlanner = (initialMode?: "focus") => {
+    const { startTime, endTime } = suggestPlannerWindow(
+      timelineDateKey === todayKey ? currentMinutes : 0,
+    );
+    onOpenWindowPlanner({
+      dayOfWeek: effectiveDay ?? 1,
+      dateKey: timelineDateKey,
+      weekParity: effectiveParity,
+      startTime,
+      endTime,
+      shiftLabel: inferShiftLabel(startTime),
+      ...(initialMode ? { initialMode } : {}),
+    });
+  };
+
   const nextChecklistItems = nextPracticeLocation?.defaultChecklist ?? [];
   const nextChecklistTotal = nextChecklistItems.length;
   const nextChecklistState = nextPractice
@@ -279,10 +305,8 @@ export function TodayScreen({
   ) => {
     const attStatus = getAttendanceForOccurrence(classAttendance, cls.id, dateKey);
     const attStats = subject ? computeSubjectAttendanceStats(subject, classAttendance) : undefined;
-    // Neutral allowance only matters before attendance is marked; risk badges always show.
-    const showAllowance = Boolean(
-      attStats && (attStats.statusVariant !== "neutral" || attStatus === null),
-    );
+    // The allowance chip only shows when attendance is at risk.
+    const showAllowance = Boolean(attStats && shouldShowAbsenceAllowance(attStats.statusVariant));
     if (!attStatus && !showAllowance) return null;
 
     return (
@@ -329,6 +353,12 @@ export function TodayScreen({
     },
     onRateReview && ratingPromptReviewIds ? ratingPromptReviewIds : new Set<string>(),
   );
+
+  const overdueCount = countOverdueReviews(dueReviews, todayKey);
+  const hasPendingReviews = pendingReviewsCount > 0;
+  const reviewCountsLabel = describeReviewCounts(pendingReviewsCount, overdueCount);
+  const showRedistribute =
+    overdueCount >= 2 && Boolean(onRedistributeOverdueReviews) && !isReadOnly;
 
   const renderDueReviewItem = (review: SpacedReview, variant: "today" | "done") => {
     const topic = topicMap.get(review.topicId);
@@ -736,8 +766,8 @@ export function TodayScreen({
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-sm pt-xs">
-                      {nextPracticeLocation?.mapsUrl ? (
+                    {nextPracticeLocation?.mapsUrl ? (
+                      <div className="grid grid-cols-2 gap-sm pt-xs">
                         <a
                           href={nextPracticeLocation.mapsUrl}
                           target="_blank"
@@ -747,35 +777,45 @@ export function TodayScreen({
                           <Navigation className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                           <span>Abrir no Maps</span>
                         </a>
-                      ) : (
                         <button
                           type="button"
                           onClick={() =>
                             onOpenClassDetail(nextPractice.classSession, nextPracticeDateKey)
                           }
-                          className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium"
+                          className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium tabular-nums transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                         >
-                          <span>Ver detalhes</span>
+                          {nextChecklistTotal > 0 ? (
+                            <ListChecks
+                              className="w-3.5 h-3.5 text-primary shrink-0"
+                              strokeWidth={1.75}
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                          <span>
+                            {nextChecklistTotal > 0
+                              ? `Checklist (${nextChecklistChecked}/${nextChecklistTotal})`
+                              : "Ver detalhes"}
+                          </span>
                         </button>
-                      )}
-
+                      </div>
+                    ) : (
                       <button
                         type="button"
                         onClick={() =>
                           onOpenClassDetail(nextPractice.classSession, nextPracticeDateKey)
                         }
-                        className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium tabular-nums transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        className="w-full inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium tabular-nums transition-opacity duration-120 ease-out hover:opacity-90 active:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >
-                        <ListChecks
-                          className="w-3.5 h-3.5 text-primary shrink-0"
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                        />
+                        {nextChecklistTotal > 0 ? (
+                          <ListChecks className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                        ) : null}
                         <span>
-                          Checklist ({nextChecklistChecked}/{nextChecklistTotal})
+                          {nextChecklistTotal > 0
+                            ? `Detalhes e checklist (${nextChecklistChecked}/${nextChecklistTotal})`
+                            : "Ver detalhes"}
                         </span>
                       </button>
-                    </div>
+                    )}
                   </div>
                 </article>
               ) : (
@@ -863,26 +903,16 @@ export function TodayScreen({
                     {mobileTimeline.length === 0 ? (
                       <article className="bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex flex-col gap-sm">
                         <p className="font-body text-body-md text-on-surface-secondary">
-                          Nenhuma atividade restante agendada para hoje.
+                          {fullTimeline.length > 0 ? "Só a prática acima neste dia." : "Nenhuma aula neste dia."}
                         </p>
                         {!isReadOnly ? (
                           <button
                             type="button"
-                            onClick={() =>
-                              onOpenWindowPlanner({
-                                dayOfWeek: effectiveDay ?? 1,
-                                dateKey: timelineDateKey,
-                                weekParity: effectiveParity,
-                                startTime: "08:00",
-                                endTime: "12:00",
-                                shiftLabel: "MANHÃ",
-                                initialMode: "focus",
-                              })
-                            }
+                            onClick={() => openSuggestedPlanner("focus")}
                             className="self-start inline-flex items-center gap-xs px-md py-2 min-h-[40px] bg-surface-card border border-outline rounded-md font-label text-label-md text-primary hover:bg-surface-subtle"
                           >
                             <Play className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
-                            <span>Iniciar bloco de foco</span>
+                            <span>Planejar janela</span>
                           </button>
                         ) : null}
                       </article>
@@ -897,114 +927,36 @@ export function TodayScreen({
                             windowStart: block.startTime,
                             windowEnd: block.endTime,
                           });
-                          const occupancy = computeWindowOccupancy(
-                            block.startTime,
-                            block.endTime,
-                            plannedBlocks,
-                          );
-
                           return (
-                            <div key={block.id} className="grid grid-cols-[48px_minmax(0,1fr)] gap-md items-start">
-                              <div className="pt-xs flex flex-col items-end tabular-nums">
-                                <span className="font-label text-label-md text-on-surface">
-                                  {block.startTime}
-                                </span>
-                                <span className="font-label text-label-sm text-on-surface-secondary">
-                                  {block.endTime}
-                                </span>
-                              </div>
-
-                              <article className="min-w-0 overflow-hidden bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-md flex flex-col gap-sm">
-                                <div className="flex items-start justify-between gap-sm">
-                                  <div className="min-w-0 flex flex-wrap items-center gap-xs">
-                                    <span
-                                      role="status"
-                                      className="inline-flex items-center px-sm py-xs rounded-full bg-surface-card border border-outline text-on-surface-secondary font-label text-label-sm uppercase tracking-wider"
-                                    >
-                                      Janela Livre
-                                    </span>
-                                    {plannedBlocks.length > 0 && occupancy.freeMinutes > 0 ? (
-                                      <span className="font-label text-label-sm text-primary tabular-nums">
-                                        {formatMinutesBrief(occupancy.freeMinutes)} livres
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                  {!isReadOnly || plannedBlocks.length > 0 ? (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        onOpenWindowPlanner({
-                                          dayOfWeek: effectiveDay ?? 1,
-                                          dateKey: timelineDateKey,
-                                          weekParity: effectiveParity,
-                                          startTime: block.startTime,
-                                          endTime: block.endTime,
-                                          shiftLabel: inferShiftLabel(block.startTime),
-                                        })
-                                      }
-                                      className="shrink-0 inline-flex items-center gap-xs px-sm py-2 min-h-[40px] rounded-md bg-surface-card border border-outline font-label text-label-md text-primary transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                                    >
-                                      <Play className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                                      <span>{plannedBlocks.length > 0 ? "Gerenciar" : "Planejar"}</span>
-                                    </button>
-                                  ) : null}
-                                </div>
-
-                                {plannedBlocks.length > 0 ? (
-                                  <ul className="min-w-0 flex flex-col gap-xs">
-                                    {plannedBlocks.map((b) => {
-                                      const isDone = isBlockCompletedOnDate(b, timelineDateKey);
-                                      return (
-                                        <li key={b.id} className="min-w-0">
-                                          <button
-                                            type="button"
-                                            role="checkbox"
-                                            aria-checked={isDone}
-                                            disabled={isReadOnly}
-                                            onClick={() => {
-                                              if (!isReadOnly) {
-                                                onToggleFreeBlockCompleted(b.id, timelineDateKey);
-                                              }
-                                            }}
-                                            className="w-full min-w-0 overflow-hidden bg-surface-card border border-outline rounded-md px-sm py-xs min-h-[40px] flex items-center gap-xs text-left hover:bg-surface-subtle"
-                                          >
-                                            <span
-                                              className={`w-4 h-4 rounded-sm flex items-center justify-center shrink-0 ${
-                                                isDone
-                                                  ? "bg-primary border border-primary"
-                                                  : "bg-surface border border-outline-dashed"
-                                              }`}
-                                            >
-                                              <AnimatedCheck checked={isDone} className="w-3 h-3 text-on-primary" strokeWidth={1.75} />
-                                            </span>
-                                            <FreeBlockCategoryIcon
-                                              category={b.category}
-                                              className="w-3.5 h-3.5 text-primary shrink-0"
-                                            />
-                                            <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-                                              <span
-                                                className={`font-body text-body-md truncate ${
-                                                  isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
-                                                }`}
-                                              >
-                                                {b.title}
-                                              </span>
-                                              <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
-                                                {b.startTime} – {b.endTime}
-                                              </span>
-                                            </div>
-                                          </button>
-                                        </li>
-                                      );
-                                    })}
-                                  </ul>
-                                ) : (
-                                  <p className="font-body text-body-md text-on-surface text-pretty tabular-nums">
-                                    {block.label}
-                                  </p>
-                                )}
-                              </article>
-                            </div>
+                            <FreeWindowCard
+                              key={block.id}
+                              variant="mobile"
+                              startTime={block.startTime}
+                              endTime={block.endTime}
+                              durationMinutes={block.durationMinutes}
+                              label={block.label}
+                              plannedBlocks={plannedBlocks}
+                              freeMinutes={
+                                computeWindowOccupancy(block.startTime, block.endTime, plannedBlocks)
+                                  .freeMinutes
+                              }
+                              dateKey={timelineDateKey}
+                              isReadOnly={isReadOnly}
+                              isPast={isPastBlock(block.endTime)}
+                              onOpenPlanner={() =>
+                                onOpenWindowPlanner({
+                                  dayOfWeek: effectiveDay ?? 1,
+                                  dateKey: timelineDateKey,
+                                  weekParity: effectiveParity,
+                                  startTime: block.startTime,
+                                  endTime: block.endTime,
+                                  shiftLabel: inferShiftLabel(block.startTime),
+                                })
+                              }
+                              onToggleBlock={(blockId) =>
+                                onToggleFreeBlockCompleted(blockId, timelineDateKey)
+                              }
+                            />
                           );
                         }
 
@@ -1016,7 +968,7 @@ export function TodayScreen({
                         const prof = cls.professorOverride || subject?.professor || "A definir";
 
                         return (
-                          <div key={block.id} className="grid grid-cols-[48px_minmax(0,1fr)] gap-md items-start">
+                          <div key={block.id} className={`grid grid-cols-[48px_minmax(0,1fr)] gap-md items-start ${isPastBlock(cls.endTime) ? "opacity-60" : ""}`}>
                             <div className="pt-xs flex flex-col items-end tabular-nums">
                               <span className="font-label text-label-md text-on-surface">
                                 {cls.startTime}
@@ -1082,21 +1034,12 @@ export function TodayScreen({
                     {fullTimeline.length === 0 ? (
                       <article className="bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex items-center justify-between gap-md">
                         <p className="font-body text-body-md text-on-surface-secondary">
-                          Nenhuma aula agendada para este dia na semana selecionada.
+                          Nenhuma aula neste dia.
                         </p>
                         {!isReadOnly ? (
                           <button
                             type="button"
-                            onClick={() =>
-                              onOpenWindowPlanner({
-                                dayOfWeek: effectiveDay ?? 1,
-                                dateKey: timelineDateKey,
-                                weekParity: effectiveParity,
-                                startTime: "08:00",
-                                endTime: "12:00",
-                                shiftLabel: "MANHÃ",
-                              })
-                            }
+                            onClick={() => openSuggestedPlanner()}
                             className="shrink-0 inline-flex items-center gap-xs px-md py-sm bg-surface-card text-primary border border-outline rounded-md font-label text-body-medium hover:bg-surface-subtle"
                           >
                             <Play className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -1115,113 +1058,36 @@ export function TodayScreen({
                             windowStart: block.startTime,
                             windowEnd: block.endTime,
                           });
-                          const occupancy = computeWindowOccupancy(
-                            block.startTime,
-                            block.endTime,
-                            plannedBlocks,
-                          );
-
                           return (
-                            <div key={block.id} className="grid grid-cols-[96px_minmax(0,1fr)] gap-md items-start">
-                              <div className="pt-md flex flex-col items-end tabular-nums">
-                                <span className="font-label text-label-md text-on-surface">
-                                  {block.startTime} – {block.endTime}
-                                </span>
-                                <span className="font-label text-label-sm text-on-surface-secondary">
-                                  {formatCompactDuration(block.durationMinutes)}
-                                </span>
-                              </div>
-
-                              <article className="min-w-0 overflow-hidden bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex flex-col gap-sm">
-                                <div className="flex items-center justify-between gap-md">
-                                  <div className="min-w-0 flex flex-wrap items-center gap-xs">
-                                    <span
-                                      role="status"
-                                      className="inline-flex items-center px-sm py-xs rounded-full bg-surface-card border border-outline text-on-surface-secondary font-label text-label-sm uppercase tracking-wider"
-                                    >
-                                      Janela Livre
-                                    </span>
-                                    {plannedBlocks.length > 0 && occupancy.freeMinutes > 0 ? (
-                                      <span className="font-label text-label-sm text-primary tabular-nums">
-                                        {formatMinutesBrief(occupancy.freeMinutes)} livres restantes
-                                      </span>
-                                    ) : null}
-                                  </div>
-
-                                  {!isReadOnly || plannedBlocks.length > 0 ? (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        onOpenWindowPlanner({
-                                          dayOfWeek: effectiveDay ?? 1,
-                                          dateKey: timelineDateKey,
-                                          weekParity: effectiveParity,
-                                          startTime: block.startTime,
-                                          endTime: block.endTime,
-                                          shiftLabel: inferShiftLabel(block.startTime),
-                                        })
-                                      }
-                                      className="shrink-0 inline-flex items-center gap-xs px-md py-sm bg-surface-card text-primary border border-outline rounded-md font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                                    >
-                                      <Play className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                                      <span>{plannedBlocks.length > 0 ? "Gerenciar" : "Planejar"}</span>
-                                    </button>
-                                  ) : null}
-                                </div>
-
-                                {plannedBlocks.length > 0 ? (
-                                  <ul className="min-w-0 flex flex-col gap-xs">
-                                    {plannedBlocks.map((b) => {
-                                      const isDone = isBlockCompletedOnDate(b, timelineDateKey);
-                                      return (
-                                        <li key={b.id} className="min-w-0">
-                                          <button
-                                            type="button"
-                                            role="checkbox"
-                                            aria-checked={isDone}
-                                            disabled={isReadOnly}
-                                            onClick={() => {
-                                              if (!isReadOnly) {
-                                                onToggleFreeBlockCompleted(b.id, timelineDateKey);
-                                              }
-                                            }}
-                                            className="w-full min-w-0 bg-surface-card border border-outline rounded-md px-sm py-xs min-h-[40px] flex items-center gap-sm text-left hover:bg-surface-subtle"
-                                          >
-                                            <span
-                                              className={`w-4 h-4 rounded-sm flex items-center justify-center shrink-0 ${
-                                                isDone
-                                                  ? "bg-primary border border-primary"
-                                                  : "bg-surface border border-outline-dashed"
-                                              }`}
-                                            >
-                                              <AnimatedCheck checked={isDone} className="w-3 h-3 text-on-primary" strokeWidth={1.75} />
-                                            </span>
-                                            <FreeBlockCategoryIcon
-                                              category={b.category}
-                                              className="w-3.5 h-3.5 text-primary shrink-0"
-                                            />
-                                            <span className="font-label text-label-sm text-on-surface-secondary tabular-nums shrink-0">
-                                              {b.startTime} – {b.endTime}
-                                            </span>
-                                            <span
-                                              className={`min-w-0 flex-1 font-body text-body-medium truncate ${
-                                                isDone ? "line-through text-on-surface-secondary" : "text-on-surface"
-                                              }`}
-                                            >
-                                              {b.title}
-                                            </span>
-                                          </button>
-                                        </li>
-                                      );
-                                    })}
-                                  </ul>
-                                ) : (
-                                  <p className="font-body text-body-md text-on-surface tabular-nums">
-                                    {block.label}
-                                  </p>
-                                )}
-                              </article>
-                            </div>
+                            <FreeWindowCard
+                              key={block.id}
+                              variant="desktop"
+                              startTime={block.startTime}
+                              endTime={block.endTime}
+                              durationMinutes={block.durationMinutes}
+                              label={block.label}
+                              plannedBlocks={plannedBlocks}
+                              freeMinutes={
+                                computeWindowOccupancy(block.startTime, block.endTime, plannedBlocks)
+                                  .freeMinutes
+                              }
+                              dateKey={timelineDateKey}
+                              isReadOnly={isReadOnly}
+                              isPast={isPastBlock(block.endTime)}
+                              onOpenPlanner={() =>
+                                onOpenWindowPlanner({
+                                  dayOfWeek: effectiveDay ?? 1,
+                                  dateKey: timelineDateKey,
+                                  weekParity: effectiveParity,
+                                  startTime: block.startTime,
+                                  endTime: block.endTime,
+                                  shiftLabel: inferShiftLabel(block.startTime),
+                                })
+                              }
+                              onToggleBlock={(blockId) =>
+                                onToggleFreeBlockCompleted(blockId, timelineDateKey)
+                              }
+                            />
                           );
                         }
 
@@ -1241,7 +1107,7 @@ export function TodayScreen({
                             : "Teórica";
 
                         return (
-                          <div key={block.id} className="grid grid-cols-[96px_minmax(0,1fr)] gap-md items-start">
+                          <div key={block.id} className={`grid grid-cols-[96px_minmax(0,1fr)] gap-md items-start ${isPastBlock(cls.endTime) ? "opacity-60" : ""}`}>
                             <div className="pt-md flex flex-col items-end tabular-nums">
                               <span className="font-label text-label-md text-on-surface">
                                 {cls.startTime} – {cls.endTime}
@@ -1300,34 +1166,54 @@ export function TodayScreen({
             </section>
 
             {/* Mobile Footer Card: Revisões de Hoje (< lg) */}
-            <section aria-labelledby="section-reviews" className="lg:hidden">
+            <section aria-labelledby="section-reviews" className="lg:hidden flex flex-col gap-sm">
               <h2 id="section-reviews" className="sr-only">
                 Revisões de Hoje
               </h2>
               <button
                 type="button"
                 onClick={onNavigateToStudies}
-                className="w-full text-left bg-warning-container border border-outline rounded-lg px-page-margin py-md flex items-center justify-between gap-md transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className={`w-full text-left border border-outline rounded-lg px-page-margin py-md flex items-center justify-between gap-md transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  hasPendingReviews ? "bg-warning-container" : "bg-surface-card"
+                }`}
               >
                 <div className="flex items-center gap-md">
-                  <div className="w-8 h-8 rounded-md bg-surface-card border border-outline flex items-center justify-center text-warning shrink-0">
-                    <BellRing className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                  <div
+                    className={`w-8 h-8 rounded-md border border-outline flex items-center justify-center shrink-0 ${
+                      hasPendingReviews ? "bg-surface-card text-warning" : "bg-surface-subtle text-on-surface-secondary"
+                    }`}
+                  >
+                    {hasPendingReviews ? (
+                      <BellRing className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                    )}
                   </div>
                   <div className="flex flex-col">
-                    <span className="font-label text-label-sm text-warning uppercase tracking-wider">
+                    <span
+                      className={`font-label text-label-sm uppercase tracking-wider ${
+                        hasPendingReviews ? "text-warning" : "text-on-surface-secondary"
+                      }`}
+                    >
                       Revisões de Hoje
                     </span>
                     <span className="font-body text-body-medium text-on-surface tabular-nums">
-                      {pendingReviewsCount === 0
-                        ? "Nenhuma revisão espaçada pendente"
-                        : pendingReviewsCount === 1
-                          ? "1 revisão espaçada pendente"
-                          : `${pendingReviewsCount} revisões espaçadas pendentes`}
+                      {reviewCountsLabel}
                     </span>
                   </div>
                 </div>
-                <ArrowRight className="w-4 h-4 text-warning shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <ArrowRight
+                  className={`w-4 h-4 shrink-0 ${hasPendingReviews ? "text-warning" : "text-on-surface-secondary"}`}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
               </button>
+              {showRedistribute && onRedistributeOverdueReviews ? (
+                <OverdueReviewsCallout
+                  overdueCount={overdueCount}
+                  onRedistribute={onRedistributeOverdueReviews}
+                />
+              ) : null}
             </section>
 
             {/* Coluna Direita (35% no lg:): Painel Lateral Fixo de Ação */}
@@ -1337,16 +1223,18 @@ export function TodayScreen({
             >
               {/* Card 1: Próxima Prática & Checklist Expandido */}
               <article
-                className={`rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col shrink-0 ${getClassCardClasses(
-                  {
-                    isPractice: true,
-                    isFortnightly: isNextPracticeFortnightly,
-                    interactive: false,
-                    accentSide: "top",
-                  },
-                )}`}
+                className={`rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col shrink-0 ${
+                  nextPractice
+                    ? getClassCardClasses({
+                        isPractice: true,
+                        isFortnightly: isNextPracticeFortnightly,
+                        interactive: false,
+                        accentSide: "top",
+                      })
+                    : "bg-surface-card border border-outline"
+                }`}
               >
-                {!isNextPracticeFortnightly ? (
+                {nextPractice && !isNextPracticeFortnightly ? (
                   <div className="w-full h-[3px] bg-practice" aria-hidden="true" />
                 ) : null}
                 {nextPractice ? (
@@ -1466,17 +1354,33 @@ export function TodayScreen({
               </article>
 
               {/* Card 2: Revisões de Hoje Acionáveis */}
-              <article className="bg-warning-container border border-outline rounded-lg p-page-margin flex flex-col gap-sm">
+              <article
+                className={`border border-outline rounded-lg p-page-margin flex flex-col gap-sm ${
+                  hasPendingReviews ? "bg-warning-container" : "bg-surface-card"
+                }`}
+              >
                 <div className="flex items-center justify-between gap-sm">
                   <div className="flex items-center gap-xs">
-                    <BellRing className="w-4 h-4 text-warning shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                    <BellRing
+                      className={`w-4 h-4 shrink-0 ${hasPendingReviews ? "text-warning" : "text-on-surface-secondary"}`}
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
                     <h2 className="font-title text-title-md text-on-surface">Revisões de Hoje</h2>
                   </div>
-                  <span className="font-label text-label-sm text-warning tabular-nums">
-                    {pendingReviewsCount}{" "}
-                    {pendingReviewsCount === 1 ? "pendente" : "pendentes"}
-                  </span>
+                  {hasPendingReviews ? (
+                    <span className="font-label text-label-sm text-warning tabular-nums">
+                      {reviewCountsLabel}
+                    </span>
+                  ) : null}
                 </div>
+
+                {showRedistribute && onRedistributeOverdueReviews ? (
+                  <OverdueReviewsCallout
+                    overdueCount={overdueCount}
+                    onRedistribute={onRedistributeOverdueReviews}
+                  />
+                ) : null}
 
                 {todayListReviews.length === 0 ? (
                   <div className="flex items-center justify-between gap-sm pt-xs">
