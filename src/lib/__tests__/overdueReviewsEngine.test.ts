@@ -42,18 +42,11 @@ describe("countOverdueReviews", () => {
 
 describe("planOverdueRedistribution", () => {
   it("returns no moves when nothing is overdue", () => {
-    expect(
-      planOverdueRedistribution(
-        [rev("a", today), rev("b", "2026-08-20")],
-        today,
-      ),
-    ).toEqual([]);
+    expect(planOverdueRedistribution([rev("a", today), rev("b", "2026-08-20")], today)).toEqual([]);
   });
 
   it("fills today first, then the following days, respecting the daily limit", () => {
-    const reviews = ["a", "b", "c", "d", "e"].map((id, i) =>
-      rev(id, `2026-08-0${i + 1}`),
-    );
+    const reviews = ["a", "b", "c", "d", "e"].map((id, i) => rev(id, `2026-08-0${i + 1}`));
     const moves = planOverdueRedistribution(reviews, today, { dailyLimit: 2 });
     expect(datesById(moves)).toEqual({
       a: "2026-08-12",
@@ -96,11 +89,7 @@ describe("planOverdueRedistribution", () => {
       rev("older-1", "2026-08-03", { intervalDays: 1 }),
     ];
     const moves = planOverdueRedistribution(reviews, today, { dailyLimit: 1 });
-    expect(moves.map((m) => m.reviewId)).toEqual([
-      "older-1",
-      "older-15",
-      "newer",
-    ]);
+    expect(moves.map((m) => m.reviewId)).toEqual(["older-1", "older-15", "newer"]);
     expect(datesById(moves)).toEqual({
       "older-1": "2026-08-12",
       "older-15": "2026-08-13",
@@ -121,11 +110,7 @@ describe("planOverdueRedistribution", () => {
         ["t-near", "2026-08-15"],
       ]),
     });
-    expect(moves.map((m) => m.reviewId)).toEqual([
-      "near-exam",
-      "far-exam",
-      "no-exam",
-    ]);
+    expect(moves.map((m) => m.reviewId)).toEqual(["near-exam", "far-exam", "no-exam"]);
   });
 
   it("never schedules two stages of the same topic on the same day", () => {
@@ -152,6 +137,43 @@ describe("planOverdueRedistribution", () => {
       "t-d7": "2026-08-12",
       "t-d15": "2026-08-13",
     });
+  });
+
+  it("pushes a later, not-overdue stage of the same topic past the moved overdue one", () => {
+    const reviews = [
+      // today and tomorrow are already full with other topics
+      rev("x1", today),
+      rev("x2", today),
+      rev("x3", today),
+      rev("y1", "2026-08-13"),
+      rev("y2", "2026-08-13"),
+      rev("y3", "2026-08-13"),
+      rev("t-d1", "2026-08-01", { topicId: "t", intervalDays: 1 }),
+      rev("t-d7", "2026-08-13", { topicId: "t", intervalDays: 7 }),
+      rev("t-d15", "2026-08-20", { topicId: "t", intervalDays: 15 }),
+    ];
+    const moves = planOverdueRedistribution(reviews, today);
+    const dates = datesById(moves);
+    expect(dates["t-d1"]).toBe("2026-08-14");
+    expect(dates["t-d7"]).toBe("2026-08-15");
+    // D+15 was already after the new D+7 date: left alone
+    expect(dates["t-d15"]).toBeUndefined();
+    expect(moves.find((m) => m.reviewId === "t-d7")?.fromDate).toBe("2026-08-13");
+  });
+
+  it("does not leave two stages of a topic on the same day when a later one is due today", () => {
+    const reviews = [
+      rev("t-d1", "2026-08-01", { topicId: "t", intervalDays: 1 }),
+      rev("t-d7", today, { topicId: "t", intervalDays: 7 }),
+    ];
+    const dates = datesById(planOverdueRedistribution(reviews, today));
+    expect(dates["t-d1"]).toBe(today);
+    expect(dates["t-d7"]).toBe("2026-08-13");
+  });
+
+  it("leaves topics without overdue reviews untouched", () => {
+    const reviews = [rev("a", "2026-08-01"), rev("b-d7", today, { topicId: "b", intervalDays: 7 })];
+    expect(planOverdueRedistribution(reviews, today).map((m) => m.reviewId)).toEqual(["a"]);
   });
 
   it("uses a gentle default daily limit", () => {

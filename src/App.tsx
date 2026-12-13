@@ -736,11 +736,14 @@ export function App() {
       if (moves.length === 0) return;
       await setReviewDueDates(moves.map((m) => ({ reviewId: m.reviewId, dueDate: m.toDate })));
 
-      const lastDate = moves.reduce((max, m) => (m.toDate > max ? m.toDate : max), todayKey);
-      const count = moves.length === 1 ? "1 revisão atrasada" : `${moves.length} revisões atrasadas`;
+      // Later stages pushed to keep the topic's order also move, but only overdue ones are reported.
+      const overdueMoves = moves.filter((m) => m.fromDate < todayKey);
+      const lastDate = overdueMoves.reduce((max, m) => (m.toDate > max ? m.toDate : max), todayKey);
+      const count =
+        overdueMoves.length === 1 ? "1 revisão atrasada" : `${overdueMoves.length} revisões atrasadas`;
       const span = lastDate === todayKey ? "para hoje" : `entre hoje e ${formatShortPtDate(lastDate)}`;
       showUndoToast(
-        `${count} distribuída${moves.length === 1 ? "" : "s"} ${span}.`,
+        `${count} distribuída${overdueMoves.length === 1 ? "" : "s"} ${span}.`,
         () => setReviewDueDates(moves.map((m) => ({ reviewId: m.reviewId, dueDate: m.fromDate }))),
         "Datas anteriores restauradas.",
       );
