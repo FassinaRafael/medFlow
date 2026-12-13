@@ -797,6 +797,7 @@ export function ScheduleScreen({
                         blocks={getWindowBlocks(day, dayDateKey, slot)}
                         topPx={topPx}
                         heightPx={heightPx}
+                        axisToPx={timeAxis.toPx}
                         enterStyle={enterDelay(slotIndex)}
                         isPast={slotPast}
                         dropState={isDropTarget ? "target" : acceptsDrop ? "accepting" : "idle"}
