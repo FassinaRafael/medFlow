@@ -157,10 +157,7 @@ export function RemindersSettingsSection({
   const badgeNeedsPermission = env.platform === "ios" && status !== "granted";
 
   return (
-    <section aria-labelledby="section-reminders" className="flex flex-col gap-sm">
-      <h2 id="section-reminders" className="font-title text-title-md text-on-surface">
-        Lembretes
-      </h2>
+    <section aria-label="Lembretes" className="flex flex-col gap-sm">
 
       <div className={`${CARD} divide-y divide-outline overflow-hidden`}>
         <div className="p-page-margin flex flex-col gap-md">

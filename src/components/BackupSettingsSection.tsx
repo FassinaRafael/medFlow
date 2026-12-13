@@ -8,6 +8,7 @@ import {
 } from "../lib/backupImport";
 import type { LocalSnapshot } from "../lib/cloudSync";
 import { formatErrorMessage } from "../lib/errorUtils";
+import { SETTINGS_CARD, SettingsGroup } from "./settings/SettingsPrimitives";
 
 interface BackupSettingsSectionProps {
   isSignedIn: boolean;
@@ -97,20 +98,11 @@ export function BackupSettingsSection({
   const exportedAt = pending ? formatExportedAt(pending.exportedAt) : null;
 
   return (
-    <section aria-labelledby="section-data" className="flex flex-col gap-sm">
-      <h2 id="section-data" className="font-title text-title-md text-on-surface">
-        Seus dados
-      </h2>
-
-      <div className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-page-margin flex flex-col gap-md">
-        <div className="flex flex-col gap-xs">
-          <h3 className="font-title text-title-md text-on-surface">Backup</h3>
-          <p className="font-body text-body-md text-on-surface-secondary text-pretty">
-            Exporte um arquivo JSON com períodos, aulas, provas, temas, revisões e anotações deste
-            aparelho. Guarde uma cópia, principalmente se você usa o app sem conta.
-          </p>
-        </div>
-
+    <SettingsGroup
+      title="Backup"
+      description="Arquivo JSON com períodos, aulas, provas, temas, revisões e anotações deste aparelho. Guarde uma cópia, principalmente se você usa o app sem conta."
+    >
+      <div className={`${SETTINGS_CARD} p-page-margin flex flex-col gap-md`}>
         <div className="flex flex-col sm:flex-row gap-sm">
           <button
             type="button"
@@ -187,6 +179,6 @@ export function BackupSettingsSection({
           </div>
         ) : null}
       </div>
-    </section>
+    </SettingsGroup>
   );
 }

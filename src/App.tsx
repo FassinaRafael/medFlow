@@ -21,6 +21,7 @@ import {
 } from "./lib/onboardingEngine";
 import { useGettingStartedPrefs } from "./lib/gettingStartedPrefs";
 import { buildBackupFileName, downloadJsonFile } from "./lib/backupExport";
+import type { SettingsSectionId } from "./lib/settingsSections";
 import { GettingStartedCard } from "./components/GettingStartedCard";
 import { SemesterModal } from "./components/SemesterModal";
 import { SidebarNav } from "./components/SidebarNav";
@@ -183,6 +184,14 @@ export function App() {
     typeof window === "undefined" ? "hoje" : (resolveTabFromUrl(window.location.href) ?? "hoje"),
   );
   const [overlay, setOverlay] = useState<AppOverlayView>("none");
+  const [settingsInitialSection, setSettingsInitialSection] = useState<
+    SettingsSectionId | undefined
+  >(undefined);
+  /** Opens "Ajustes e Gestão", optionally straight into one category. */
+  const openSettings = (section?: SettingsSectionId): void => {
+    setSettingsInitialSection(section);
+    setOverlay("settings");
+  };
   const [importReturnOverlay, setImportReturnOverlay] = useState<"none" | "settings">("settings");
   const [previewMondayOnWeekend, setPreviewMondayOnWeekend] = useState(false);
 
@@ -890,6 +899,8 @@ export function App() {
   };
 
   const openImportFrom = (origin: "none" | "settings"): void => {
+    // Coming back from the importer lands on the category that started it.
+    if (origin === "settings") setSettingsInitialSection("schedule");
     if (isSupabaseConfigured && !authUser) {
       pendingImportOriginRef.current = origin;
       openAuthModal("signup", "import");
@@ -1050,7 +1061,7 @@ export function App() {
           setOverlay("none");
           setActiveTab(tab);
         }}
-        onOpenSettings={() => setOverlay("settings")}
+        onOpenSettings={() => openSettings()}
         onOpenAuth={() => openAuthModal("login", "default")}
         user={authUser}
         syncState={syncState}
@@ -1105,6 +1116,7 @@ export function App() {
           />
         ) : overlay === "settings" ? (
           <SettingsScreen
+            initialSection={settingsInitialSection}
             semesters={semesters}
             locations={locations}
             user={authUser}
@@ -1212,7 +1224,7 @@ export function App() {
                 }}
                 onOpenWindowPlanner={(ctx) => setPlannerContext(ctx)}
                 onNavigateToStudies={() => setActiveTab("estudos")}
-                onNavigateToSettings={() => setOverlay("settings")}
+                onNavigateToSettings={() => openSettings("schedule")}
                 onStartImport={() => openImportFrom("none")}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 isDemo={isCurrentSemesterDemo}
@@ -1368,7 +1380,7 @@ export function App() {
               setOverlay("none");
               setActiveTab(tab);
             }}
-            onOpenSettings={() => setOverlay("settings")}
+            onOpenSettings={() => openSettings()}
             pendingReviewsCount={pendingReviewsCount}
           />
         ) : null}
