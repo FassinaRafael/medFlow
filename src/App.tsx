@@ -298,6 +298,12 @@ export function App() {
   const initialDay: DayOfWeek = isoDay >= 1 && isoDay <= 5 ? (isoDay as DayOfWeek) : 1;
 
   const [selectedScheduleDay, setSelectedScheduleDay] = useState<DayOfWeek>(initialDay);
+  // Crossing midnight with the app open: the Grade follows the new day, as on a fresh open.
+  const [scheduleDayKey, setScheduleDayKey] = useState(todayKey);
+  if (scheduleDayKey !== todayKey) {
+    setScheduleDayKey(todayKey);
+    setSelectedScheduleDay(initialDay);
+  }
   const [selectedSemesterId, setSelectedSemesterIdState] = useState<string | null>(
     readStoredSelectedSemesterId,
   );
