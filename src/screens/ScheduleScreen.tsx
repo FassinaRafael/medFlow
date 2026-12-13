@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { m } from "motion/react";
 import {
+  CalendarClock,
   CalendarPlus,
   Check,
   ChevronDown,
@@ -14,6 +15,8 @@ import {
 } from "lucide-react";
 import { FreeBlockCategoryIcon } from "../components/FreeWindowPlannerSheet";
 import { useDismissable } from "../hooks/useDismissable";
+import { useIsDesktop } from "../hooks/useMediaQuery";
+import { useNow } from "../hooks/useNow";
 import {
   getClassBadgeClasses,
   getClassCardClasses,
@@ -21,12 +24,19 @@ import {
 } from "../lib/classCardStyles";
 import {
   addDays,
+  formatShortPtDate,
   getIsoWeekday,
   getWeekdayName,
   getWeekdayShortLabel,
   timeToMinutes,
   toDateKey,
 } from "../lib/dateUtils";
+import {
+  computeNowLineOffset,
+  getDayOfMonth,
+  groupExamsByDateKey,
+  isSessionPast,
+} from "../lib/weekGridEngine";
 import {
   buildMobileShiftTimeline,
   computeDesktopTimeGrid,
@@ -84,6 +94,70 @@ interface ScheduleScreenProps {
   onShareSchedule?: () => Promise<void>;
 }
 
+interface ExamChipProps {
+  exam: Exam;
+  subjectName: string | undefined;
+  readOnly: boolean;
+  onOpen: (exam: Exam) => void;
+  size: "compact" | "comfortable";
+}
+
+/** Exam entry for the "Dia todo" row (desktop) and the selected day (mobile). */
+function ExamChip({ exam, subjectName, readOnly, onOpen, size }: ExamChipProps) {
+  const label = `${subjectName ?? "Disciplina"} — ${exam.title}`;
+  const meta = [exam.examTime, exam.room].filter(Boolean).join(" · ");
+  const compact = size === "compact";
+  const content = (
+    <>
+      <CalendarClock
+        className={`${compact ? "w-3 h-3" : "w-4 h-4"} shrink-0 text-warning`}
+        strokeWidth={1.75}
+        aria-hidden="true"
+      />
+      <span className="min-w-0 flex-1 flex flex-col">
+        <span
+          className={`truncate text-on-surface ${
+            compact ? "font-label text-[11px] leading-[14px]" : "font-body text-body-medium"
+          }`}
+        >
+          {label}
+        </span>
+        {meta ? (
+          <span
+            className={`truncate text-warning tabular-nums ${
+              compact ? "font-label text-[10px] leading-[13px]" : "font-label text-label-sm"
+            }`}
+          >
+            {meta}
+          </span>
+        ) : null}
+      </span>
+    </>
+  );
+  const base = `w-full min-w-0 flex items-center text-left bg-warning-container border border-warning/30 ${
+    compact ? "gap-1 rounded-sm px-1.5 py-1" : "gap-sm rounded-md px-md py-sm min-h-[44px]"
+  }`;
+
+  if (readOnly) {
+    return (
+      <div className={base} title={label}>
+        {content}
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(exam)}
+      title={label}
+      aria-label={`Prova: ${label}${meta ? `, ${meta}` : ""}`}
+      className={`${base} transition-[opacity,transform] duration-120 ease-out hover:opacity-85 active:scale-[0.99] motion-reduce:active:scale-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}
+    >
+      {content}
+    </button>
+  );
+}
+
 const DAYS: DayOfWeek[] = [1, 2, 3, 4, 5];
 const DESKTOP_PIXELS_PER_HOUR = 68;
 const DESKTOP_PX_PER_MIN = DESKTOP_PIXELS_PER_HOUR / 60;
@@ -130,8 +204,10 @@ export function ScheduleScreen({
     setViewedWeekParity(weekParity);
   }, [selectedSemester?.id, weekParity]);
 
-  const now = new Date();
+  const now = useNow();
+  const isDesktop = useIsDesktop();
   const todayKey = toDateKey(now);
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const currentIsoDay = getIsoWeekday(now);
   const hasSemester = Boolean(selectedSemester);
   const isArchived = selectedSemester?.isArchived ?? false;
@@ -159,6 +235,40 @@ export function ScheduleScreen({
   const gridStartMin = desktopGrid.gridStartHour * 60;
   const gridTotalHeight =
     (desktopGrid.gridEndHour - desktopGrid.gridStartHour) * DESKTOP_PIXELS_PER_HOUR;
+
+  const weekDateKeys = DAYS.map(getDateKeyForDay);
+  const examsByDate = groupExamsByDateKey(exams, weekDateKeys);
+  const isTodayInView = weekDateKeys.includes(todayKey);
+  const nowLineOffset = isTodayInView
+    ? computeNowLineOffset(
+        nowMinutes,
+        desktopGrid.gridStartHour,
+        desktopGrid.gridEndHour,
+        DESKTOP_PX_PER_MIN,
+      )
+    : null;
+  const isPast = (dateKey: string, endTime: string) =>
+    isSessionPast(dateKey, endTime, todayKey, nowMinutes);
+  const handleOpenExam = (exam: Exam) => {
+    if (!isArchived) onOpenExamModal?.(exam);
+  };
+  const parityShortLabel = viewedWeekParity === "week_a" ? "Sem A" : "Sem B";
+  const otherParityLabel = viewedWeekParity === "week_a" ? "Semana B" : "Semana A";
+
+  // Bring the "now" line into view once per visit to the weekly grid (desktop only).
+  const nowLineRef = useRef<HTMLDivElement>(null);
+  const hasAutoScrolledRef = useRef(false);
+  const showsNowLine = nowLineOffset !== null && viewMode === "week" && isDesktop;
+  useEffect(() => {
+    if (!showsNowLine || hasAutoScrolledRef.current) return;
+    const el = nowLineRef.current;
+    if (!el) return;
+    hasAutoScrolledRef.current = true;
+    const rect = el.getBoundingClientRect();
+    if (rect.top >= 0 && rect.bottom <= window.innerHeight) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
+  }, [showsNowLine]);
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -277,56 +387,14 @@ export function ScheduleScreen({
             </button>
           </div>
 
-          {viewMode === "week" ? (
-          <div className="flex items-center gap-xs">
-          {viewedWeekParity !== weekParity ? (
+          {viewMode === "week" && viewedWeekParity !== weekParity ? (
             <button
               type="button"
               onClick={() => setViewedWeekParity(weekParity)}
-              className="px-sm py-xs rounded-full bg-primary-container text-primary font-label text-label-sm hover:opacity-85"
+              className="px-sm py-xs rounded-full bg-primary-container text-primary font-label text-label-sm hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               Ciclo atual: {weekParity === "week_a" ? "Sem A" : "Sem B"} · Voltar
             </button>
-          ) : null}
-          <div
-            role="tablist"
-            aria-label="Alternar semana"
-            className="inline-flex p-xs bg-surface-subtle border border-outline rounded-md gap-xs"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewedWeekParity === "week_a"}
-              onClick={() => setViewedWeekParity("week_a")}
-              className={`relative isolate px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
-                viewedWeekParity === "week_a"
-                  ? "text-on-surface"
-                  : "text-on-surface-secondary hover:text-on-surface"
-              }`}
-            >
-              {viewedWeekParity === "week_a" ? (
-                <SlidingPill layoutId="schedule-seg-2" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
-              ) : null}
-              Semana A
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewedWeekParity === "week_b"}
-              onClick={() => setViewedWeekParity("week_b")}
-              className={`relative isolate px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
-                viewedWeekParity === "week_b"
-                  ? "text-on-surface"
-                  : "text-on-surface-secondary hover:text-on-surface"
-              }`}
-            >
-              {viewedWeekParity === "week_b" ? (
-                <SlidingPill layoutId="schedule-seg-2" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
-              ) : null}
-              Semana B
-            </button>
-          </div>
-          </div>
           ) : null}
 
           {hasSemester && !isArchived ? (
@@ -518,28 +586,51 @@ export function ScheduleScreen({
           </div>
 
           <div role="tablist" aria-label="Dias da semana" className="grid grid-cols-5 gap-sm">
-            {DAYS.map((day) => {
+            {DAYS.map((day, idx) => {
               const selected = selectedDay === day;
+              const dateKey = weekDateKeys[idx];
+              const isToday = dateKey === todayKey;
+              const hasExam = (examsByDate.get(dateKey)?.length ?? 0) > 0;
               return (
                 <button
                   key={day}
                   type="button"
                   role="tab"
                   aria-selected={selected}
+                  aria-label={`${getWeekdayName(day)}, ${formatShortPtDate(dateKey)}${isToday ? " (hoje)" : ""}${hasExam ? ", com prova" : ""}`}
                   onClick={() => onSelectDay(day)}
-                  className={`relative py-sm min-h-[40px] rounded-full font-label text-label-sm uppercase tracking-wider transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  className={`relative py-xs min-h-[52px] rounded-md flex flex-col items-center justify-center gap-[2px] transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                     selected
                       ? "z-10 border border-transparent text-on-primary"
-                      : "bg-surface-card border border-outline text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
+                      : isToday
+                        ? "bg-primary-container border border-primary/40 text-primary hover:bg-surface-subtle"
+                        : "bg-surface-card border border-outline text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
                   }`}
                 >
                   {selected ? (
                     <SlidingPill
                       layoutId="schedule-day-pill"
-                      className="-inset-px rounded-full bg-primary shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                      className="-inset-px rounded-md bg-primary shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
                     />
                   ) : null}
-                  <span className="relative">{getWeekdayShortLabel(day)}</span>
+                  <span className="relative font-label text-label-sm uppercase tracking-wider">
+                    {getWeekdayShortLabel(day)}
+                  </span>
+                  <span
+                    className={`relative font-title text-title-md tabular-nums ${
+                      selected ? "text-on-primary" : isToday ? "text-primary" : "text-on-surface"
+                    }`}
+                  >
+                    {getDayOfMonth(dateKey)}
+                  </span>
+                  {hasExam ? (
+                    <span
+                      className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${
+                        selected ? "bg-on-primary" : "bg-warning"
+                      }`}
+                      aria-hidden="true"
+                    />
+                  ) : null}
                 </button>
               );
             })}
@@ -551,6 +642,9 @@ export function ScheduleScreen({
           <div className="flex items-center justify-between">
             <h2 id="selected-day-heading" className="font-title text-title-md text-on-surface">
               {getWeekdayName(selectedDay)}
+              <span className="ml-sm font-label text-label-md text-on-surface-secondary tabular-nums">
+                {formatShortPtDate(getDateKeyForDay(selectedDay))}
+              </span>
             </h2>
             {selectedSemester ? (
               <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
@@ -566,6 +660,23 @@ export function ScheduleScreen({
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.18, ease: EASE_CLINICAL }}
           >
+            {(examsByDate.get(getDateKeyForDay(selectedDay)) ?? []).length > 0 ? (
+              <div className="min-w-0 flex flex-col gap-sm">
+                <span className="font-label text-label-sm text-on-surface-secondary uppercase tracking-wider">
+                  Dia todo
+                </span>
+                {(examsByDate.get(getDateKeyForDay(selectedDay)) ?? []).map((exam) => (
+                  <ExamChip
+                    key={exam.id}
+                    exam={exam}
+                    subjectName={subjectMap.get(exam.subjectId)?.name}
+                    readOnly={isArchived}
+                    onOpen={handleOpenExam}
+                    size="comfortable"
+                  />
+                ))}
+              </div>
+            ) : null}
             {mobileShiftSections.map((section) => (
               <div key={section.shift} className="min-w-0 flex flex-col gap-sm">
                 <span className="font-label text-label-sm text-on-surface-secondary uppercase tracking-wider">
@@ -595,7 +706,9 @@ export function ScheduleScreen({
                     return (
                       <article
                         key={slot.id}
-                        className="min-w-0 overflow-hidden bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex flex-col gap-md"
+                        className={`min-w-0 overflow-hidden bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-page-margin flex flex-col gap-md transition-opacity duration-120 ease-out ${
+                          isPast(mobileDateKey, slot.endTime) ? "opacity-60" : ""
+                        }`}
                       >
                         <div className="flex items-start justify-between gap-sm">
                           <div className="flex flex-col gap-xs">
@@ -711,7 +824,9 @@ export function ScheduleScreen({
                       key={cls.id}
                       type="button"
                       onClick={() => onOpenClassDetail(cls, getDateKeyForDay(cls.dayOfWeek))}
-                      className={`w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-[color,background-color,border-color,transform] duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
+                      className={`w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-[color,background-color,border-color,opacity,transform] duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                        isPast(getDateKeyForDay(cls.dayOfWeek), cls.endTime) ? "opacity-60" : ""
+                      } ${getClassCardClasses(
                         { isPractice, isFortnightly },
                       )}`}
                     >
@@ -779,30 +894,98 @@ export function ScheduleScreen({
 
         {/* iPad / Desktop: Grade Semanal por Horário de 5 Colunas (lg:) */}
         <section aria-label="Grade semanal completa por horário" className="hidden lg:flex flex-col gap-sm">
-          {/* Cabeçalho das Colunas */}
-          <div className="grid grid-cols-[56px_repeat(5,minmax(0,1fr))] gap-sm items-center">
-            <span className="text-right pr-2 font-label text-label-sm text-on-surface-secondary uppercase tracking-wider">
-              Horário
-            </span>
-            {DAYS.map((day) => {
-              const isToday = currentIsoDay === day;
-              return (
-                <div
-                  key={day}
-                  className={`text-center py-xs font-label text-label-sm uppercase tracking-wider ${
-                    isToday
-                      ? "rounded-full bg-primary-container text-primary"
-                      : "text-on-surface-secondary"
-                  }`}
-                >
-                  {getWeekdayName(day).replace("-feira", "")}
-                </div>
-              );
-            })}
+          <div className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col">
+          {/* Cabeçalho das Colunas: chip da semana + dia com data */}
+          <div className="flex border-b border-outline">
+            <div className="w-[56px] shrink-0 flex items-end justify-center pb-sm border-r border-outline/70 bg-surface">
+              <button
+                type="button"
+                onClick={() =>
+                  setViewedWeekParity(viewedWeekParity === "week_a" ? "week_b" : "week_a")
+                }
+                aria-label={`${viewedWeekParity === "week_a" ? "Semana A" : "Semana B"} em exibição. Alternar para ${otherParityLabel}`}
+                title={`Alternar para ${otherParityLabel}`}
+                className={`px-1.5 py-[2px] rounded-full border font-label text-[10px] leading-[13px] uppercase tracking-wider tabular-nums whitespace-nowrap transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  viewedWeekParity === weekParity
+                    ? "bg-surface-card border-outline text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
+                    : "bg-primary-container border-primary/40 text-primary hover:opacity-85"
+                }`}
+              >
+                {parityShortLabel}
+              </button>
+            </div>
+            <div className="flex-1 grid grid-cols-5 min-w-0">
+              {DAYS.map((day, idx) => {
+                const dateKey = weekDateKeys[idx];
+                const isToday = dateKey === todayKey;
+                return (
+                  <div
+                    key={day}
+                    className={`relative flex flex-col items-center gap-[2px] pt-sm pb-sm ${
+                      isToday ? "bg-primary-container/40" : ""
+                    }`}
+                  >
+                    <span
+                      className={`font-title text-[22px] leading-[26px] font-semibold tabular-nums ${
+                        isToday ? "text-primary" : "text-on-surface"
+                      }`}
+                    >
+                      {getDayOfMonth(dateKey)}
+                    </span>
+                    <span
+                      className={`font-label text-label-sm uppercase tracking-wider ${
+                        isToday ? "text-primary" : "text-on-surface-secondary"
+                      }`}
+                    >
+                      {getWeekdayShortLabel(day)}
+                      {isToday ? <span className="sr-only"> (hoje)</span> : null}
+                    </span>
+                    {isToday ? (
+                      <span
+                        className="absolute left-0 right-0 -bottom-px h-[2px] bg-primary"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Linha "Dia todo": provas da semana */}
+          <div className="flex border-b border-outline">
+            <div className="w-[56px] shrink-0 flex items-center justify-end pr-2 border-r border-outline/70 bg-surface font-label text-[10px] leading-[13px] text-on-surface-secondary text-right">
+              Dia todo
+            </div>
+            <div className="flex-1 grid grid-cols-5 divide-x divide-outline/60 min-w-0">
+              {DAYS.map((day, idx) => {
+                const dateKey = weekDateKeys[idx];
+                const dayExams = examsByDate.get(dateKey) ?? [];
+                return (
+                  <div
+                    key={day}
+                    className={`min-w-0 min-h-[36px] p-1 flex flex-col gap-1 ${
+                      dateKey === todayKey ? "bg-primary-container/40" : ""
+                    }`}
+                  >
+                    {dayExams.map((exam) => (
+                      <ExamChip
+                        key={exam.id}
+                        exam={exam}
+                        subjectName={subjectMap.get(exam.subjectId)?.name}
+                        readOnly={isArchived}
+                        onOpen={handleOpenExam}
+                        size="compact"
+                      />
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {/* Corpo da Grade por Horário */}
-          <div className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex">
+          <div className="flex">
             {/* Eixo de Horas à Esquerda */}
             <div
               className="w-[56px] shrink-0 relative bg-surface border-r border-outline/70 select-none"
@@ -817,6 +1000,15 @@ export function ScheduleScreen({
                   {String(hour).padStart(2, "0")}:00
                 </div>
               ))}
+              {nowLineOffset !== null ? (
+                <div
+                  className="absolute right-1 z-10 -translate-y-1/2 px-1 py-[1px] rounded-sm bg-primary text-on-primary font-label text-[10px] leading-[13px] tabular-nums"
+                  style={{ top: `${nowLineOffset}px` }}
+                  aria-hidden="true"
+                >
+                  {String(now.getHours()).padStart(2, "0")}:{String(now.getMinutes()).padStart(2, "0")}
+                </div>
+              ) : null}
             </div>
 
             {/* 5 Colunas dos Dias com Linhas Horizontais por Hora */}
@@ -824,8 +1016,14 @@ export function ScheduleScreen({
               className="flex-1 grid grid-cols-5 divide-x divide-outline/60 relative min-w-0"
               style={{ height: `${gridTotalHeight}px` }}
             >
-              {/* Linhas Horizontais Sutis de Hora em Hora */}
+              {/* Fundo da coluna de hoje + linhas horizontais sutis de hora em hora */}
               <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+                {isTodayInView ? (
+                  <div
+                    className="absolute inset-y-0 w-1/5 bg-primary-container/40"
+                    style={{ left: `${weekDateKeys.indexOf(todayKey) * 20}%` }}
+                  />
+                ) : null}
                 {desktopGrid.hours.slice(0, -1).map((hour, idx) =>
                   idx === 0 ? null : (
                     <div
@@ -843,6 +1041,19 @@ export function ScheduleScreen({
 
                 return (
                   <div key={day} className="relative h-full min-w-0">
+                    {/* Linha do horário atual */}
+                    {dayDateKey === todayKey && nowLineOffset !== null ? (
+                      <div
+                        ref={nowLineRef}
+                        role="img"
+                        aria-label={`Agora, ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`}
+                        className="pointer-events-none absolute left-0 right-0 z-20 h-0 border-t-2 border-primary"
+                        style={{ top: `${nowLineOffset}px` }}
+                      >
+                        <span className="absolute -left-[5px] -top-[6px] w-[10px] h-[10px] rounded-full bg-primary" />
+                      </div>
+                    ) : null}
+
                     {/* Janelas Livres da Coluna */}
                     {daySchedule.freeWindows.map((slot) => {
                       const slotStartMin = timeToMinutes(slot.startTime);
@@ -884,7 +1095,9 @@ export function ScheduleScreen({
                             })
                           }
                           style={{ top: `${topPx}px`, height: `${heightPx}px` }}
-                          className="absolute left-1.5 right-1.5 text-left bg-study-window-container/60 border border-dashed border-outline-dashed rounded-md p-2 flex flex-col justify-between gap-1 overflow-hidden transition-[color,background-color,border-color,transform] duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 hover:border-primary/50 hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          className={`absolute left-1.5 right-1.5 text-left bg-study-window-container/60 border border-dashed border-outline-dashed rounded-md p-2 flex flex-col justify-between gap-1 overflow-hidden transition-[color,background-color,border-color,opacity,transform] duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 hover:border-primary/50 hover:bg-surface-subtle hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                            isPast(dayDateKey, slot.endTime) ? "opacity-60" : ""
+                          }`}
                         >
                           {slotBlocks.length === 0 ? (
                             <>
@@ -980,7 +1193,9 @@ export function ScheduleScreen({
                           type="button"
                           onClick={() => onOpenClassDetail(cls, dayDateKey)}
                           style={{ top: `${topPx}px`, height: `${heightPx}px` }}
-                          className={`absolute left-1.5 right-1.5 text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-[color,background-color,border-color,transform] duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${getClassCardClasses(
+                          className={`absolute left-1.5 right-1.5 text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-[color,background-color,border-color,opacity,transform] duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                            isPast(dayDateKey, cls.endTime) && !isSelected ? "opacity-60 hover:opacity-100" : ""
+                          } ${getClassCardClasses(
                             { isPractice, isFortnightly, isSelected },
                           )}`}
                         >
@@ -1082,6 +1297,7 @@ export function ScheduleScreen({
                 );
               })}
             </div>
+          </div>
           </div>
         </section>
 
