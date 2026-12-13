@@ -4,6 +4,7 @@ import {
   DEFAULT_REMINDER_PREFS,
   detectReminderEnvironment,
   getTestCooldownSeconds,
+  LEGACY_DIGEST_DISMISS_KEY,
   readLastTestNotificationAt,
   TEST_NOTIFICATION_COOLDOWN_MS,
   writeLastTestNotificationAt,
@@ -141,6 +142,13 @@ describe("reminder prefs", () => {
     expect(readDismissedDigestSignature(storage)).toBeNull();
     writeDismissedDigestSignature("2026-08-17|rev:2", storage);
     expect(readDismissedDigestSignature(storage)).toBe("2026-08-17|rev:2");
+  });
+
+  it("drops the dismissal key left by older versions", () => {
+    const storage = memoryStorage();
+    storage.setItem(LEGACY_DIGEST_DISMISS_KEY, "2026-08-17|rev:2");
+    readDismissedDigestSignature(storage);
+    expect(storage.getItem(LEGACY_DIGEST_DISMISS_KEY)).toBeNull();
   });
 });
 
