@@ -1,9 +1,11 @@
 import { addDays, getIsoWeekday, parseDateKey, timeToMinutes, toDateKey } from "./dateUtils";
 import {
+  computeExamReadiness,
   getDaysUntilExam,
   getExamUrgencyVariant,
   isoTimestampToLocalDateKey,
   sortUpcomingExams,
+  type ExamReadiness,
 } from "./studyEngine";
 import type {
   Exam,
@@ -44,9 +46,8 @@ export interface ExamReadinessItem {
   exam: Exam;
   subjectName: string;
   daysLeft: number;
-  studiedCount: number;
-  targetCount: number;
-  percent: number;
+  /** Topic-by-topic spaced-review status up to the exam (same source as the exam card). */
+  readiness: ExamReadiness;
   urgencyVariant: "warning" | "theory" | "primary";
 }
 
@@ -252,25 +253,16 @@ export function computeWeeklyProgress(params: {
     totalDueCount > 0 ? Math.round((completedCount / totalDueCount) * 100) : 100;
 
   const subjectMap = new Map(subjects.map((s) => [s.id, s]));
-  const topicCountsBySubject = new Map<string, number>();
-  for (const topic of topics) {
-    topicCountsBySubject.set(topic.subjectId, (topicCountsBySubject.get(topic.subjectId) ?? 0) + 1);
-  }
 
   const upcomingExams = sortUpcomingExams(exams, todayKey);
   const examReadiness: ExamReadinessItem[] = upcomingExams.map((exam) => {
     const subject = subjectMap.get(exam.subjectId);
-    const studiedCount = topicCountsBySubject.get(exam.subjectId) ?? 0;
-    const targetCount = Math.max(1, subject?.targetTopicsCount ?? 10);
-    const percent = Math.min(100, Math.round((studiedCount / targetCount) * 100));
     const daysLeft = getDaysUntilExam(exam.examDate, todayKey);
     return {
       exam,
       subjectName: subject?.name ?? "Disciplina",
       daysLeft,
-      studiedCount,
-      targetCount,
-      percent,
+      readiness: computeExamReadiness(exam, topics, reviews, todayKey),
       urgencyVariant: getExamUrgencyVariant(daysLeft),
     };
   });

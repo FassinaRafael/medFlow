@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { getTopicMastery, summarizeSubjectMastery } from "../topicMastery";
+import {
+  getTopicMastery,
+  summarizeOverallMastery,
+  summarizeSubjectMastery,
+} from "../topicMastery";
 import type { SpacedReview, StudyTopic } from "../../types/domain";
 
 const topic = (id: string, subjectId = "sub"): StudyTopic => ({
@@ -85,6 +89,24 @@ describe("summarizeSubjectMastery", () => {
       masteredTopics: 0,
       percent: 0,
       masteredTopicIds: new Set(),
+    });
+  });
+});
+
+describe("summarizeOverallMastery", () => {
+  it("counts mastered topics and those mastered since a date", () => {
+    const topics = [topic("a"), topic("b", "sub-2"), topic("c")];
+    const reviews = [
+      rev("a", 1, done(2)),
+      rev("a", 15, done(10)),
+      rev("b", 1, done(2)),
+      rev("b", 15, done(18)),
+      rev("c", 1, null),
+    ];
+    expect(summarizeOverallMastery(topics, reviews, "2026-08-17")).toEqual({
+      totalTopics: 3,
+      masteredTopics: 2,
+      masteredSince: 1,
     });
   });
 });

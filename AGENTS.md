@@ -65,7 +65,8 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 | Undo for deletions (cascade snapshot + restore) | `src/db/deletionUndo.ts` |
 | Apply / undo a review rating | `src/db/reviewRating.ts` |
 | Monthly calendar, exam prep suggestions | `src/lib/examPrepEngine.ts` |
-| Weekly progress, focus goal | `src/lib/progressEngine.ts` |
+| Weekly progress, focus goal | `src/lib/progressEngine.ts` (focus charts collapsed in `FocusWeekDetails.tsx`) |
+| Review streak (main metric of the Progresso view) | `src/lib/reviewStreakEngine.ts` |
 | Attendance stats | `src/lib/attendanceEngine.ts` |
 | Daily digest (exams ≤7d, absence limits, overdue reviews) + pt-BR copy reusable for notifications | `src/lib/reminderEngine.ts` |
 | Notification permission, iOS/standalone detection, app badge, reminder prefs | `src/lib/notificationSupport.ts` |

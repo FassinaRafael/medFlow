@@ -65,3 +65,35 @@ export function summarizeSubjectMastery(
     masteredTopicIds,
   };
 }
+
+export interface OverallMastery {
+  totalTopics: number;
+  masteredTopics: number;
+  /** Topics whose mastery happened on or after `sinceKey`. */
+  masteredSince: number;
+}
+
+/** Mastery across all given topics, plus how many were mastered since a date key. */
+export function summarizeOverallMastery(
+  topics: ReadonlyArray<StudyTopic>,
+  reviews: ReadonlyArray<SpacedReview>,
+  sinceKey: string,
+): OverallMastery {
+  const reviewsByTopic = new Map<string, SpacedReview[]>();
+  for (const review of reviews) {
+    const list = reviewsByTopic.get(review.topicId);
+    if (list) list.push(review);
+    else reviewsByTopic.set(review.topicId, [review]);
+  }
+  let masteredTopics = 0;
+  let masteredSince = 0;
+  for (const topic of topics) {
+    const { mastered, masteredOn } = getTopicMastery(
+      reviewsByTopic.get(topic.id) ?? [],
+    );
+    if (!mastered) continue;
+    masteredTopics += 1;
+    if (masteredOn !== null && masteredOn >= sinceKey) masteredSince += 1;
+  }
+  return { totalTopics: topics.length, masteredTopics, masteredSince };
+}

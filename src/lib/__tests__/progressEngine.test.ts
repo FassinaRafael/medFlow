@@ -183,10 +183,15 @@ describe("progressEngine", () => {
     expect(summary.examReadiness[0]).toMatchObject({
       subjectName: "Cirurgia Geral",
       daysLeft: 3,
-      studiedCount: 2,
-      targetCount: 4,
-      percent: 50,
       urgencyVariant: "warning",
+    });
+    // Readiness comes from the topics' reviews, not from the subject's topic goal.
+    expect(summary.examReadiness[0]?.readiness).toMatchObject({
+      totalTopics: 2,
+      readyTopics: 0,
+      overdueTopics: 0,
+      reviewsBeforeExam: 2,
+      completedReviewsBeforeExam: 1,
     });
 
     const customGoal = computeWeeklyProgress({
