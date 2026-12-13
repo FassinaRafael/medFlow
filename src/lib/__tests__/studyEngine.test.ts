@@ -10,7 +10,55 @@ import {
   planReviewAdjustment,
   computeExamReadiness,
   sortUpcomingExams,
+  splitDueReviewsForDate,
+  classifyCompletionTiming,
 } from "../studyEngine";
+import type { SpacedReview } from "../../types/domain";
+
+describe("splitDueReviewsForDate / classifyCompletionTiming", () => {
+  const today = "2026-08-12";
+  const localNoon = (key: string) => {
+    const [y, m, d] = key.split("-").map(Number) as [number, number, number];
+    return new Date(y, m - 1, d, 12).toISOString();
+  };
+  const rev = (id: string, dueDate: string, completedOn: string | null): SpacedReview => ({
+    id,
+    semesterId: "s1",
+    topicId: "t1",
+    intervalDays: 7,
+    dueDate,
+    completedAt: completedOn ? localNoon(completedOn) : null,
+  });
+
+  it("separates pending from completed-today and drops older completions", () => {
+    const split = splitDueReviewsForDate(
+      [
+        rev("pending-overdue", "2026-08-10", null),
+        rev("pending-today", today, null),
+        rev("future", "2026-08-14", null),
+        rev("done-early", "2026-08-18", today),
+        rev("done-late", "2026-08-09", today),
+        rev("done-yesterday", "2026-08-11", "2026-08-11"),
+      ],
+      today,
+    );
+    expect(split.pending.map((r) => r.id)).toEqual(["pending-overdue", "pending-today"]);
+    expect(split.completedToday.map((r) => r.id)).toEqual(["done-late", "done-early"]);
+  });
+
+  it("classifies completion as late, on time or early", () => {
+    expect(classifyCompletionTiming(rev("a", "2026-08-09", today))).toEqual({
+      kind: "late",
+      daysLate: 3,
+    });
+    expect(classifyCompletionTiming(rev("b", today, today))).toEqual({ kind: "onTime" });
+    expect(classifyCompletionTiming(rev("c", "2026-08-18", today))).toEqual({
+      kind: "early",
+      dueDate: "2026-08-18",
+    });
+    expect(classifyCompletionTiming(rev("d", today, null))).toBeNull();
+  });
+});
 
 describe("studyEngine", () => {
   it("generates D+1, D+7, and D+15 spaced reviews", () => {

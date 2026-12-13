@@ -52,6 +52,39 @@ export function getDueReviewsForDate(
     });
 }
 
+export interface DueReviewsSplit {
+  /** Not completed and due today or earlier, oldest first. */
+  pending: SpacedReview[];
+  /** Completed today (whatever their original due date), oldest due date first. */
+  completedToday: SpacedReview[];
+}
+
+export function splitDueReviewsForDate(
+  reviews: SpacedReview[],
+  todayKey: string,
+): DueReviewsSplit {
+  const due = getDueReviewsForDate(reviews, todayKey);
+  return {
+    pending: due.filter((r) => r.completedAt === null),
+    completedToday: due.filter((r) => r.completedAt !== null),
+  };
+}
+
+export type CompletionTiming =
+  | { kind: "late"; daysLate: number }
+  | { kind: "onTime" }
+  | { kind: "early"; dueDate: string };
+
+/** How a completed review's completion day relates to its planned due date. */
+export function classifyCompletionTiming(review: SpacedReview): CompletionTiming | null {
+  if (review.completedAt === null) return null;
+  const completedKey = isoTimestampToLocalDateKey(review.completedAt);
+  const delta = diffCalendarDays(review.dueDate, completedKey);
+  if (delta > 0) return { kind: "late", daysLate: delta };
+  if (delta < 0) return { kind: "early", dueDate: review.dueDate };
+  return { kind: "onTime" };
+}
+
 export function getPendingReviewsCount(
   reviews: SpacedReview[],
   todayKey: string,

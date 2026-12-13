@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CalendarPlus, Plus, ScanLine, Sparkles } from "lucide-react";
+import { CalendarPlus, ChevronDown, Plus, ScanLine, Sparkles } from "lucide-react";
 import { computeSubjectAttendanceStats } from "../lib/attendanceEngine";
 import {
   diffCalendarDays,
@@ -10,9 +10,10 @@ import {
 } from "../lib/dateUtils";
 import {
   computeExamReadiness,
+  classifyCompletionTiming,
   getDaysUntilExam,
-  getDueReviewsForDate,
   getExamUrgencyVariant,
+  splitDueReviewsForDate,
   getUpcomingWeekReviews,
   sortUpcomingExams,
 } from "../lib/studyEngine";
@@ -90,14 +91,40 @@ export function StudiesScreen({
   const topicMap = new Map(topics.map((t) => [t.id, t]));
 
   const upcomingExams = sortUpcomingExams(exams, todayKey);
-  const dueReviews = getDueReviewsForDate(reviews, todayKey);
-  const pendingCount = dueReviews.filter((r) => r.completedAt === null).length;
+  const [showCompletedToday, setShowCompletedToday] = useState(false);
+  const dueSplit = splitDueReviewsForDate(reviews, todayKey);
+  const pendingCount = dueSplit.pending.length;
+  // Reviews just completed that still await a rating stay in the main list,
+  // so the rating prompt is not hidden inside the collapsed group.
+  const awaitingRating = dueSplit.completedToday.filter((r) =>
+    Boolean(onRateReview && ratingPromptReviewIds?.has(r.id)),
+  );
+  const todayListReviews = [...dueSplit.pending, ...awaitingRating];
+  const completedTodayReviews = dueSplit.completedToday.filter(
+    (r) => !awaitingRating.includes(r),
+  );
   const upcomingWeekReviews = getUpcomingWeekReviews(reviews, todayKey, 7);
   const upcomingPendingCount = upcomingWeekReviews.filter((r) => r.completedAt === null).length;
 
   const SHORT_ISO_WEEKDAY = ["", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"] as const;
 
-  const renderReviewCard = (review: SpacedReview, mode: "today" | "week") => {
+  const renderCompletionChip = (review: SpacedReview) => {
+    const timing = classifyCompletionTiming(review);
+    if (!timing) return null;
+    const label =
+      timing.kind === "late"
+        ? `Estava atrasada ${timing.daysLate}d`
+        : timing.kind === "early"
+          ? `Adiantada · era ${formatShortPtDate(timing.dueDate)}`
+          : "Do dia";
+    return (
+      <span className="inline-flex items-center px-sm py-xs rounded-full bg-surface-subtle border border-outline font-label text-label-sm text-on-surface-secondary tabular-nums">
+        {label}
+      </span>
+    );
+  };
+
+  const renderReviewCard = (review: SpacedReview, mode: "today" | "week" | "done") => {
     const topic = topicMap.get(review.topicId);
     const subject = topic ? subjectMap.get(topic.subjectId) : undefined;
     const isDone = review.completedAt !== null;
@@ -113,7 +140,11 @@ export function StudiesScreen({
     return (
       <div
         key={review.id}
-        className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col"
+        className={`border border-outline rounded-lg overflow-hidden flex flex-col ${
+          mode === "done"
+            ? "bg-surface-subtle/60"
+            : "bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+        }`}
       >
         <button
           type="button"
@@ -162,6 +193,7 @@ export function StudiesScreen({
                   Atrasada
                 </span>
               ) : null}
+              {mode !== "week" && isDone ? renderCompletionChip(review) : null}
             </div>
           </div>
         </button>
@@ -552,10 +584,12 @@ export function StudiesScreen({
               </span>
             </div>
 
-            {dueReviews.length === 0 ? (
+            {todayListReviews.length === 0 ? (
               <article className="bg-surface-card border border-outline rounded-lg p-page-margin flex items-center justify-between gap-sm">
                 <p className="font-body text-body-md text-on-surface-secondary">
-                  Nenhuma revisão programada para hoje.
+                  {completedTodayReviews.length > 0
+                    ? "Tudo revisado por hoje."
+                    : "Nenhuma revisão programada para hoje."}
                 </p>
                 {!isReadOnly ? (
                   <button
@@ -569,9 +603,49 @@ export function StudiesScreen({
               </article>
             ) : (
               <div className="flex flex-col gap-sm">
-                {dueReviews.map((review) => renderReviewCard(review, "today"))}
+                {todayListReviews.map((review) => renderReviewCard(review, "today"))}
               </div>
             )}
+
+            {completedTodayReviews.length > 0 ? (
+              <div className="flex flex-col gap-sm">
+                <button
+                  type="button"
+                  aria-expanded={showCompletedToday}
+                  aria-controls="completed-today-reviews"
+                  onClick={() => setShowCompletedToday((v) => !v)}
+                  className="self-start inline-flex items-center gap-xs min-h-[40px] px-xs -mx-xs rounded-sm font-label text-label-md text-on-surface-secondary hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <ChevronDown
+                    className={`w-4 h-4 shrink-0 transition-transform duration-120 ease-out ${
+                      showCompletedToday ? "rotate-0" : "-rotate-90"
+                    }`}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                  <span className="tabular-nums">
+                    Concluídas hoje ({completedTodayReviews.length})
+                  </span>
+                </button>
+                <AnimatePresence initial={false}>
+                  {showCompletedToday ? (
+                    <m.div
+                      key="completed-today"
+                      id="completed-today-reviews"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={FADE}
+                      className="overflow-hidden"
+                    >
+                      <div className="flex flex-col gap-sm">
+                        {completedTodayReviews.map((review) => renderReviewCard(review, "done"))}
+                      </div>
+                    </m.div>
+                  ) : null}
+                </AnimatePresence>
+              </div>
+            ) : null}
           </section>
 
           {upcomingWeekReviews.length > 0 ? (
