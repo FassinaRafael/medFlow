@@ -69,7 +69,9 @@ export function FreeWindowCard({
           isDesktop ? "p-page-margin" : "p-md"
         } flex flex-col gap-sm`}
       >
-        <div className={`flex ${isDesktop ? "items-center gap-md" : "items-start gap-sm"} justify-between`}>
+        <div
+          className={`flex ${isDesktop ? "items-center gap-md" : "items-start gap-sm"} justify-between`}
+        >
           <div className="min-w-0 flex flex-wrap items-center gap-xs">
             <span
               role="status"
@@ -120,12 +122,21 @@ export function FreeWindowCard({
                   >
                     <span
                       className={`w-4 h-4 rounded-sm flex items-center justify-center shrink-0 ${
-                        isDone ? "bg-primary border border-primary" : "bg-surface border border-outline-dashed"
+                        isDone
+                          ? "bg-primary border border-primary"
+                          : "bg-surface border border-outline-dashed"
                       }`}
                     >
-                      <AnimatedCheck checked={isDone} className="w-3 h-3 text-on-primary" strokeWidth={1.75} />
+                      <AnimatedCheck
+                        checked={isDone}
+                        className="w-3 h-3 text-on-primary"
+                        strokeWidth={1.75}
+                      />
                     </span>
-                    <FreeBlockCategoryIcon category={b.category} className="w-3.5 h-3.5 text-primary shrink-0" />
+                    <FreeBlockCategoryIcon
+                      category={b.category}
+                      className="w-3.5 h-3.5 text-primary shrink-0"
+                    />
                     {isDesktop ? (
                       <>
                         <span className="font-label text-label-sm text-on-surface-secondary tabular-nums shrink-0">
