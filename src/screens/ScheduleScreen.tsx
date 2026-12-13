@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Layers,
+  ListTodo,
   Lock,
   MapPin,
   Plus,
@@ -65,6 +66,8 @@ import type {
   WeekParity,
 } from "../types/domain";
 import { MonthlyScheduleView } from "../components/MonthlyScheduleView";
+import { GradePendingsPanel, REVIEW_DRAG_TYPE } from "../components/GradePendingsPanel";
+import { computeGradePendings } from "../lib/gradePendingsEngine";
 
 import { SlidingPill } from "../components/MotionPrimitives";
 import { EASE_CLINICAL } from "../lib/motion";
@@ -86,6 +89,7 @@ interface ScheduleScreenProps {
   topics?: StudyTopic[];
   onToggleReview?: (reviewId: string) => void;
   onScheduleReviewInWindow?: (review: SpacedReview) => Promise<void>;
+  onScheduleReviewAtWindow?: (review: SpacedReview, window: FreeWindowContext) => Promise<void>;
   onOpenAddClass: () => void;
   onOpenClassDetail: (cls: ClassSession, dateKey: string) => void;
   onOpenWindowPlanner: (context: FreeWindowContext) => void;
@@ -256,6 +260,22 @@ function ExamChip({ exam, subjectName, readOnly, onOpen, size }: ExamChipProps) 
 }
 
 const DAYS: DayOfWeek[] = [1, 2, 3, 4, 5];
+
+const MOBILE_VIEW_TABS = [
+  { id: "week", label: "Semana" },
+  { id: "month", label: "Mês" },
+  { id: "pending", label: "Pendências" },
+] as const;
+
+const PANEL_STORAGE_KEY = "medflow_grade_pending_panel_v1";
+
+function readPanelPreference(): boolean {
+  try {
+    return window.localStorage.getItem(PANEL_STORAGE_KEY) !== "hidden";
+  } catch {
+    return true;
+  }
+}
 const DESKTOP_PIXELS_PER_HOUR = 68;
 const DESKTOP_PX_PER_MIN = DESKTOP_PIXELS_PER_HOUR / 60;
 
@@ -276,6 +296,7 @@ export function ScheduleScreen({
   topics = [],
   onToggleReview,
   onScheduleReviewInWindow,
+  onScheduleReviewAtWindow,
   onOpenAddClass,
   onOpenClassDetail,
   onOpenWindowPlanner,
@@ -286,7 +307,10 @@ export function ScheduleScreen({
   onShareSchedule,
 }: ScheduleScreenProps) {
   const [semesterMenuOpen, setSemesterMenuOpen] = useState(false);
-  const [viewMode, setViewMode] = useState<"week" | "month">("week");
+  const [selectedViewMode, setViewMode] = useState<"week" | "month" | "pending">("week");
+  const [panelOpen, setPanelOpen] = useState(readPanelPreference);
+  const [draggingReviewId, setDraggingReviewId] = useState<string | null>(null);
+  const [dropTargetKey, setDropTargetKey] = useState<string | null>(null);
   // Weeks away from the anchor week (current week, or next one on weekends).
   const [weekOffset, setWeekOffset] = useState(0);
   // Direction of the last day change (1 = forward, -1 = back) for the mobile day crossfade.
@@ -305,6 +329,8 @@ export function ScheduleScreen({
   const now = useNow();
   const isDesktop = useIsDesktop();
   const anyPanelOpen = useAnyPanelOpen();
+  // "Pendências" is a mobile tab; on desktop the panel sits beside the weekly grid.
+  const viewMode = isDesktop && selectedViewMode === "pending" ? "week" : selectedViewMode;
   const todayKey = toDateKey(now);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const hasSemester = Boolean(selectedSemester);
@@ -348,6 +374,50 @@ export function ScheduleScreen({
   };
   const parityShortLabel = viewedWeekParity === "week_a" ? "Sem A" : "Sem B";
   const parityLongLabel = viewedWeekParity === "week_a" ? "Semana A" : "Semana B";
+
+  const pendings = computeGradePendings({
+    reviews,
+    topics,
+    subjects,
+    exams,
+    blocks: freeWindowBlocks,
+    weekMondayKey: viewedWeek.mondayKey,
+    todayKey,
+  });
+  const pendingCount = pendings.unscheduled.length;
+  const reviewMap = new Map(reviews.map((r) => [r.id, r]));
+  const canDropReviews = Boolean(onScheduleReviewAtWindow) && !isArchived && isDesktop;
+
+  const togglePanel = () => {
+    setPanelOpen((open) => {
+      try {
+        window.localStorage.setItem(PANEL_STORAGE_KEY, open ? "hidden" : "visible");
+      } catch {
+        // Ignore storage errors in restricted contexts
+      }
+      return !open;
+    });
+  };
+
+  const endReviewDrag = () => {
+    setDraggingReviewId(null);
+    setDropTargetKey(null);
+  };
+
+  const pendingsPanel = (canDrag: boolean) => (
+    <GradePendingsPanel
+      pendings={pendings}
+      weekRangeLabel={weekRangeLabel}
+      isReadOnly={isArchived}
+      canDrag={canDrag && canDropReviews}
+      onToggleReview={onToggleReview}
+      onAutoSchedule={onScheduleReviewInWindow}
+      onOpenExam={handleOpenExam}
+      onPlanExamPrep={onPlanExamPrep}
+      onDragReviewStart={setDraggingReviewId}
+      onDragReviewEnd={endReviewDrag}
+    />
+  );
 
   // Desktop shortcuts: T (today), ←/→ (previous/next week), N (new class).
   const shortcutsEnabled = isDesktop && hasSemester && !anyPanelOpen && !semesterMenuOpen;
@@ -528,6 +598,26 @@ export function ScheduleScreen({
             />
           ) : null}
 
+          {viewMode === "week" && hasSemester ? (
+            <button
+              type="button"
+              onClick={togglePanel}
+              aria-pressed={panelOpen}
+              aria-label={panelOpen ? "Ocultar pendências" : "Mostrar pendências"}
+              title={panelOpen ? "Ocultar pendências" : "Mostrar pendências"}
+              className={`relative inline-flex items-center justify-center w-9 h-9 shrink-0 border rounded-md transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                panelOpen
+                  ? "bg-primary-container border-primary/40 text-primary"
+                  : "bg-surface-card border-outline text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
+              }`}
+            >
+              <ListTodo className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              {!panelOpen && pendingCount > 0 ? (
+                <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-warning" aria-hidden="true" />
+              ) : null}
+            </button>
+          ) : null}
+
           {hasSemester && !isArchived ? (
             <button
               type="button"
@@ -595,44 +685,38 @@ export function ScheduleScreen({
           </div>
         ) : null}
 
-        {/* Mobile: Modo Semana | Mês (< lg) */}
+        {/* Mobile: Modo Semana | Mês | Pendências (< lg) */}
         <div
           role="tablist"
-          aria-label="Alternar visualização semanal ou mensal"
-          className="lg:hidden grid grid-cols-2 p-xs bg-surface-subtle border border-outline rounded-md gap-xs"
+          aria-label="Alternar visualização"
+          className="lg:hidden grid grid-cols-3 p-xs bg-surface-subtle border border-outline rounded-md gap-xs"
         >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === "week"}
-            onClick={() => setViewMode("week")}
-            className={`relative isolate py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
-              viewMode === "week"
-                ? "text-on-surface"
-                : "text-on-surface-secondary hover:text-on-surface"
-            }`}
-          >
-            {viewMode === "week" ? (
-              <SlidingPill layoutId="schedule-seg-3" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
-            ) : null}
-            Semana
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === "month"}
-            onClick={() => setViewMode("month")}
-            className={`relative isolate py-2 px-md min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
-              viewMode === "month"
-                ? "text-on-surface"
-                : "text-on-surface-secondary hover:text-on-surface"
-            }`}
-          >
-            {viewMode === "month" ? (
-              <SlidingPill layoutId="schedule-seg-3" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
-            ) : null}
-            Mês
-          </button>
+          {MOBILE_VIEW_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={viewMode === tab.id}
+              onClick={() => setViewMode(tab.id)}
+              className={`relative isolate py-2 px-sm min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                viewMode === tab.id
+                  ? "text-on-surface"
+                  : "text-on-surface-secondary hover:text-on-surface"
+              }`}
+            >
+              {viewMode === tab.id ? (
+                <SlidingPill layoutId="schedule-seg-3" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
+              ) : null}
+              <span className="inline-flex items-center gap-xs">
+                {tab.label}
+                {tab.id === "pending" && pendingCount > 0 ? (
+                  <span className="min-w-5 h-5 px-1 inline-flex items-center justify-center rounded-full bg-warning-container text-warning font-label text-label-sm tabular-nums">
+                    {pendingCount}
+                  </span>
+                ) : null}
+              </span>
+            </button>
+          ))}
         </div>
 
         {viewMode === "month" ? (
@@ -666,6 +750,19 @@ export function ScheduleScreen({
               setViewMode("week");
             }}
           />
+        ) : viewMode === "pending" ? (
+          <section aria-label="Pendências" className="lg:hidden flex flex-col gap-md">
+            <WeekNavigator
+              layout="bar"
+              rangeLabel={weekRangeLabel}
+              parityLabel={parityLongLabel}
+              isAnchorWeek={viewedWeek.isAnchorWeek}
+              onPrevious={() => goToWeek(weekOffset - 1)}
+              onNext={() => goToWeek(weekOffset + 1)}
+              onToday={goToToday}
+            />
+            {pendingsPanel(false)}
+          </section>
         ) : (
           <>
         {/* Mobile: Filtros de Semana A/B e Dia Único (< lg) */}
@@ -988,7 +1085,12 @@ export function ScheduleScreen({
         </section>
 
         {/* iPad / Desktop: Grade Semanal por Horário de 5 Colunas (lg:) */}
-        <section aria-label="Grade semanal completa por horário" className="hidden lg:flex flex-col gap-sm">
+        <div
+          className={`hidden lg:grid gap-lg items-start ${
+            panelOpen ? "lg:grid-cols-[minmax(0,1fr)_272px]" : "lg:grid-cols-1"
+          }`}
+        >
+        <section aria-label="Grade semanal completa por horário" className="min-w-0 flex flex-col gap-sm">
           <div className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col">
           {/* Cabeçalho das Colunas: chip da semana + dia com data */}
           <div className="flex border-b border-outline">
@@ -1165,25 +1267,58 @@ export function ScheduleScreen({
                         slotBlocks,
                       );
                       const maxVisibleBlocks = heightPx >= 180 ? 3 : heightPx >= 115 ? 2 : 1;
+                      const windowContext: FreeWindowContext = {
+                        dayOfWeek: day,
+                        dateKey: dayDateKey,
+                        weekParity: viewedWeekParity,
+                        startTime: slot.startTime,
+                        endTime: slot.endTime,
+                        shiftLabel: slot.shiftLabel,
+                      };
+                      const slotPast = isPast(dayDateKey, slot.endTime);
+                      const dropKey = `${dayDateKey}-${slot.id}`;
+                      const acceptsDrop = draggingReviewId !== null && canDropReviews && !slotPast;
+                      const isDropTarget = acceptsDrop && dropTargetKey === dropKey;
 
                       return (
                         <button
                           key={slot.id}
                           type="button"
-                          onClick={() =>
-                            onOpenWindowPlanner({
-                              dayOfWeek: day,
-                              dateKey: dayDateKey,
-                              weekParity: viewedWeekParity,
-                              startTime: slot.startTime,
-                              endTime: slot.endTime,
-                              shiftLabel: slot.shiftLabel,
-                            })
+                          onClick={() => onOpenWindowPlanner(windowContext)}
+                          onDragOver={
+                            acceptsDrop
+                              ? (event) => {
+                                  event.preventDefault();
+                                  event.dataTransfer.dropEffect = "copy";
+                                  if (dropTargetKey !== dropKey) setDropTargetKey(dropKey);
+                                }
+                              : undefined
+                          }
+                          onDragLeave={
+                            acceptsDrop
+                              ? () => setDropTargetKey((k) => (k === dropKey ? null : k))
+                              : undefined
+                          }
+                          onDrop={
+                            acceptsDrop
+                              ? (event) => {
+                                  event.preventDefault();
+                                  const reviewId =
+                                    event.dataTransfer.getData(REVIEW_DRAG_TYPE) || draggingReviewId;
+                                  const review = reviewId ? reviewMap.get(reviewId) : undefined;
+                                  endReviewDrag();
+                                  if (review) void onScheduleReviewAtWindow?.(review, windowContext);
+                                }
+                              : undefined
                           }
                           style={{ top: `${topPx}px`, height: `${heightPx}px` }}
-                          className={`absolute left-1.5 right-1.5 text-left bg-study-window-container/60 border border-dashed border-outline-dashed rounded-md p-2 flex flex-col justify-between gap-1 overflow-hidden transition-[color,background-color,border-color,opacity,transform] duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 hover:border-primary/50 hover:bg-surface-subtle hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                            isPast(dayDateKey, slot.endTime) ? "opacity-60" : ""
-                          }`}
+                          className={`absolute left-1.5 right-1.5 text-left border rounded-md p-2 flex flex-col justify-between gap-1 overflow-hidden transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                            isDropTarget
+                              ? "z-10 bg-primary-container border-solid border-primary ring-2 ring-primary/30"
+                              : acceptsDrop
+                                ? "bg-primary-container/50 border-dashed border-primary/60"
+                                : "bg-study-window-container/60 border-dashed border-outline-dashed hover:border-primary/50 hover:bg-surface-subtle"
+                          } ${slotPast ? "opacity-60" : ""} ${acceptsDrop ? "*:pointer-events-none" : ""}`}
                         >
                           {slotBlocks.length === 0 ? (
                             <>
@@ -1386,6 +1521,10 @@ export function ScheduleScreen({
           </div>
           </div>
         </section>
+        {panelOpen ? (
+          <div className="sticky top-xl min-w-0">{pendingsPanel(true)}</div>
+        ) : null}
+        </div>
 
         {/* Resumo Semanal Discreto */}
         <section aria-label="Resumo semanal">

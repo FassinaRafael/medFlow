@@ -36,6 +36,7 @@ import {
   clearAllData,
   createSemester,
   createStudyTopicWithReviews,
+  deleteFreeWindowBlock,
   importSemesterBatch,
   logFreeWindowBlockMinutes,
   resetLocalToSeedOnly,
@@ -88,6 +89,7 @@ import {
   toDateKey,
 } from "./lib/dateUtils";
 import { suggestNextFreeBlockForReview } from "./lib/examPrepEngine";
+import { placeReviewInWindow } from "./lib/gradePendingsEngine";
 import { DAILY_FOCUS_GOAL_MINUTES } from "./lib/progressEngine";
 import { computeWeekParity, invertWeekParity } from "./lib/scheduleEngine";
 import { formatScheduleForSharing } from "./lib/scheduleImporter";
@@ -738,6 +740,49 @@ export function App() {
     }
   };
 
+  const handleScheduleReviewAtWindow = async (
+    review: SpacedReview,
+    windowContext: FreeWindowContext,
+  ): Promise<void> => {
+    if (!currentSemester || currentSemester.isArchived) return;
+    const topic = studyTopics.find((t) => t.id === review.topicId);
+    const now = new Date();
+    const rounded = Math.ceil((now.getHours() * 60 + now.getMinutes()) / 15) * 15;
+
+    const result = placeReviewInWindow({
+      review,
+      topicTitle: topic?.title ?? "Tema",
+      subjectId: topic?.subjectId ?? null,
+      semesterId: currentSemester.id,
+      window: windowContext,
+      existingBlocks: currentFreeBlocks,
+      todayKey,
+      minStartTimeToday: minutesToTime(Math.min(23 * 60 + 45, rounded)),
+    });
+
+    if (!result.ok) {
+      const message =
+        result.reason === "already_scheduled"
+          ? "Essa revisão já está na Grade."
+          : result.reason === "window_past"
+            ? "Essa janela já passou. Escolha outra."
+            : "Não há 30 min livres nessa janela.";
+      showToast(message, "error");
+      return;
+    }
+
+    try {
+      const saved = await saveFreeWindowBlock(result.block);
+      showUndoToast(
+        `Revisão encaixada (${getWeekdayMediumName(saved.dayOfWeek)}, ${saved.startTime}–${saved.endTime}).`,
+        () => deleteFreeWindowBlock(saved.id),
+        "Encaixe desfeito.",
+      );
+    } catch (err) {
+      showToast(formatErrorMessage(err, "Erro ao encaixar revisão na Grade."), "error");
+    }
+  };
+
   const handleSignedOut = async (): Promise<void> => {
     syncedUserIdRef.current = null;
     pendingImportOriginRef.current = null;
@@ -1114,6 +1159,7 @@ export function App() {
                 topics={currentTopics}
                 onToggleReview={handleToggleReview}
                 onScheduleReviewInWindow={handleScheduleReviewInWindow}
+                onScheduleReviewAtWindow={handleScheduleReviewAtWindow}
                 onOpenAddClass={() => {
                   setEditingClass(null);
                   setClassModalOpen(true);
