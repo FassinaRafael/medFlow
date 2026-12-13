@@ -23,7 +23,11 @@ export function parseTopicTitles(text: string): ParsedTopicTitles {
   let overLimit = 0;
 
   for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.trim().replace(LIST_MARKER, "").replace(/\s+/g, " ").trim();
+    const line = rawLine
+      .trim()
+      .replace(LIST_MARKER, "")
+      .replace(/\s+/g, " ")
+      .trim();
     if (line.length === 0) continue;
     if (line.length < 2) {
       tooShort.push(line);

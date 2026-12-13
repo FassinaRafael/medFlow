@@ -12,23 +12,40 @@ describe("parseTopicTitles", () => {
   });
 
   it("keeps a single line as a single topic", () => {
-    expect(parseTopicTitles("Abdome Agudo Perfurativo").titles).toEqual(["Abdome Agudo Perfurativo"]);
-  });
-
-  it("strips list markers pasted from notes", () => {
-    const text = ["- Sepse", "• IAM", "* AVC", "1. DPOC", "2) Asma", "3 - Pneumonia"].join("\n");
-    expect(parseTopicTitles(text).titles).toEqual(["Sepse", "IAM", "AVC", "DPOC", "Asma", "Pneumonia"]);
-  });
-
-  it("keeps numbers that are part of the title", () => {
-    expect(parseTopicTitles("2026 diretrizes de sepse\nDiabetes tipo 2").titles).toEqual([
-      "2026 diretrizes de sepse",
-      "Diabetes tipo 2",
+    expect(parseTopicTitles("Abdome Agudo Perfurativo").titles).toEqual([
+      "Abdome Agudo Perfurativo",
     ]);
   });
 
+  it("strips list markers pasted from notes", () => {
+    const text = [
+      "- Sepse",
+      "• IAM",
+      "* AVC",
+      "1. DPOC",
+      "2) Asma",
+      "3 - Pneumonia",
+    ].join("\n");
+    expect(parseTopicTitles(text).titles).toEqual([
+      "Sepse",
+      "IAM",
+      "AVC",
+      "DPOC",
+      "Asma",
+      "Pneumonia",
+    ]);
+  });
+
+  it("keeps numbers that are part of the title", () => {
+    expect(
+      parseTopicTitles("2026 diretrizes de sepse\nDiabetes tipo 2").titles,
+    ).toEqual(["2026 diretrizes de sepse", "Diabetes tipo 2"]);
+  });
+
   it("collapses inner whitespace and drops case-insensitive duplicates", () => {
-    const result = parseTopicTitles("Sepse   grave\nsepse grave\nSEPSE GRAVE\nIAM");
+    const result = parseTopicTitles(
+      "Sepse   grave\nsepse grave\nSEPSE GRAVE\nIAM",
+    );
     expect(result.titles).toEqual(["Sepse grave", "IAM"]);
     expect(result.duplicates).toBe(2);
   });
@@ -40,7 +57,10 @@ describe("parseTopicTitles", () => {
   });
 
   it("caps the batch size", () => {
-    const text = Array.from({ length: MAX_TOPICS_PER_BATCH + 3 }, (_, i) => `Tema ${i + 1}`).join("\n");
+    const text = Array.from(
+      { length: MAX_TOPICS_PER_BATCH + 3 },
+      (_, i) => `Tema ${i + 1}`,
+    ).join("\n");
     const result = parseTopicTitles(text);
     expect(result.titles).toHaveLength(MAX_TOPICS_PER_BATCH);
     expect(result.overLimit).toBe(3);

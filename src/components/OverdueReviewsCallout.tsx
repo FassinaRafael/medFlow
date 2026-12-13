@@ -8,7 +8,10 @@ interface OverdueReviewsCalloutProps {
 }
 
 /** Offers to spread a backlog of overdue reviews over the next days in one tap. */
-export function OverdueReviewsCallout({ overdueCount, onRedistribute }: OverdueReviewsCalloutProps) {
+export function OverdueReviewsCallout({
+  overdueCount,
+  onRedistribute,
+}: OverdueReviewsCalloutProps) {
   const [busy, setBusy] = useState(false);
 
   return (
@@ -18,8 +21,8 @@ export function OverdueReviewsCallout({ overdueCount, onRedistribute }: OverdueR
           {overdueCount} revisões atrasadas acumuladas
         </p>
         <p className="font-label text-label-sm text-on-surface-secondary">
-          Distribuímos em até {OVERDUE_REDISTRIBUTION_DAILY_LIMIT} por dia a partir de hoje, provas mais
-          próximas primeiro.
+          Distribuímos em até {OVERDUE_REDISTRIBUTION_DAILY_LIMIT} por dia a
+          partir de hoje, provas mais próximas primeiro.
         </p>
       </div>
       <button
@@ -31,7 +34,11 @@ export function OverdueReviewsCallout({ overdueCount, onRedistribute }: OverdueR
         }}
         className="inline-flex items-center justify-center gap-xs min-h-[40px] lg:min-h-[32px] px-md rounded-sm bg-surface-card border border-outline font-label text-label-md text-primary hover:bg-primary-container shrink-0 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
-        <CalendarRange className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+        <CalendarRange
+          className="w-4 h-4 shrink-0"
+          strokeWidth={1.75}
+          aria-hidden="true"
+        />
         <span>Reorganizar atrasadas</span>
       </button>
     </div>

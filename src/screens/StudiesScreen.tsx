@@ -8,10 +8,10 @@ import {
   PenLine,
   Plus,
   ScanLine,
-  Sparkles,
 } from "lucide-react";
 import { ReviewStageChip } from "../components/ReviewStageChip";
 import { OverdueReviewsCallout } from "../components/OverdueReviewsCallout";
+import { ExamCard } from "../components/ExamCard";
 import { countOverdueReviews } from "../lib/overdueReviewsEngine";
 import { getNextReviewDateAfter, getReviewStage } from "../lib/reviewGuide";
 import { CompletedReviewsGroup, CompletionTimingChip } from "../components/CompletedReviewsGroup";
@@ -26,7 +26,6 @@ import {
 import {
   computeExamReadiness,
   getDaysUntilExam,
-  getExamUrgencyVariant,
   partitionTodayReviews,
   splitDueReviewsForDate,
   getUpcomingWeekReviews,
@@ -426,6 +425,7 @@ export function StudiesScreen({
             <h2 id="section-spaced-review" className="font-title text-title-md text-on-surface">
               Para Revisar Hoje
             </h2>
+            {semesterTopicsCount > 0 ? (
             <span
               role="status"
               className={`inline-flex items-center justify-center min-w-[20px] h-5 px-xs rounded-full font-label text-label-sm tabular-nums ${
@@ -436,6 +436,7 @@ export function StudiesScreen({
             >
               {pendingCount}
             </span>
+            ) : null}
           </div>
 
           {overdueCount >= 2 && onRedistributeOverdueReviews && !isReadOnly ? (
@@ -524,123 +525,24 @@ export function StudiesScreen({
           </div>
 
           <div className="flex gap-md overflow-x-auto pb-xs -mx-page-margin px-page-margin no-scrollbar lg:grid lg:grid-cols-3 lg:overflow-visible lg:mx-0 lg:px-0 lg:pb-0 lg:items-stretch">
-            {upcomingExams.map((exam) => {
-              const daysLeft = getDaysUntilExam(exam.examDate, todayKey);
-              const variant = getExamUrgencyVariant(daysLeft);
-              const barClass =
-                variant === "warning"
-                  ? "bg-warning"
-                  : variant === "theory"
-                    ? "bg-theory"
-                    : "bg-primary";
-              const pillClass =
-                variant === "warning"
-                  ? "bg-warning-container text-warning"
-                  : variant === "theory"
-                    ? "bg-theory-container text-theory"
-                    : "bg-primary-container text-on-primary-container";
-              const daysLabel =
-                daysLeft === 0 ? "Hoje" : daysLeft === 1 ? "1 dia" : `${daysLeft} dias`;
-              const prepBlocksCount = freeWindowBlocks.filter((b) => b.examId === exam.id).length;
-              const readiness = computeExamReadiness(exam, topics, reviews, todayKey);
-              const readinessPercent =
-                readiness.reviewsBeforeExam > 0
-                  ? Math.round((readiness.completedReviewsBeforeExam / readiness.reviewsBeforeExam) * 100)
-                  : 0;
+            {upcomingExams.map((exam) => (
+              <ExamCard
+                key={exam.id}
+                exam={exam}
+                daysLeft={getDaysUntilExam(exam.examDate, todayKey)}
+                readiness={computeExamReadiness(exam, topics, reviews, todayKey)}
+                prepBlocksCount={freeWindowBlocks.filter((b) => b.examId === exam.id).length}
+                isReadOnly={isReadOnly}
+                onOpen={() => onOpenExamModal(exam)}
+                onPlan={onPlanExamPrep ? () => onPlanExamPrep(exam) : undefined}
+              />
+            ))}
 
-              return (
-                <article
-                  key={exam.id}
-                  className="w-[228px] lg:w-auto lg:h-full shrink-0 bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex"
-                >
-                  <div className={`w-[3px] shrink-0 ${barClass}`} aria-hidden="true" />
-                  <div className="p-md flex-1 flex flex-col justify-between gap-sm min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!isReadOnly) onOpenExamModal(exam);
-                      }}
-                      className="text-left flex flex-col gap-sm min-w-0 transition-transform duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-sm"
-                    >
-                      <div className="flex items-center justify-between gap-sm">
-                        <span
-                          className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm tabular-nums ${pillClass}`}
-                        >
-                          {daysLabel}
-                        </span>
-                        <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
-                          {formatShortPtDate(exam.examDate)}
-                          <span className="hidden lg:inline"> • {exam.examTime}</span>
-                        </span>
-                      </div>
-                      <h3 className="font-title text-title-md text-on-surface truncate">
-                        {exam.title}
-                      </h3>
-                      <p className="font-body text-body-md text-on-surface-secondary tabular-nums truncate">
-                        <span className="lg:hidden">{exam.examTime} • </span>
-                        {exam.room}
-                      </p>
-                    </button>
-
-                    {readiness.totalTopics > 0 ? (
-                      <div className="flex flex-col gap-xxs">
-                        <div className="flex items-center justify-between gap-xs font-label text-[11px] tabular-nums">
-                          <span className="text-on-surface-secondary">
-                            {readiness.reviewsBeforeExam > 0
-                              ? `${readiness.completedReviewsBeforeExam}/${readiness.reviewsBeforeExam} revisões feitas`
-                              : "Nenhuma revisão até a prova"}
-                          </span>
-                          {readiness.overdueTopics > 0 ? (
-                            <span className="text-warning">
-                              {readiness.overdueTopics} atrasado{readiness.overdueTopics === 1 ? "" : "s"}
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="h-1 rounded-full bg-outline overflow-hidden" aria-hidden="true">
-                          <div
-                            className={`h-full rounded-full ${readiness.overdueTopics > 0 ? "bg-warning" : "bg-primary"}`}
-                            style={{ width: `${readinessPercent}%` }}
-                          />
-                        </div>
-                      </div>
-                    ) : (
-                      <span className="font-label text-[11px] text-on-surface-secondary">
-                        Nenhum tema estudado desta disciplina
-                      </span>
-                    )}
-
-                    <div className="pt-xs border-t border-outline/60 flex items-center justify-between gap-xs">
-                      {prepBlocksCount > 0 ? (
-                        <span className="px-xs py-xxs rounded-full bg-primary-container text-primary font-label text-[11px] tabular-nums truncate">
-                          {prepBlocksCount} bloco{prepBlocksCount === 1 ? "" : "s"} na Grade
-                        </span>
-                      ) : (
-                        <span className="font-label text-[11px] text-on-surface-secondary truncate">
-                          Nada na Grade ainda
-                        </span>
-                      )}
-
-                      {!isReadOnly && onPlanExamPrep && daysLeft > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => onPlanExamPrep(exam)}
-                          className="inline-flex items-center gap-xxs px-xs py-xxs rounded-sm font-label text-label-sm text-primary hover:bg-primary-container shrink-0"
-                        >
-                          <Sparkles className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                          <span>Planejar</span>
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-
-            {!isReadOnly ? (
+            {!isReadOnly && upcomingExams.length === 0 ? (
               <button
                 type="button"
                 onClick={() => onOpenExamModal(null)}
-                className="w-[152px] lg:w-auto lg:min-h-[84px] shrink-0 bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-md flex flex-col items-center justify-center gap-xs text-on-surface-secondary transition-colors duration-120 ease-out hover:text-on-surface"
+                className="w-full lg:col-span-3 min-h-[84px] shrink-0 bg-study-window-container border border-dashed border-outline-dashed rounded-lg p-md flex flex-col items-center justify-center gap-xs text-on-surface-secondary transition-colors duration-120 ease-out hover:text-on-surface"
               >
                 <Plus className="w-4 h-4 text-primary" strokeWidth={1.75} aria-hidden="true" />
                 <span className="font-label text-label-md">Agendar prova</span>

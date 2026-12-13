@@ -25,7 +25,10 @@ export interface OverdueRedistributionOptions {
 const isOverdue = (review: SpacedReview, todayKey: string): boolean =>
   review.completedAt === null && review.dueDate < todayKey;
 
-export function countOverdueReviews(reviews: ReadonlyArray<SpacedReview>, todayKey: string): number {
+export function countOverdueReviews(
+  reviews: ReadonlyArray<SpacedReview>,
+  todayKey: string,
+): number {
   return reviews.filter((r) => isOverdue(r, todayKey)).length;
 }
 
@@ -40,8 +43,12 @@ export function planOverdueRedistribution(
   todayKey: string,
   options: OverdueRedistributionOptions = {},
 ): ReviewMove[] {
-  const dailyLimit = Math.max(1, options.dailyLimit ?? OVERDUE_REDISTRIBUTION_DAILY_LIMIT);
-  const examByTopic = options.nextExamDateByTopicId ?? new Map<string, string>();
+  const dailyLimit = Math.max(
+    1,
+    options.dailyLimit ?? OVERDUE_REDISTRIBUTION_DAILY_LIMIT,
+  );
+  const examByTopic =
+    options.nextExamDateByTopicId ?? new Map<string, string>();
 
   const overdue = reviews.filter((r) => isOverdue(r, todayKey));
   if (overdue.length === 0) return [];
@@ -61,18 +68,24 @@ export function planOverdueRedistribution(
     if (examCmp !== 0) return examCmp;
     const dueCmp = a.dueDate.localeCompare(b.dueDate);
     if (dueCmp !== 0) return dueCmp;
-    if (a.intervalDays !== b.intervalDays) return a.intervalDays - b.intervalDays;
+    if (a.intervalDays !== b.intervalDays)
+      return a.intervalDays - b.intervalDays;
     return a.id.localeCompare(b.id);
   });
 
   // Stages of one topic keep their slots in the order above, but always go D+1 → D+7 → D+15.
   const slotsByTopic = new Map<string, number[]>();
   sorted.forEach((r, index) => {
-    slotsByTopic.set(r.topicId, [...(slotsByTopic.get(r.topicId) ?? []), index]);
+    slotsByTopic.set(r.topicId, [
+      ...(slotsByTopic.get(r.topicId) ?? []),
+      index,
+    ]);
   });
   for (const slots of slotsByTopic.values()) {
     if (slots.length < 2) continue;
-    const stages = slots.map((i) => sorted[i]!).sort((a, b) => a.intervalDays - b.intervalDays);
+    const stages = slots
+      .map((i) => sorted[i]!)
+      .sort((a, b) => a.intervalDays - b.intervalDays);
     slots.forEach((slot, k) => {
       sorted[slot] = stages[k]!;
     });
@@ -82,7 +95,8 @@ export function planOverdueRedistribution(
   const moves: ReviewMove[] = [];
   for (const review of sorted) {
     const previous = lastDateByTopic.get(review.topicId);
-    let day = previous && previous >= todayKey ? addDays(previous, 1) : todayKey;
+    let day =
+      previous && previous >= todayKey ? addDays(previous, 1) : todayKey;
     while ((load.get(day) ?? 0) >= dailyLimit) day = addDays(day, 1);
 
     load.set(day, (load.get(day) ?? 0) + 1);
