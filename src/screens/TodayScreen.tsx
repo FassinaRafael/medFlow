@@ -27,7 +27,6 @@ import {
   describeAbsenceAllowance,
   getAttendanceForOccurrence,
 } from "../lib/attendanceEngine";
-import type { CloudSyncState } from "../lib/cloudSync";
 import {
   getClassBadgeClasses,
   getClassCardClasses,
@@ -80,6 +79,8 @@ import { FADE, SPRING_SNAPPY } from "../lib/motion";
 import { TodayDigestBanner } from "../components/TodayDigestBanner";
 import type { DailyDigest } from "../lib/reminderEngine";
 interface TodayScreenProps {
+  /** Current time from App (`useNow`), so the screen follows the clock. */
+  now: Date;
   semester: Semester | undefined;
   isReadOnly?: boolean;
   weekParity: WeekParity;
@@ -107,6 +108,8 @@ interface TodayScreenProps {
   onRateReview?: (reviewId: string, rating: ReviewRating) => void;
   onRescheduleReview?: (reviewId: string, daysOffset: 1 | 3) => Promise<void>;
   onScheduleReviewInWindow?: (review: SpacedReview) => Promise<void>;
+  /** "Reorganizar atrasadas": spread overdue reviews over the next days. */
+  onRedistributeOverdueReviews?: () => Promise<void>;
   onToggleFreeBlockCompleted: (blockId: string, dateKey: string) => void;
   onOpenWindowPlanner: (context: FreeWindowContext) => void;
   onNavigateToStudies: () => void;
@@ -119,7 +122,6 @@ interface TodayScreenProps {
   /** "Primeiros passos" card, rendered by App when it applies. */
   gettingStartedSlot?: ReactNode;
   user: AuthUser | null;
-  syncState: CloudSyncState;
   onOpenAuth: () => void;
 }
 
@@ -133,6 +135,7 @@ function inferShiftLabel(startTime: string): "MANHÃ" | "TARDE" | "NOITE" {
 const SYNC_BANNER_DISMISSED_KEY = "medflow_sync_banner_dismissed_v1";
 
 export function TodayScreen({
+  now,
   semester,
   isReadOnly = false,
   weekParity,
@@ -168,13 +171,12 @@ export function TodayScreen({
   isDemo = false,
   gettingStartedSlot = null,
   user,
-  syncState: _syncState,
   onOpenAuth,
 }: TodayScreenProps) {
   const [busyReviewId, setBusyReviewId] = useState<string | null>(null);
   const [syncBannerDismissed, setSyncBannerDismissed] = useState<boolean>(() => {
     try {
-      return window.sessionStorage.getItem(SYNC_BANNER_DISMISSED_KEY) === "1";
+      return window.localStorage.getItem(SYNC_BANNER_DISMISSED_KEY) === "1";
     } catch {
       return false;
     }
@@ -183,13 +185,12 @@ export function TodayScreen({
   function handleDismissSyncBanner() {
     setSyncBannerDismissed(true);
     try {
-      window.sessionStorage.setItem(SYNC_BANNER_DISMISSED_KEY, "1");
+      window.localStorage.setItem(SYNC_BANNER_DISMISSED_KEY, "1");
     } catch {
       // Ignore storage failures in private browsing modes
     }
   }
 
-  const now = new Date();
   const todayKey = toDateKey(now);
   const isoWeekday = getIsoWeekday(now);
   const isWeekend = isoWeekday > 5;

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { useLiveQuery } from "dexie-react-hooks";
+import { useNow } from "./hooks/useNow";
 import { m } from "motion/react";
 import { AttendanceHistorySheet } from "./components/AttendanceHistorySheet";
 import { AuthModal } from "./components/AuthModal";
@@ -290,7 +291,8 @@ export function App() {
     };
   }, []);
 
-  const now = new Date();
+  // Ticks every minute and on resume, so a PWA left open overnight shows the new day.
+  const now = useNow();
   const todayKey = toDateKey(now);
   const isoDay = getIsoWeekday(now);
   const initialDay: DayOfWeek = isoDay >= 1 && isoDay <= 5 ? (isoDay as DayOfWeek) : 1;
@@ -1169,6 +1171,7 @@ export function App() {
           <>
             {activeTab === "hoje" ? (
               <TodayScreen
+                now={now}
                 semester={currentSemester}
                 isReadOnly={currentSemester?.isArchived ?? false}
                 weekParity={effectiveWeekParity}
@@ -1210,6 +1213,7 @@ export function App() {
                 onRateReview={handleRateReview}
                 onRescheduleReview={handleRescheduleReview}
                 onScheduleReviewInWindow={handleScheduleReviewInWindow}
+                onRedistributeOverdueReviews={handleRedistributeOverdueReviews}
                 onToggleFreeBlockCompleted={(blockId, dateKey) => {
                   if (currentSemester?.isArchived) return;
                   void toggleFreeWindowBlockCompleted(blockId, dateKey)
@@ -1256,7 +1260,6 @@ export function App() {
                   }
                 }}
                 user={authUser}
-                syncState={syncState}
                 onOpenAuth={() => openAuthModal("login", "default")}
               />
             ) : null}
