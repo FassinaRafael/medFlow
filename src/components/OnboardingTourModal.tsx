@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
+  Bell,
   BookOpen,
   CalendarCheck,
   CalendarDays,
@@ -54,7 +55,7 @@ const FEATURES = [
   {
     icon: BookOpen,
     title: "Estudos",
-    body: "Provas e temas com revisões automáticas em D+1, D+7 e D+15.",
+    body: "Registre o que estudou e o app agenda 3 revisões em etapas. Revisou tudo, o tema fica dominado.",
   },
   {
     icon: Stethoscope,
@@ -133,7 +134,11 @@ export function OnboardingTourModal({
         </div>
       </header>
 
-      <div className="grid grid-cols-3 gap-xs shrink-0" aria-hidden="true">
+      <div
+        className="grid gap-xs shrink-0"
+        style={{ gridTemplateColumns: `repeat(${TOTAL_STEPS}, minmax(0, 1fr))` }}
+        aria-hidden="true"
+      >
         {STEP_TITLES.map((title, idx) => (
           <div
             key={title}
@@ -282,6 +287,17 @@ export function OnboardingTourModal({
                   }
                   onClick={finishWith()}
                 />
+                <p className="flex items-start gap-xs pt-xs font-body text-body-md text-on-surface-secondary">
+                  <Bell
+                    className="w-4 h-4 mt-[3px] shrink-0 text-primary"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Depois, ative os lembretes em Ajustes para receber o resumo do dia com provas e
+                    revisões.
+                  </span>
+                </p>
               </div>
             ) : null}
           </m.div>

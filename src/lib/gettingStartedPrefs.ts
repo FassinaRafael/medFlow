@@ -48,6 +48,7 @@ export function useGettingStartedPrefs() {
 
   const confirmParity = useCallback(() => update({ parityConfirmed: true }), [update]);
   const dismiss = useCallback(() => update({ dismissed: true }), [update]);
+  const restore = useCallback(() => update({ dismissed: false }), [update]);
 
-  return { ...prefs, confirmParity, dismiss };
+  return { ...prefs, confirmParity, dismiss, restore };
 }

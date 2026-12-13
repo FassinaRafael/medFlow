@@ -5,6 +5,8 @@ import {
   ChevronRight,
   Cloud,
   Compass,
+  Download,
+  ListChecks,
   Monitor,
   Moon,
   Plus,
@@ -45,6 +47,10 @@ interface SettingsScreenProps {
   reminderPrefs?: ReminderPrefs;
   onChangeReminderPrefs?: (next: ReminderPrefs) => void;
   pendingReviewsCount?: number;
+  /** Downloads a JSON backup of every local table. */
+  onExportBackup?: () => Promise<void>;
+  /** Shown only when the "Primeiros passos" card was dismissed and can return. */
+  onShowGettingStarted?: () => void;
 }
 
 export function SettingsScreen({
@@ -68,16 +74,18 @@ export function SettingsScreen({
   reminderPrefs,
   onChangeReminderPrefs,
   pendingReviewsCount = 0,
+  onExportBackup,
+  onShowGettingStarted,
 }: SettingsScreenProps) {
   const [feedback, setFeedback] = useState<{
     kind: "success" | "error";
     message: string;
   } | null>(null);
-  const [busyAction, setBusyAction] = useState<"sync" | "clear" | null>(null);
+  const [busyAction, setBusyAction] = useState<"sync" | "clear" | "export" | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   const runAction = async (
-    kind: "sync" | "clear",
+    kind: "sync" | "clear" | "export",
     task: () => Promise<void>,
     successMessage: string,
   ): Promise<void> => {
@@ -354,7 +362,7 @@ export function SettingsScreen({
                   Ver tutorial de boas-vindas
                 </span>
                 <span className="font-label text-label-sm text-on-surface-secondary">
-                  Tour rápido em 3 passos pelo MedFlow
+                  Tour rápido pelas abas e pela revisão em etapas
                 </span>
               </div>
             </div>
@@ -364,6 +372,33 @@ export function SettingsScreen({
               aria-hidden="true"
             />
           </button>
+
+          {onShowGettingStarted ? (
+            <button
+              type="button"
+              onClick={onShowGettingStarted}
+              className="w-full text-left bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] px-page-margin py-md flex items-center justify-between gap-sm transition-colors duration-120 ease-out hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <div className="flex items-center gap-md">
+                <div className="w-9 h-9 rounded-md bg-primary-container text-primary flex items-center justify-center shrink-0">
+                  <ListChecks className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                </div>
+                <div className="flex flex-col">
+                  <span className="font-body text-body-medium text-on-surface">
+                    Mostrar primeiros passos
+                  </span>
+                  <span className="font-label text-label-sm text-on-surface-secondary">
+                    Volta o checklist de configuração na tela Hoje
+                  </span>
+                </div>
+              </div>
+              <ChevronRight
+                className="w-4 h-4 text-on-surface-secondary shrink-0"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </button>
+          ) : null}
         </section>
 
         {/* Seção: Aparência */}
@@ -409,6 +444,36 @@ export function SettingsScreen({
                   );
                 })}
               </div>
+            </div>
+          </section>
+        ) : null}
+
+        {/* Seção: Seus dados */}
+        {onExportBackup ? (
+          <section aria-labelledby="section-data" className="flex flex-col gap-sm">
+            <h2 id="section-data" className="font-title text-title-md text-on-surface">
+              Seus dados
+            </h2>
+
+            <div className="bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-page-margin flex flex-col gap-md">
+              <div className="flex flex-col gap-xs">
+                <h3 className="font-title text-title-md text-on-surface">Exportar backup</h3>
+                <p className="font-body text-body-md text-on-surface-secondary text-pretty">
+                  Baixa um arquivo JSON com períodos, aulas, provas, temas, revisões e anotações
+                  deste aparelho. Guarde uma cópia, principalmente se você usa o app sem conta.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() =>
+                  void runAction("export", onExportBackup, "Backup exportado.")
+                }
+                className="w-full sm:w-auto sm:self-start inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium transition-colors duration-120 ease-out hover:bg-surface-subtle disabled:opacity-45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Download className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>{busyAction === "export" ? "Exportando…" : "Exportar backup (JSON)"}</span>
+              </button>
             </div>
           </section>
         ) : null}

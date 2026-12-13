@@ -20,6 +20,7 @@ import {
   shouldAutoOpenOnboarding,
 } from "./lib/onboardingEngine";
 import { useGettingStartedPrefs } from "./lib/gettingStartedPrefs";
+import { buildBackupFileName, downloadJsonFile } from "./lib/backupExport";
 import { GettingStartedCard } from "./components/GettingStartedCard";
 import { SemesterModal } from "./components/SemesterModal";
 import { SidebarNav } from "./components/SidebarNav";
@@ -57,6 +58,7 @@ import {
   toggleReviewCompleted,
   updateSemester,
   updateSubjectMaxAbsences,
+  exportBackupJson,
 } from "./db/repository";
 import {
   computeSubjectAttendanceStats,
@@ -539,6 +541,11 @@ export function App() {
     !isCurrentSemesterDemo &&
     !currentSemester?.isArchived &&
     !gettingStartedPrefs.dismissed;
+  const canRestoreGettingStarted =
+    gettingStartedPrefs.dismissed &&
+    Boolean(currentSemester) &&
+    !isCurrentSemesterDemo &&
+    !currentSemester?.isArchived;
 
   /** Parity picked by the user in the UI (not the automatic reset on import). */
   const chooseWeekParity = (semesterId: string, parity: WeekParity): void => {
@@ -1125,6 +1132,20 @@ export function App() {
             reminderPrefs={reminderPrefs}
             onChangeReminderPrefs={handleChangeReminderPrefs}
             pendingReviewsCount={dailyDigest.badgeCount}
+            onExportBackup={async () => {
+              const content = await exportBackupJson();
+              downloadJsonFile(buildBackupFileName(new Date()), content);
+            }}
+            onShowGettingStarted={
+              canRestoreGettingStarted
+                ? () => {
+                    gettingStartedPrefs.restore();
+                    setOverlay("none");
+                    setActiveTab("hoje");
+                    showToast("Primeiros passos de volta na tela Hoje.");
+                  }
+                : undefined
+            }
           />
         ) : (
           <>
