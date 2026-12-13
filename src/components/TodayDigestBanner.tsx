@@ -1,52 +1,62 @@
 import { useState } from "react";
 import { AnimatePresence, m } from "motion/react";
-import { BellRing, CalendarClock, ChevronRight, UserX, X } from "lucide-react";
+import { CalendarClock, ChevronRight, UserX, X } from "lucide-react";
 import { FADE, FADE_EXIT } from "../lib/motion";
 import {
   readDismissedDigestSignature,
   writeDismissedDigestSignature,
 } from "../lib/notificationSupport";
-import { describeDigestItem, type DailyDigest, type DigestItem } from "../lib/reminderEngine";
+import {
+  buildDigestDismissal,
+  isDigestDismissed,
+  parseDigestDismissal,
+  selectTodayAlertItems,
+  serializeDigestDismissal,
+  type DigestDismissal,
+  type TodayAlertItem,
+} from "../lib/digestDismissal";
+import { describeDigestItem, type DailyDigest } from "../lib/reminderEngine";
 import type { Subject } from "../types/domain";
 
 interface TodayDigestBannerProps {
   digest: DailyDigest;
+  todayKey: string;
   subjects: Subject[];
   onNavigateToStudies: () => void;
 }
 
-const MAX_VISIBLE_ITEMS = 3;
-
-function itemReactKey(item: DigestItem): string {
-  if (item.kind === "exam") return `exam-${item.examId}`;
-  if (item.kind === "absences") return `abs-${item.subjectId}`;
-  return "overdue-reviews";
+function itemReactKey(item: TodayAlertItem): string {
+  return item.kind === "exam" ? `exam-${item.examId}` : `abs-${item.subjectId}`;
 }
 
-function ItemIcon({ item }: { item: DigestItem }) {
-  const urgent =
-    (item.kind === "exam" && item.daysLeft <= 1) || (item.kind === "absences" && item.limitReached);
-  const color = urgent && item.kind === "absences" ? "text-error" : "text-warning";
-  const Icon = item.kind === "exam" ? CalendarClock : item.kind === "absences" ? UserX : BellRing;
+function ItemIcon({ item }: { item: TodayAlertItem }) {
+  const color = item.kind === "absences" && item.limitReached ? "text-error" : "text-warning";
+  const Icon = item.kind === "exam" ? CalendarClock : UserX;
   return <Icon className={`w-4 h-4 shrink-0 ${color}`} strokeWidth={1.75} aria-hidden="true" />;
 }
 
 /**
- * "Atenção hoje": exams close by, absence limits and overdue reviews in one
- * card at the top of Today. Dismissing hides it until its content changes.
+ * "Atenção hoje": exams close by and absence limits at the top of Today.
+ * Overdue reviews live in the reviews card. Dismissing hides it for the day
+ * unless an item is new or gets worse.
  */
-export function TodayDigestBanner({ digest, subjects, onNavigateToStudies }: TodayDigestBannerProps) {
-  const [dismissedSignature, setDismissedSignature] = useState<string | null>(() =>
-    readDismissedDigestSignature(),
+export function TodayDigestBanner({
+  digest,
+  todayKey,
+  subjects,
+  onNavigateToStudies,
+}: TodayDigestBannerProps) {
+  const [dismissal, setDismissal] = useState<DigestDismissal | null>(() =>
+    parseDigestDismissal(readDismissedDigestSignature()),
   );
 
-  const visible = digest.items.length > 0 && digest.signature !== dismissedSignature;
-  const shown = digest.items.slice(0, MAX_VISIBLE_ITEMS);
-  const hiddenCount = digest.items.length - shown.length;
+  const items = selectTodayAlertItems(digest.items);
+  const visible = !isDigestDismissed(items, dismissal, todayKey);
 
   function handleDismiss() {
-    writeDismissedDigestSignature(digest.signature);
-    setDismissedSignature(digest.signature);
+    const next = buildDigestDismissal(items, todayKey);
+    writeDismissedDigestSignature(serializeDigestDismissal(next));
+    setDismissal(next);
   }
 
   const subjectName = (id: string): string | undefined => subjects.find((s) => s.id === id)?.name;
@@ -81,9 +91,8 @@ export function TodayDigestBanner({ digest, subjects, onNavigateToStudies }: Tod
           </div>
 
           <ul className="flex flex-col pb-xs">
-            {shown.map((item) => {
-              const subjectId = item.kind === "overdueReviews" ? undefined : item.subjectId;
-              const copy = describeDigestItem(item, subjectId ? subjectName(subjectId) : undefined);
+            {items.map((item) => {
+              const copy = describeDigestItem(item, subjectName(item.subjectId));
               return (
                 <li key={itemReactKey(item)}>
                   <button
@@ -112,16 +121,6 @@ export function TodayDigestBanner({ digest, subjects, onNavigateToStudies }: Tod
               );
             })}
           </ul>
-
-          {hiddenCount > 0 ? (
-            <button
-              type="button"
-              onClick={onNavigateToStudies}
-              className="w-full text-left px-page-margin py-sm min-h-[40px] border-t border-outline/60 font-label text-label-md text-warning transition-colors duration-120 ease-out hover:bg-surface-card/60 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-            >
-              Ver mais {hiddenCount} {hiddenCount === 1 ? "aviso" : "avisos"} em Estudos
-            </button>
-          ) : null}
         </m.section>
       ) : null}
     </AnimatePresence>

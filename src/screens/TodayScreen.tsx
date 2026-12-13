@@ -78,6 +78,7 @@ import { CompletedReviewsGroup, CompletionTimingChip } from "../components/Compl
 import { FADE, SPRING_SNAPPY } from "../lib/motion";
 import { TodayDigestBanner } from "../components/TodayDigestBanner";
 import type { DailyDigest } from "../lib/reminderEngine";
+import { pickGuideBanner } from "../lib/todayScreenEngine";
 interface TodayScreenProps {
   /** Current time from App (`useNow`), so the screen follows the clock. */
   now: Date;
@@ -192,6 +193,11 @@ export function TodayScreen({
   }
 
   const todayKey = toDateKey(now);
+  const guideBanner = pickGuideBanner({
+    isDemo,
+    showGettingStarted: gettingStartedSlot !== null,
+    showLocalMode: !user && !syncBannerDismissed,
+  });
   const isoWeekday = getIsoWeekday(now);
   const isWeekend = isoWeekday > 5;
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
@@ -554,11 +560,11 @@ export function TodayScreen({
       </header>
 
       <main className="flex-1 overflow-x-clip px-page-margin pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:px-xl lg:pb-xl flex flex-col gap-lg">
-        {isDemo ? (
+        {guideBanner === "demo" ? (
           <DemoModeBanner onStartImport={onStartImport} onCreateSemester={onCreateSemester} />
         ) : null}
 
-        {!isDemo && !user && !syncBannerDismissed ? (
+        {guideBanner === "localMode" ? (
           <section
             aria-label="Aviso de modo local"
             className="bg-primary-container border border-primary/20 rounded-lg px-page-margin py-md flex flex-col sm:flex-row sm:items-center justify-between gap-md"
@@ -601,12 +607,13 @@ export function TodayScreen({
         {dailyDigest && semester ? (
           <TodayDigestBanner
             digest={dailyDigest}
+            todayKey={todayKey}
             subjects={subjects}
             onNavigateToStudies={onNavigateToStudies}
           />
         ) : null}
 
-        {gettingStartedSlot}
+        {guideBanner === "gettingStarted" ? gettingStartedSlot : null}
 
         {!semester ? (
           <section
