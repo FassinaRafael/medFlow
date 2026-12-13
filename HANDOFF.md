@@ -6,23 +6,28 @@ Passagem de contexto entre ferramentas (Antigravity ↔ Claude Code). Regras de 
 
 ## Em andamento
 
-Nada. Onboarding de novos usuários concluído e na `main` (PRs #1 e #2).
+Aba **Estudos** mais didática (objetivo: qualquer pessoa entender revisão espaçada sem explicação externa, mantendo simples). Ganhos rápidos feitos no commit `feat: make the studies tab more didactic`; melhorias de médio prazo ainda pendentes (abaixo).
 
 ## Decisões recentes
 
-- **Tour inicial** (`OnboardingTourModal.tsx`): 3 passos — visão geral das 4 abas, Semana A/B (com seletor de semana se o usuário já tem grade própria) e escolha final: importar com IA / montar manualmente / explorar exemplo. "Pular" leva à escolha. Único caminho de cadastro é pela importação.
-- Tour não abre sozinho para usuário logado que já tem grade própria (aparelho novo).
-- **Grade de exemplo** é detectada por `code` + `createdAt` do seed (ids são remapeados para UUID). Enquanto o período selecionado for o exemplo, a tela Hoje mostra `DemoModeBanner` no lugar do aviso de modo local.
-- **"Primeiros passos"** (`GettingStartedCard.tsx`, regra em `computeGettingStarted`): grade própria, confirmar Semana A/B, primeira prova, primeira janela livre planejada. Dados do exemplo não contam. Escolher a semana em qualquer lugar da UI confirma o passo. Estado só no aparelho (`medflow_getting_started_v1`).
-- Foco do passo 4 virou "planejar uma janela livre" (detectável); o timer fica dentro do planejador.
+- **Etapas em vez de intervalos:** revisões aparecem como "●●○ 2ª revisão" (`ReviewStageChip`), não "Revisão 7d". Rótulos e dicas de como revisar por etapa ficam em `src/lib/reviewGuide.ts` (módulo separado de `studyEngine` para não deixar o bundle do digest desatualizado).
+- **Ordem da Rotina:** Para Revisar Hoje → Próximas Provas → (Próximas da Semana | Disciplinas). A lista de hoje tem 2 colunas no `lg`.
+- **Tela vazia ensina:** sem nenhum tema cadastrado, mostra os 3 passos (estudou → registre → lembramos) com o botão "Registrar primeiro tema".
+- **Conclusão do dia:** cartão calmo "Revisões de hoje concluídas" + data da próxima. Sem emojis/confete (DESIGN.md proíbe).
+- **Avaliação:** botões com ícones Lucide (Frown/Meh/Smile). "Ok" agora mostra no toast a data da próxima revisão ou "ciclo concluído".
+- **Faltas** nos cards de disciplina só aparecem quando em alerta (warning/error); o histórico continua no modal da disciplina.
 
 ## Próximos passos
 
-- Ver no app real o estado "Tudo pronto" do cartão de Primeiros passos (só testado via unit test).
-- Avaliar se o cartão está alto demais no celular (empurra "Próxima prática" para baixo).
-- Opcional: botão direto para o planejador no passo 4 (hoje é só texto explicando onde tocar).
+1. **Validar no app real** (só testado por unit test + build): ordem nova no celular, 2 colunas no desktop, cartão "como funciona", estado de conclusão no tema escuro.
+2. **Tema "dominado"** (muda dados): após a 3ª revisão com Ok/Fácil o tema ganha selo; progresso da disciplina passa a ser "X temas dominados" e a meta arbitrária `targetTopicsCount` (padrão 10) deixa de ser o indicador. Exige checklist de novo campo do `AGENTS.md` (Dexie, `schema.sql`, `cloudSync`, testes).
+3. **Sequência de dias revisando** como métrica principal da visão Progresso; gráficos de foco/formato recolhidos como detalhe (hoje ficam vazios para quem não usa o timer).
+4. **"Reorganizar atrasadas"**: um botão que distribui revisões atrasadas nos próximos dias (regra pura em engine + testes), no lugar de +1d/+3d card a card.
+5. **Cadastrar vários temas de uma vez** (um por linha no `StudyTopicModal`).
+6. **Card de prova mais enxuto**: uma frase de status ("3 de 5 temas prontos") + Planejar; detalhes dentro da prova. Avaliar também vincular temas a uma prova específica (hoje conta todos da disciplina).
+7. Pendências antigas do onboarding: ver "Tudo pronto" do cartão Primeiros passos no app real; avaliar altura do cartão no celular.
 
 ## Observações
 
 - Nenhuma mudança de schema no Supabase nesta rodada.
-- Acesso de push do Claude Code ao GitHub foi corrigido instalando o app do Claude no repositório.
+- `StudiesScreen.tsx` não está formatado pelo Prettier desde antes desta rodada; não foi reformatado para não poluir o diff.
