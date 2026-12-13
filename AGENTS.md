@@ -61,6 +61,7 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 | Free windows, time-grid, occupancy | `src/lib/freeWindowEngine.ts` |
 | Spaced reviews, exam urgency, adaptive rating (`planReviewAdjustment`), exam readiness (`computeExamReadiness`) | `src/lib/studyEngine.ts` |
 | "Reorganizar atrasadas": spread overdue reviews (≤3/day, nearest exam first) — kept out of `studyEngine` so the digest bundle stays fresh | `src/lib/overdueReviewsEngine.ts` + `setReviewDueDates` |
+| Topic "dominado" (derived: all reviews done; a hard rating on the last one reopens it), subject mastery | `src/lib/topicMastery.ts` |
 | Undo for deletions (cascade snapshot + restore) | `src/db/deletionUndo.ts` |
 | Apply / undo a review rating | `src/db/reviewRating.ts` |
 | Monthly calendar, exam prep suggestions | `src/lib/examPrepEngine.ts` |

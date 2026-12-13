@@ -13,6 +13,7 @@ import { ReviewStageChip } from "../components/ReviewStageChip";
 import { OverdueReviewsCallout } from "../components/OverdueReviewsCallout";
 import { ExamCard } from "../components/ExamCard";
 import { countOverdueReviews } from "../lib/overdueReviewsEngine";
+import { summarizeSubjectMastery } from "../lib/topicMastery";
 import { getNextReviewDateAfter, getReviewStage } from "../lib/reviewGuide";
 import { CompletedReviewsGroup, CompletionTimingChip } from "../components/CompletedReviewsGroup";
 import { computeSubjectAttendanceStats } from "../lib/attendanceEngine";
@@ -605,11 +606,7 @@ export function StudiesScreen({
 
             <div className="grid grid-cols-2 gap-md items-stretch">
               {subjects.map((subject) => {
-                const count = topics.filter((t) => t.subjectId === subject.id).length;
-                const pct = Math.min(
-                  100,
-                  Math.round((count / Math.max(1, subject.targetTopicsCount)) * 100),
-                );
+                const mastery = summarizeSubjectMastery(subject.id, topics, reviews);
                 const attStats = computeSubjectAttendanceStats(subject, classAttendance);
                 const attBadgeTone =
                   attStats.statusVariant === "error"
@@ -632,18 +629,19 @@ export function StudiesScreen({
                           {subject.name}
                         </h3>
                         <span className="font-label text-label-sm text-on-surface-secondary tabular-nums shrink-0">
-                          <span className="lg:hidden">
-                            {count}/{subject.targetTopicsCount} temas
-                          </span>
-                          <span className="hidden lg:inline">
-                            {count}/{subject.targetTopicsCount}
-                          </span>
+                          {mastery.totalTopics === 0
+                            ? "Nenhum tema"
+                            : `${mastery.masteredTopics}/${mastery.totalTopics} dominados`}
                         </span>
                       </div>
-                      <div className="w-full h-1.5 bg-surface-subtle rounded-full overflow-hidden">
+                      <div
+                        className="w-full h-1.5 bg-surface-subtle rounded-full overflow-hidden"
+                        role="img"
+                        aria-label={`${mastery.masteredTopics} de ${mastery.totalTopics} temas dominados`}
+                      >
                         <div
                           className="h-full bg-primary rounded-full"
-                          style={{ width: `${pct}%` }}
+                          style={{ width: `${mastery.percent}%` }}
                         />
                       </div>
                     </button>

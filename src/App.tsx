@@ -658,10 +658,13 @@ export function App() {
         if (!applied) {
           const rated = reviews.find((r) => r.id === reviewId);
           const next = rated ? getNextPendingReviewForTopic(reviews, rated.topicId, reviewId) : null;
+          const topicTitle = rated ? studyTopics.find((t) => t.id === rated.topicId)?.title : undefined;
           showToast(
             next
               ? `Datas mantidas. Próxima revisão em ${formatShortPtDate(next.dueDate)}.`
-              : "Ciclo de revisões deste tema concluído.",
+              : topicTitle
+                ? `Tema dominado: ${topicTitle}.`
+                : "Tema dominado: todas as revisões feitas.",
           );
           return;
         }

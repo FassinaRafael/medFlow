@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { History, Plus, Trash2 } from "lucide-react";
+import { BadgeCheck, History, Plus, Trash2 } from "lucide-react";
+import { summarizeSubjectMastery } from "../lib/topicMastery";
 import { DEFAULT_MAX_ABSENCES } from "../lib/attendanceEngine";
 import { formatDayMonthNumeric, formatShortPtDate } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
@@ -44,6 +45,7 @@ export function SubjectModal({
   const [submitting, setSubmitting] = useState(false);
   const [confirmDeleteSubject, setConfirmDeleteSubject] = useState(false);
   const [confirmDeleteTopicId, setConfirmDeleteTopicId] = useState<string | null>(null);
+  const mastery = initialSubject ? summarizeSubjectMastery(initialSubject.id, topics, reviews) : null;
 
   useEffect(() => {
     if (!open) return;
@@ -126,7 +128,7 @@ export function SubjectModal({
       title={initialSubject ? initialSubject.name : "Nova disciplina"}
       subtitle={
         initialSubject
-          ? `${topics.length}/${initialSubject.targetTopicsCount} temas estudados`
+          ? describeMastery(mastery!)
           : "Vincular disciplina ao período ativo"
       }
     >
@@ -172,6 +174,7 @@ export function SubjectModal({
             ) : (
               <ul className="flex flex-col gap-xs lg:max-h-44 lg:overflow-y-auto">
                 {topics.map((topic) => {
+                  const isMastered = mastery?.masteredTopicIds.has(topic.id) ?? false;
                   const topicReviews = reviews
                     .filter((r) => r.topicId === topic.id)
                     .sort((a, b) => a.intervalDays - b.intervalDays);
@@ -185,6 +188,12 @@ export function SubjectModal({
                         <p className="font-body text-body-medium text-on-surface truncate">
                           {topic.title}
                         </p>
+                        {isMastered ? (
+                          <span className="self-start inline-flex items-center gap-xs px-sm py-xxs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">
+                            <BadgeCheck className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                            <span>Dominado</span>
+                          </span>
+                        ) : null}
                         <p className="font-label text-label-sm text-on-surface-secondary tabular-nums">
                           Estudado em {formatShortPtDate(topic.studiedAt)}
                         </p>
@@ -272,36 +281,19 @@ export function SubjectModal({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-sm">
-              <div className="flex flex-col gap-xs">
-                <label htmlFor="sub-color" className="font-label text-label-md text-on-surface">
-                  Categoria visual
-                </label>
-                <select
-                  id="sub-color"
-                  value={colorToken}
-                  onChange={(e) => setColorToken(e.target.value as ColorToken)}
-                  className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
-                >
-                  <option value="theory">Teórica (Índigo)</option>
-                  <option value="practice">Prática (Esmeralda)</option>
-                </select>
-              </div>
-
-              <div className="flex flex-col gap-xs">
-                <label htmlFor="sub-target" className="font-label text-label-md text-on-surface">
-                  Meta de temas
-                </label>
-                <input
-                  id="sub-target"
-                  type="number"
-                  min={1}
-                  max={200}
-                  value={targetTopicsCount}
-                  onChange={(e) => setTargetTopicsCount(Number(e.target.value))}
-                  className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface tabular-nums focus:border-primary focus:outline-none"
-                />
-              </div>
+            <div className="flex flex-col gap-xs">
+              <label htmlFor="sub-color" className="font-label text-label-md text-on-surface">
+                Categoria visual
+              </label>
+              <select
+                id="sub-color"
+                value={colorToken}
+                onChange={(e) => setColorToken(e.target.value as ColorToken)}
+                className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+              >
+                <option value="theory">Teórica (Índigo)</option>
+                <option value="practice">Prática (Esmeralda)</option>
+              </select>
             </div>
 
             <div className="flex flex-col gap-xs">
@@ -356,4 +348,10 @@ export function SubjectModal({
       </div>
     </ModalSheet>
   );
+}
+
+function describeMastery(mastery: ReturnType<typeof summarizeSubjectMastery>): string {
+  if (mastery.totalTopics === 0) return "Nenhum tema registrado ainda";
+  const total = mastery.totalTopics === 1 ? "1 tema dominado" : `${mastery.totalTopics} temas dominados`;
+  return `${mastery.masteredTopics} de ${total}`;
 }
