@@ -65,6 +65,13 @@ describe("isDigestDismissed", () => {
     ).toBe(false);
   });
 
+  it("shows again when the absence limit gets lower", () => {
+    const dismissal = buildDigestDismissal([absences()], TODAY);
+    expect(
+      isDigestDismissed([absences({ maxAbsences: 3, remaining: 1 })], dismissal, TODAY),
+    ).toBe(false);
+  });
+
   it("expires on a new day", () => {
     const dismissal = buildDigestDismissal([exam()], TODAY);
     expect(isDigestDismissed([exam()], dismissal, "2026-12-14")).toBe(false);

@@ -270,10 +270,10 @@ export function TodayScreen({
     isTimelineBlockPast(endTime, currentMinutes, timelineDateKey === todayKey);
 
   /** Planner from an empty timeline: next quarter hour today, morning on a previewed Monday. */
+  const suggestedWindow = suggestPlannerWindow(timelineDateKey === todayKey ? currentMinutes : 0);
   const openSuggestedPlanner = (initialMode?: "focus") => {
-    const { startTime, endTime } = suggestPlannerWindow(
-      timelineDateKey === todayKey ? currentMinutes : 0,
-    );
+    if (!suggestedWindow) return;
+    const { startTime, endTime } = suggestedWindow;
     onOpenWindowPlanner({
       dayOfWeek: effectiveDay ?? 1,
       dateKey: timelineDateKey,
@@ -905,7 +905,7 @@ export function TodayScreen({
                         <p className="font-body text-body-md text-on-surface-secondary">
                           {fullTimeline.length > 0 ? "Só a prática acima neste dia." : "Nenhuma aula neste dia."}
                         </p>
-                        {!isReadOnly ? (
+                        {!isReadOnly && suggestedWindow ? (
                           <button
                             type="button"
                             onClick={() => openSuggestedPlanner("focus")}
@@ -1036,7 +1036,7 @@ export function TodayScreen({
                         <p className="font-body text-body-md text-on-surface-secondary">
                           Nenhuma aula neste dia.
                         </p>
-                        {!isReadOnly ? (
+                        {!isReadOnly && suggestedWindow ? (
                           <button
                             type="button"
                             onClick={() => openSuggestedPlanner()}
@@ -1361,11 +1361,15 @@ export function TodayScreen({
               >
                 <div className="flex items-center justify-between gap-sm">
                   <div className="flex items-center gap-xs">
-                    <BellRing
-                      className={`w-4 h-4 shrink-0 ${hasPendingReviews ? "text-warning" : "text-on-surface-secondary"}`}
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
+                    {hasPendingReviews ? (
+                      <BellRing className="w-4 h-4 shrink-0 text-warning" strokeWidth={1.75} aria-hidden="true" />
+                    ) : (
+                      <CheckCircle2
+                        className="w-4 h-4 shrink-0 text-on-surface-secondary"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    )}
                     <h2 className="font-title text-title-md text-on-surface">Revisões de Hoje</h2>
                   </div>
                   {hasPendingReviews ? (

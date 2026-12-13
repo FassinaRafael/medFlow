@@ -25,18 +25,19 @@ export function shouldShowAbsenceAllowance(
 }
 
 const EARLIEST_START = 8 * 60;
-const LATEST_START = 23 * 60 + 15;
 const LATEST_END = 23 * 60 + 45;
 const SUGGESTED_LENGTH = 120;
 
-/** Planner window offered from an empty timeline: next quarter hour, up to two hours. */
-export function suggestPlannerWindow(currentMinutes: number): {
-  startTime: string;
-  endTime: string;
-} {
-  const nextQuarter = Math.ceil(currentMinutes / 15) * 15;
-  const start = Math.min(LATEST_START, Math.max(EARLIEST_START, nextQuarter));
+/**
+ * Planner window offered from an empty timeline: next quarter hour (not before
+ * 08:00), up to two hours, ending by 23:45. `null` once the day is over.
+ */
+export function suggestPlannerWindow(
+  currentMinutes: number,
+): { startTime: string; endTime: string } | null {
+  const start = Math.max(EARLIEST_START, Math.ceil(currentMinutes / 15) * 15);
   const end = Math.min(LATEST_END, start + SUGGESTED_LENGTH);
+  if (end <= start) return null;
   return { startTime: minutesToTime(start), endTime: minutesToTime(end) };
 }
 
@@ -48,9 +49,13 @@ export function isTimelineBlockPast(
   return isToday && timeToMinutes(endTime) <= currentMinutes;
 }
 
+/** `pending` counts every review due up to today, overdue ones included. */
 export function describeReviewCounts(pending: number, overdue: number): string {
   if (pending === 0) return "Nada para revisar hoje";
-  const base = `${pending} para hoje`;
-  if (overdue <= 0) return base;
-  return `${base} · ${overdue} ${overdue === 1 ? "atrasada" : "atrasadas"}`;
+  const late = Math.min(overdue, pending);
+  const dueToday = pending - late;
+  const lateLabel = `${late} ${late === 1 ? "atrasada" : "atrasadas"}`;
+  if (late === 0) return `${dueToday} para hoje`;
+  if (dueToday === 0) return lateLabel;
+  return `${dueToday} para hoje · ${lateLabel}`;
 }

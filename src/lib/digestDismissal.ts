@@ -23,7 +23,10 @@ function identity(item: TodayAlertItem): string {
 }
 
 function severity(item: TodayAlertItem): number {
-  return item.kind === "exam" ? EXAM_ALERT_WINDOW_DAYS - item.daysLeft : item.absences;
+  // Absences: more absences or a lower limit (fewer remaining) both count as worse.
+  return item.kind === "exam"
+    ? EXAM_ALERT_WINDOW_DAYS - item.daysLeft
+    : item.absences - item.remaining;
 }
 
 export function buildDigestDismissal(items: TodayAlertItem[], todayKey: string): DigestDismissal {

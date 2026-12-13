@@ -45,8 +45,13 @@ describe("suggestPlannerWindow", () => {
     expect(suggestPlannerWindow(22 * 60 + 50)).toEqual({ startTime: "23:00", endTime: "23:45" });
   });
 
-  it("clamps late evening", () => {
-    expect(suggestPlannerWindow(23 * 60 + 40)).toEqual({ startTime: "23:15", endTime: "23:45" });
+  it("never starts before now late in the evening", () => {
+    expect(suggestPlannerWindow(23 * 60 + 30)).toEqual({ startTime: "23:30", endTime: "23:45" });
+  });
+
+  it("offers no window once the day is over", () => {
+    expect(suggestPlannerWindow(23 * 60 + 40)).toBeNull();
+    expect(suggestPlannerWindow(23 * 60 + 50)).toBeNull();
   });
 });
 
@@ -62,7 +67,9 @@ describe("describeReviewCounts", () => {
   it("summarizes pending and overdue reviews", () => {
     expect(describeReviewCounts(0, 0)).toBe("Nada para revisar hoje");
     expect(describeReviewCounts(3, 0)).toBe("3 para hoje");
-    expect(describeReviewCounts(3, 1)).toBe("3 para hoje · 1 atrasada");
-    expect(describeReviewCounts(5, 2)).toBe("5 para hoje · 2 atrasadas");
+    // pending already includes the overdue ones
+    expect(describeReviewCounts(3, 1)).toBe("2 para hoje · 1 atrasada");
+    expect(describeReviewCounts(5, 2)).toBe("3 para hoje · 2 atrasadas");
+    expect(describeReviewCounts(2, 2)).toBe("2 atrasadas");
   });
 });
