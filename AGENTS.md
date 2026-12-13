@@ -69,6 +69,7 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 | Review streak (main metric of the Progresso view) | `src/lib/reviewStreakEngine.ts` |
 | Attendance stats | `src/lib/attendanceEngine.ts` |
 | Daily digest (exams ≤7d, absence limits, overdue reviews) + pt-BR copy reusable for notifications | `src/lib/reminderEngine.ts` |
+| Today screen alerts: "Atenção hoje" items (no overdue reviews) + dismissal for the day unless new/worse (`digestDismissal.ts`); one guide banner at a time, planner window from an empty timeline, review counts copy (`todayScreenEngine.ts`). Today reads `now` from App's `useNow()` | `src/lib/digestDismissal.ts`, `src/lib/todayScreenEngine.ts` |
 | Notification permission, iOS/standalone detection, app badge, reminder prefs | `src/lib/notificationSupport.ts` |
 | Service worker (precache, SPA fallback, push display, notification click) | `src/sw.ts` |
 | Push payload contract, deep link `?tab=`, VAPID key decoding | `src/lib/pushPayload.ts` |
@@ -115,6 +116,6 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 - Animation: use `m.*` from `motion/react` (never `motion.*` — `<LazyMotion strict>` throws), tokens from `src/lib/motion.ts`, `SlidingPill` / `AnimatedCheckIcon` from `src/components/MotionPrimitives.tsx`. Panels that derive content from a nullable prop must use `useRetainedValue` so the exit animation has data. Rules in `DESIGN.md` → *Motion*; reusable patterns and the pitfalls we hit are in the workspace playbook `../../.agents/skills/design/references/motion-react-playbook.md`.
 - **Every user-facing deletion goes through `deleteWithUndo` (App.tsx → `deletionUndo.ts`)**, never a bare `deleteX` + toast. `clearAllData` / `resetToSeed` are the only exceptions (explicit confirmation instead).
 - `src/lib/appLogger.ts` must stay silent: never throw, sanitize payloads, no PII.
-- Large files (>1000 lines): `TodayScreen.tsx`, `ImportScheduleScreen.tsx`, `App.tsx`, `FreeWindowPlannerSheet.tsx`, `cloudSync.ts`, `repository.ts`. Prefer extracting new code into separate components/modules instead of growing them.
+- Large files (>1000 lines): `TodayScreen.tsx` (free-window rows live in `components/today/FreeWindowCard.tsx`), `ImportScheduleScreen.tsx`, `App.tsx`, `FreeWindowPlannerSheet.tsx`, `cloudSync.ts`, `repository.ts`. Prefer extracting new code into separate components/modules instead of growing them.
 - Tests cover `src/lib` and the repository only; there are no component tests.
 - UI work follows `DESIGN.md` (tokens, dark mode, components, voice). Keep it in sync with `src/index.css`; the Stitch project "MedFlow P6 Medical Assistant" mirrors it.
