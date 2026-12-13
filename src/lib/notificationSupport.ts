@@ -208,3 +208,37 @@ export function writeDismissedDigestSignature(
     // Ignore: the banner simply shows again.
   }
 }
+
+// --- Test notification cooldown ---
+
+/** Repeated identical tests look like spam to Chrome's notification filter. */
+export const TEST_NOTIFICATION_COOLDOWN_MS = 90_000;
+export const TEST_NOTIFICATION_AT_KEY = "medflow_push_test_at_v1";
+
+/** Whole seconds left before another test may be sent (0 = allowed). */
+export function getTestCooldownSeconds(lastSentAtMs: number | null, nowMs: number): number {
+  if (lastSentAtMs === null || !Number.isFinite(lastSentAtMs)) return 0;
+  const elapsed = nowMs - lastSentAtMs;
+  // A clock moved backwards must not lock the button forever.
+  if (elapsed < 0) return 0;
+  const remaining = TEST_NOTIFICATION_COOLDOWN_MS - elapsed;
+  return remaining > 0 ? Math.ceil(remaining / 1000) : 0;
+}
+
+export function readLastTestNotificationAt(storage: Storage | null = getSafeStorage()): number | null {
+  try {
+    const raw = storage?.getItem(TEST_NOTIFICATION_AT_KEY);
+    const value = raw ? Number(raw) : NaN;
+    return Number.isFinite(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeLastTestNotificationAt(atMs: number, storage: Storage | null = getSafeStorage()): void {
+  try {
+    storage?.setItem(TEST_NOTIFICATION_AT_KEY, String(atMs));
+  } catch {
+    // Ignore: cooldown then only lasts for this session.
+  }
+}

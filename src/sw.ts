@@ -21,8 +21,8 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(content.title, {
       body: content.body,
       tag: content.tag,
-      icon: "/icons/icon.svg",
-      badge: "/icons/icon.svg",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/badge-96.png",
       data: { url: content.url },
     }),
   );

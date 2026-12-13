@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { BellOff, BellRing, LogIn, Send, Share, Smartphone, SquarePlus } from "lucide-react";
 import {
+  getTestCooldownSeconds,
+  readLastTestNotificationAt,
   readReminderEnvironment,
   requestNotificationPermission,
+  writeLastTestNotificationAt,
   resolveReminderStatus,
   type ReminderEnvironment,
   type ReminderPrefs,
@@ -57,6 +60,17 @@ export function RemindersSettingsSection({
   const [env, setEnv] = useState<ReminderEnvironment>(() => readReminderEnvironment());
   const [requesting, setRequesting] = useState(false);
   const [busyPush, setBusyPush] = useState<"toggle" | "test" | null>(null);
+  const [lastTestAt, setLastTestAt] = useState<number | null>(() => readLastTestNotificationAt());
+  const [now, setNow] = useState(() => Date.now());
+  const cooldownSeconds = getTestCooldownSeconds(lastTestAt, now);
+  const isCoolingDown = cooldownSeconds > 0;
+
+  // Tick only while the cooldown is running.
+  useEffect(() => {
+    if (!isCoolingDown) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [isCoolingDown]);
   const canUsePush = isPushConfigured && userId !== null;
   const status = resolveReminderStatus(env);
 
@@ -109,7 +123,12 @@ export function RemindersSettingsSection({
   }
 
   async function handleTest(): Promise<void> {
+    if (getTestCooldownSeconds(lastTestAt, Date.now()) > 0) return;
     setBusyPush("test");
+    const startedAt = Date.now();
+    writeLastTestNotificationAt(startedAt);
+    setLastTestAt(startedAt);
+    setNow(startedAt);
     try {
       if (canUsePush && prefs.pushEnabled) {
         const result = await sendTestPush();
@@ -273,12 +292,18 @@ export function RemindersSettingsSection({
             </span>
             <button
               type="button"
-              disabled={busyPush !== null}
+              disabled={busyPush !== null || cooldownSeconds > 0}
               onClick={() => void handleTest()}
               className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[40px] bg-surface-card text-on-surface border border-outline rounded-md font-label text-body-medium shrink-0 transition-colors duration-120 ease-out hover:bg-surface-subtle disabled:opacity-45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <Send className="w-4 h-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
-              <span>{busyPush === "test" ? "Enviando..." : "Enviar teste"}</span>
+              <span className="tabular-nums">
+                {busyPush === "test"
+                  ? "Enviando..."
+                  : cooldownSeconds > 0
+                    ? `Aguarde ${cooldownSeconds}s`
+                    : "Enviar teste"}
+              </span>
             </button>
           </div>
         ) : null}

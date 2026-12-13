@@ -143,7 +143,8 @@ export async function showLocalTestNotification(): Promise<void> {
   await registration.showNotification("MedFlow", {
     body: "Notificação de teste: este aparelho consegue exibir lembretes.",
     tag: "medflow-test",
-    icon: "/icons/icon.svg",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/badge-96.png",
     data: { url: "/" },
   });
 }

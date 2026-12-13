@@ -3,6 +3,10 @@ import {
   applyAppBadge,
   DEFAULT_REMINDER_PREFS,
   detectReminderEnvironment,
+  getTestCooldownSeconds,
+  readLastTestNotificationAt,
+  TEST_NOTIFICATION_COOLDOWN_MS,
+  writeLastTestNotificationAt,
   readDismissedDigestSignature,
   readReminderPrefs,
   REMINDER_PREFS_KEY,
@@ -137,5 +141,28 @@ describe("reminder prefs", () => {
     expect(readDismissedDigestSignature(storage)).toBeNull();
     writeDismissedDigestSignature("2026-08-17|rev:2", storage);
     expect(readDismissedDigestSignature(storage)).toBe("2026-08-17|rev:2");
+  });
+});
+
+describe("test notification cooldown", () => {
+  it("allows a test when none was sent or the cooldown passed", () => {
+    expect(getTestCooldownSeconds(null, 1_000_000)).toBe(0);
+    expect(getTestCooldownSeconds(0, TEST_NOTIFICATION_COOLDOWN_MS)).toBe(0);
+  });
+
+  it("rounds the remaining time up to whole seconds", () => {
+    expect(getTestCooldownSeconds(0, 1)).toBe(90);
+    expect(getTestCooldownSeconds(0, TEST_NOTIFICATION_COOLDOWN_MS - 1500)).toBe(2);
+  });
+
+  it("does not lock when the clock moved backwards", () => {
+    expect(getTestCooldownSeconds(10_000, 5_000)).toBe(0);
+  });
+
+  it("persists the last test time", () => {
+    const storage = memoryStorage();
+    expect(readLastTestNotificationAt(storage)).toBeNull();
+    writeLastTestNotificationAt(123_456, storage);
+    expect(readLastTestNotificationAt(storage)).toBe(123_456);
   });
 });
