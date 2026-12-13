@@ -1,7 +1,7 @@
 // Supabase Edge Function (Deno): sends a test Web Push to every device of the
 // calling user. Secrets: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT
 // (a "mailto:" or "https:" contact; Apple rejects pushes without a valid one).
-// SUPABASE_URL / SUPABASE_ANON_KEY are injected by the platform.
+// SUPABASE_URL and SUPABASE_ANON_KEY / SUPABASE_PUBLISHABLE_KEYS are injected by the platform.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 
@@ -16,6 +16,22 @@ function json(body: unknown, status = 200): Response {
     status,
     headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
   });
+}
+
+/** Legacy anon key, or the first publishable key on projects using the new API keys. */
+function resolveClientKey(): string | null {
+  const anon = Deno.env.get("SUPABASE_ANON_KEY");
+  if (anon) return anon;
+  const publishable = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
+  if (!publishable) return null;
+  try {
+    const parsed: unknown = JSON.parse(publishable);
+    const values = parsed && typeof parsed === "object" ? Object.values(parsed) : [];
+    const first = values.find((v): v is string => typeof v === "string");
+    return first ?? null;
+  } catch {
+    return publishable;
+  }
 }
 
 const TEST_PAYLOAD = JSON.stringify({
@@ -38,7 +54,10 @@ Deno.serve(async (req) => {
   if (!authHeader) return json({ error: "unauthorized" }, 401);
 
   // User-scoped client: RLS limits every query to the caller's own rows.
-  const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+  // Deployed with verify_jwt=false (new asymmetric JWT keys); getUser() below is the auth check.
+  const clientKey = resolveClientKey();
+  if (!clientKey) return json({ error: "client_key_missing" }, 500);
+  const supabase = createClient(Deno.env.get("SUPABASE_URL")!, clientKey, {
     global: { headers: { Authorization: authHeader } },
   });
   const { data: userData, error: userError } = await supabase.auth.getUser();
