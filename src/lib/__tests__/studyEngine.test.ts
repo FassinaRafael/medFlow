@@ -12,6 +12,7 @@ import {
   sortUpcomingExams,
   splitDueReviewsForDate,
   classifyCompletionTiming,
+  partitionTodayReviews,
 } from "../studyEngine";
 import type { SpacedReview } from "../../types/domain";
 
@@ -44,6 +45,16 @@ describe("splitDueReviewsForDate / classifyCompletionTiming", () => {
     );
     expect(split.pending.map((r) => r.id)).toEqual(["pending-overdue", "pending-today"]);
     expect(split.completedToday.map((r) => r.id)).toEqual(["done-late", "done-early"]);
+  });
+
+  it("keeps reviews awaiting a rating in the main list", () => {
+    const split = splitDueReviewsForDate(
+      [rev("p", today, null), rev("rated", today, today), rev("awaiting", "2026-08-11", today)],
+      today,
+    );
+    const parts = partitionTodayReviews(split, new Set(["awaiting"]));
+    expect(parts.main.map((r) => r.id)).toEqual(["p", "awaiting"]);
+    expect(parts.completed.map((r) => r.id)).toEqual(["rated"]);
   });
 
   it("classifies completion as late, on time or early", () => {

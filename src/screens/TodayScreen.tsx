@@ -73,7 +73,8 @@ import { AnimatedCheck, SlidingPill } from "../components/MotionPrimitives";
 import { AnimatePresence, m } from "motion/react";
 import { ReviewRatingPrompt } from "../components/ReviewRatingPrompt";
 import { DemoModeBanner } from "../components/DemoModeBanner";
-import type { ReviewRating } from "../lib/studyEngine";
+import { partitionTodayReviews, type ReviewRating } from "../lib/studyEngine";
+import { CompletedReviewsGroup, CompletionTimingChip } from "../components/CompletedReviewsGroup";
 import { FADE, SPRING_SNAPPY } from "../lib/motion";
 import { TodayDigestBanner } from "../components/TodayDigestBanner";
 import type { DailyDigest } from "../lib/reminderEngine";
@@ -308,6 +309,148 @@ export function TodayScreen({
           </span>
         ) : null}
       </div>
+    );
+  };
+
+  // dueReviews = pending (due ≤ today) + completed today; split them so finished
+  // ones move to the collapsed "Concluídas hoje" group.
+  const { main: todayListReviews, completed: completedTodayReviews } = partitionTodayReviews(
+    {
+      pending: dueReviews.filter((r) => r.completedAt === null),
+      completedToday: dueReviews.filter((r) => r.completedAt !== null),
+    },
+    onRateReview && ratingPromptReviewIds ? ratingPromptReviewIds : new Set<string>(),
+  );
+
+  const renderDueReviewItem = (review: SpacedReview, variant: "today" | "done") => {
+    const topic = topicMap.get(review.topicId);
+    const subject = topic ? subjectMap.get(topic.subjectId) : undefined;
+    const isDone = review.completedAt !== null;
+    const scheduledBlock = freeWindowBlocks.find((b) => b.reviewId === review.id);
+
+    return (
+      <li
+        key={review.id}
+        className={`border border-outline rounded-md overflow-hidden flex flex-col ${
+          variant === "done" ? "bg-surface-card/60" : "bg-surface-card"
+        }`}
+      >
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={isDone}
+          disabled={isReadOnly}
+          aria-label={`Marcar ${topic?.title ?? "revisão"} como revisado`}
+          onClick={() => {
+            if (!isReadOnly) onToggleReview(review.id);
+          }}
+          className={`w-full p-sm min-h-[44px] flex items-center gap-sm text-left transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+            isReadOnly
+              ? "opacity-75 cursor-not-allowed"
+              : "hover:bg-surface-subtle"
+          }`}
+        >
+          <span
+            className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors duration-120 ease-out ${
+              isDone
+                ? "bg-primary border-primary"
+                : "border-outline-dashed bg-surface-card"
+            }`}
+          >
+            <AnimatedCheck checked={isDone} className="w-2.5 h-2.5 text-on-primary" strokeWidth={1.75} />
+          </span>
+          <div className="flex-1 min-w-0">
+            <p
+              className={`font-body text-body-medium truncate ${
+                isDone
+                  ? "line-through text-on-surface-secondary"
+                  : "text-on-surface"
+              }`}
+            >
+              {topic?.title ?? "Tema de estudo"}
+            </p>
+            <div className="flex flex-wrap items-center gap-xs">
+              <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+                {subject?.name ?? "Disciplina"} • {review.intervalDays}d
+              </span>
+              {isDone ? <CompletionTimingChip review={review} /> : null}
+            </div>
+          </div>
+        </button>
+
+        <AnimatePresence initial={false}>
+        {!isDone && !isReadOnly && (onRescheduleReview || onScheduleReviewInWindow) ? (
+          <m.div
+            key="review-actions"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={FADE}
+            className="overflow-hidden"
+          >
+          <div className="px-sm py-xs bg-surface-subtle/60 border-t border-outline/60 flex items-center justify-between gap-xs flex-wrap">
+            {onRescheduleReview ? (
+              <div className="flex items-center gap-xs">
+                <button
+                  type="button"
+                  disabled={busyReviewId === review.id}
+                  onClick={() => {
+                    setBusyReviewId(review.id);
+                    void onRescheduleReview(review.id, 1).finally(() =>
+                      setBusyReviewId((prev) => (prev === review.id ? null : prev)),
+                    );
+                  }}
+                  className="min-h-[40px] lg:min-h-[28px] min-w-[40px] lg:min-w-0 px-xs py-xxs rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
+                >
+                  +1d
+                </button>
+                <button
+                  type="button"
+                  disabled={busyReviewId === review.id}
+                  onClick={() => {
+                    setBusyReviewId(review.id);
+                    void onRescheduleReview(review.id, 3).finally(() =>
+                      setBusyReviewId((prev) => (prev === review.id ? null : prev)),
+                    );
+                  }}
+                  className="min-h-[40px] lg:min-h-[28px] min-w-[40px] lg:min-w-0 px-xs py-xxs rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
+                >
+                  +3d
+                </button>
+              </div>
+            ) : <span />}
+
+            {scheduledBlock ? (
+              <span className="px-xs py-xxs rounded-full bg-primary-container text-primary font-label text-[11px] tabular-nums">
+                Na Grade · {scheduledBlock.startTime}
+              </span>
+            ) : onScheduleReviewInWindow ? (
+              <button
+                type="button"
+                disabled={busyReviewId === review.id}
+                onClick={() => {
+                  setBusyReviewId(review.id);
+                  void onScheduleReviewInWindow(review).finally(() =>
+                    setBusyReviewId((prev) => (prev === review.id ? null : prev)),
+                  );
+                }}
+                className="inline-flex items-center gap-xxs min-h-[40px] lg:min-h-[28px] px-xs py-xxs rounded-sm bg-primary-container text-primary font-label text-label-sm hover:opacity-85 disabled:opacity-45"
+              >
+                <CalendarPlus className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>Encaixar</span>
+              </button>
+            ) : null}
+          </div>
+          </m.div>
+        ) : null}
+        </AnimatePresence>
+        <ReviewRatingPrompt
+          compact
+          open={isDone && !isReadOnly && Boolean(onRateReview && ratingPromptReviewIds?.has(review.id))}
+          topicTitle={topic?.title ?? "tema"}
+          onRate={(rating) => onRateReview?.(review.id, rating)}
+        />
+      </li>
     );
   };
 
@@ -1326,10 +1469,12 @@ export function TodayScreen({
                   </span>
                 </div>
 
-                {dueReviews.length === 0 ? (
+                {todayListReviews.length === 0 ? (
                   <div className="flex items-center justify-between gap-sm pt-xs">
                     <p className="font-body text-body-md text-on-surface-secondary">
-                      Nenhuma revisão pendente para hoje.
+                      {completedTodayReviews.length > 0
+                        ? "Tudo revisado por hoje."
+                        : "Nenhuma revisão pendente para hoje."}
                     </p>
                     <button
                       type="button"
@@ -1341,134 +1486,15 @@ export function TodayScreen({
                   </div>
                 ) : (
                   <ul className="flex flex-col gap-xs">
-                    {dueReviews.map((review) => {
-                      const topic = topicMap.get(review.topicId);
-                      const subject = topic ? subjectMap.get(topic.subjectId) : undefined;
-                      const isDone = review.completedAt !== null;
-                      const scheduledBlock = freeWindowBlocks.find((b) => b.reviewId === review.id);
-
-                      return (
-                        <li
-                          key={review.id}
-                          className="bg-surface-card border border-outline rounded-md overflow-hidden flex flex-col"
-                        >
-                          <button
-                            type="button"
-                            role="checkbox"
-                            aria-checked={isDone}
-                            disabled={isReadOnly}
-                            aria-label={`Marcar ${topic?.title ?? "revisão"} como revisado`}
-                            onClick={() => {
-                              if (!isReadOnly) onToggleReview(review.id);
-                            }}
-                            className={`w-full p-sm min-h-[44px] flex items-center gap-sm text-left transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                              isReadOnly
-                                ? "opacity-75 cursor-not-allowed"
-                                : "hover:bg-surface-subtle"
-                            }`}
-                          >
-                            <span
-                              className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors duration-120 ease-out ${
-                                isDone
-                                  ? "bg-primary border-primary"
-                                  : "border-outline-dashed bg-surface-card"
-                              }`}
-                            >
-                              <AnimatedCheck checked={isDone} className="w-2.5 h-2.5 text-on-primary" strokeWidth={1.75} />
-                            </span>
-                            <div className="flex-1 min-w-0">
-                              <p
-                                className={`font-body text-body-medium truncate ${
-                                  isDone
-                                    ? "line-through text-on-surface-secondary"
-                                    : "text-on-surface"
-                                }`}
-                              >
-                                {topic?.title ?? "Tema de estudo"}
-                              </p>
-                              <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
-                                {subject?.name ?? "Disciplina"} • {review.intervalDays}d
-                              </span>
-                            </div>
-                          </button>
-
-                          <AnimatePresence initial={false}>
-                          {!isDone && !isReadOnly && (onRescheduleReview || onScheduleReviewInWindow) ? (
-                            <m.div
-                              key="review-actions"
-                              initial={{ height: 0, opacity: 0 }}
-                              animate={{ height: "auto", opacity: 1 }}
-                              exit={{ height: 0, opacity: 0 }}
-                              transition={FADE}
-                              className="overflow-hidden"
-                            >
-                            <div className="px-sm py-xs bg-surface-subtle/60 border-t border-outline/60 flex items-center justify-between gap-xs flex-wrap">
-                              {onRescheduleReview ? (
-                                <div className="flex items-center gap-xs">
-                                  <button
-                                    type="button"
-                                    disabled={busyReviewId === review.id}
-                                    onClick={() => {
-                                      setBusyReviewId(review.id);
-                                      void onRescheduleReview(review.id, 1).finally(() =>
-                                        setBusyReviewId((prev) => (prev === review.id ? null : prev)),
-                                      );
-                                    }}
-                                    className="min-h-[40px] lg:min-h-[28px] min-w-[40px] lg:min-w-0 px-xs py-xxs rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
-                                  >
-                                    +1d
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={busyReviewId === review.id}
-                                    onClick={() => {
-                                      setBusyReviewId(review.id);
-                                      void onRescheduleReview(review.id, 3).finally(() =>
-                                        setBusyReviewId((prev) => (prev === review.id ? null : prev)),
-                                      );
-                                    }}
-                                    className="min-h-[40px] lg:min-h-[28px] min-w-[40px] lg:min-w-0 px-xs py-xxs rounded-sm bg-surface-card border border-outline font-label text-label-sm text-on-surface-secondary hover:text-on-surface disabled:opacity-45"
-                                  >
-                                    +3d
-                                  </button>
-                                </div>
-                              ) : <span />}
-
-                              {scheduledBlock ? (
-                                <span className="px-xs py-xxs rounded-full bg-primary-container text-primary font-label text-[11px] tabular-nums">
-                                  Na Grade · {scheduledBlock.startTime}
-                                </span>
-                              ) : onScheduleReviewInWindow ? (
-                                <button
-                                  type="button"
-                                  disabled={busyReviewId === review.id}
-                                  onClick={() => {
-                                    setBusyReviewId(review.id);
-                                    void onScheduleReviewInWindow(review).finally(() =>
-                                      setBusyReviewId((prev) => (prev === review.id ? null : prev)),
-                                    );
-                                  }}
-                                  className="inline-flex items-center gap-xxs min-h-[40px] lg:min-h-[28px] px-xs py-xxs rounded-sm bg-primary-container text-primary font-label text-label-sm hover:opacity-85 disabled:opacity-45"
-                                >
-                                  <CalendarPlus className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                                  <span>Encaixar</span>
-                                </button>
-                              ) : null}
-                            </div>
-                            </m.div>
-                          ) : null}
-                          </AnimatePresence>
-                          <ReviewRatingPrompt
-                            compact
-                            open={isDone && !isReadOnly && Boolean(onRateReview && ratingPromptReviewIds?.has(review.id))}
-                            topicTitle={topic?.title ?? "tema"}
-                            onRate={(rating) => onRateReview?.(review.id, rating)}
-                          />
-                        </li>
-                      );
-                    })}
+                    {todayListReviews.map((review) => renderDueReviewItem(review, "today"))}
                   </ul>
                 )}
+
+                <CompletedReviewsGroup count={completedTodayReviews.length}>
+                  <ul className="flex flex-col gap-xs">
+                    {completedTodayReviews.map((review) => renderDueReviewItem(review, "done"))}
+                  </ul>
+                </CompletedReviewsGroup>
               </article>
             </aside>
           </div>

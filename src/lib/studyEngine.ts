@@ -70,6 +70,21 @@ export function splitDueReviewsForDate(
   };
 }
 
+/**
+ * Main list = pending + completed reviews still awaiting a difficulty rating
+ * (so the rating prompt is not hidden in the collapsed "Concluídas hoje" group).
+ */
+export function partitionTodayReviews(
+  split: DueReviewsSplit,
+  awaitingRatingIds: ReadonlySet<string>,
+): { main: SpacedReview[]; completed: SpacedReview[] } {
+  const awaiting = split.completedToday.filter((r) => awaitingRatingIds.has(r.id));
+  return {
+    main: [...split.pending, ...awaiting],
+    completed: split.completedToday.filter((r) => !awaitingRatingIds.has(r.id)),
+  };
+}
+
 export type CompletionTiming =
   | { kind: "late"; daysLate: number }
   | { kind: "onTime" }
