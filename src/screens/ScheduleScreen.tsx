@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { m } from "motion/react";
 import {
   CalendarClock,
@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  FoldVertical,
   Layers,
   ListTodo,
   Lock,
@@ -20,6 +21,7 @@ import { FreeBlockCategoryIcon } from "../components/FreeWindowPlannerSheet";
 import { useDismissable } from "../hooks/useDismissable";
 import { useIsDesktop } from "../hooks/useMediaQuery";
 import { useNow } from "../hooks/useNow";
+import { useHorizontalSwipe } from "../hooks/useHorizontalSwipe";
 import {
   getClassBadgeClasses,
   getClassCardClasses,
@@ -68,6 +70,8 @@ import type {
   WeekParity,
 } from "../types/domain";
 import { MonthlyScheduleView } from "../components/MonthlyScheduleView";
+import { SegmentedControl } from "../components/SegmentedControl";
+import { buildTimeAxis, computeWeekLoad } from "../lib/timeAxisEngine";
 import { GradePendingsPanel, REVIEW_DRAG_TYPE } from "../components/GradePendingsPanel";
 import { computeGradePendings } from "../lib/gradePendingsEngine";
 import {
@@ -282,6 +286,11 @@ function ExamChip({ exam, subjectName, readOnly, onOpen, size }: ExamChipProps) 
 
 const DAYS: DayOfWeek[] = [1, 2, 3, 4, 5];
 
+const DESKTOP_VIEW_TABS = [
+  { id: "week", label: "Semana" },
+  { id: "month", label: "Mês" },
+] as const;
+
 const MOBILE_VIEW_TABS = [
   { id: "week", label: "Semana" },
   { id: "month", label: "Mês" },
@@ -298,7 +307,16 @@ function readPanelPreference(): boolean {
   }
 }
 const DESKTOP_PIXELS_PER_HOUR = 68;
-const DESKTOP_PX_PER_MIN = DESKTOP_PIXELS_PER_HOUR / 60;
+const COLLAPSED_HOUR_PX = 18;
+const COMPACT_STORAGE_KEY = "medflow_grade_compact_hours_v1";
+
+function readCompactPreference(): boolean {
+  try {
+    return window.localStorage.getItem(COMPACT_STORAGE_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
 
 export function ScheduleScreen({
   semesters,
@@ -333,16 +351,39 @@ export function ScheduleScreen({
   const [semesterMenuOpen, setSemesterMenuOpen] = useState(false);
   const [selectedViewMode, setViewMode] = useState<"week" | "month" | "pending">("week");
   const [panelOpen, setPanelOpen] = useState(readPanelPreference);
+  const [compactHours, setCompactHours] = useState(readCompactPreference);
   const [draggingReviewId, setDraggingReviewId] = useState<string | null>(null);
   const [dropTargetKey, setDropTargetKey] = useState<string | null>(null);
   // Weeks away from the anchor week (current week, or next one on weekends).
   const [weekOffset, setWeekOffset] = useState(0);
-  // Direction of the last day change (1 = forward, -1 = back) for the mobile day crossfade.
-  const prevDayRef = useRef(selectedDay);
-  const dayDirection = selectedDay >= prevDayRef.current ? 1 : -1;
+  // Direction of the last day change (1 = forward, -1 = back) for the mobile day crossfade,
+  // by calendar position so wrapping Friday → next Monday still moves forward.
+  const dayOrdinal = weekOffset * 7 + selectedDay;
+  const prevDayOrdinalRef = useRef(dayOrdinal);
+  const dayDirection = dayOrdinal >= prevDayOrdinalRef.current ? 1 : -1;
   useEffect(() => {
-    prevDayRef.current = selectedDay;
-  }, [selectedDay]);
+    prevDayOrdinalRef.current = dayOrdinal;
+  }, [dayOrdinal]);
+  const goToNextDay = () => {
+    if (selectedDay < 5) {
+      onSelectDay((selectedDay + 1) as DayOfWeek);
+    } else {
+      setWeekOffset((o) => o + 1);
+      onSelectDay(1);
+    }
+  };
+  const goToPreviousDay = () => {
+    if (selectedDay > 1) {
+      onSelectDay((selectedDay - 1) as DayOfWeek);
+    } else {
+      setWeekOffset((o) => o - 1);
+      onSelectDay(5);
+    }
+  };
+  const daySwipeHandlers = useHorizontalSwipe({
+    onSwipeLeft: goToNextDay,
+    onSwipeRight: goToPreviousDay,
+  });
   const closeSemesterMenu = useCallback(() => setSemesterMenuOpen(false), []);
   const semesterMenuRef = useDismissable<HTMLDivElement>(semesterMenuOpen, closeSemesterMenu);
 
@@ -376,21 +417,54 @@ export function ScheduleScreen({
   const summary = computeWeeklySummary(classes, viewedWeekParity);
   const desktopGrid = computeDesktopTimeGrid(classes, viewedWeekParity);
   const mobileShiftSections = buildMobileShiftTimeline(desktopGrid.days[selectedDay]);
-  const gridStartMin = desktopGrid.gridStartHour * 60;
-  const gridTotalHeight =
-    (desktopGrid.gridEndHour - desktopGrid.gridStartHour) * DESKTOP_PIXELS_PER_HOUR;
+  // Vertical scale of the desktop grid; empty hours shrink when compacting.
+  const timeAxis = buildTimeAxis({
+    startHour: desktopGrid.gridStartHour,
+    endHour: desktopGrid.gridEndHour,
+    pxPerHour: DESKTOP_PIXELS_PER_HOUR,
+    collapsedHeight: COLLAPSED_HOUR_PX,
+    occupied: DAYS.flatMap((d) => [...desktopGrid.days[d].classes, ...desktopGrid.days[d].freeWindows]),
+    compact: compactHours,
+  });
+  const gridTotalHeight = timeAxis.totalHeight;
+  const placeOnAxis = (startTime: string, endTime: string, minHeight: number) => {
+    const top = timeAxis.toPx(timeToMinutes(startTime));
+    const bottom = timeAxis.toPx(timeToMinutes(endTime));
+    return { topPx: top + 2, heightPx: Math.max(minHeight, bottom - top - 4) };
+  };
 
   const weekDateKeys = viewedWeek.dateKeys;
   const examsByDate = groupExamsByDateKey(exams, weekDateKeys);
   const isTodayInView = weekDateKeys.includes(todayKey);
-  const nowLineOffset = isTodayInView
-    ? computeNowLineOffset(
-        nowMinutes,
-        desktopGrid.gridStartHour,
-        desktopGrid.gridEndHour,
-        DESKTOP_PX_PER_MIN,
-      )
-    : null;
+  const weekLoad = computeWeekLoad({
+    classes: DAYS.flatMap((d) => desktopGrid.days[d].classes),
+    windows: DAYS.flatMap((d, idx) =>
+      desktopGrid.days[d].freeWindows.map((slot) => ({
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        plannedMinutes: selectedSemester
+          ? computeWindowOccupancy(
+              slot.startTime,
+              slot.endTime,
+              getBlocksForWindow(freeWindowBlocks, {
+                semesterId: selectedSemester.id,
+                dayOfWeek: d,
+                weekParity: viewedWeekParity,
+                dateKey: weekDateKeys[idx],
+                windowStart: slot.startTime,
+                windowEnd: slot.endTime,
+              }),
+            ).occupiedMinutes
+          : 0,
+      })),
+    ),
+    examsCount: weekDateKeys.reduce((sum, key) => sum + (examsByDate.get(key)?.length ?? 0), 0),
+  });
+  const nowLineOffset =
+    isTodayInView &&
+    computeNowLineOffset(nowMinutes, desktopGrid.gridStartHour, desktopGrid.gridEndHour, 1) !== null
+      ? timeAxis.toPx(nowMinutes)
+      : null;
   const isPast = (dateKey: string, endTime: string) =>
     isSessionPast(dateKey, endTime, todayKey, nowMinutes);
   const handleOpenExam = (exam: Exam) => {
@@ -420,6 +494,17 @@ export function ScheduleScreen({
         // Ignore storage errors in restricted contexts
       }
       return !open;
+    });
+  };
+
+  const toggleCompactHours = () => {
+    setCompactHours((on) => {
+      try {
+        window.localStorage.setItem(COMPACT_STORAGE_KEY, on ? "off" : "on");
+      } catch {
+        // Ignore storage errors in restricted contexts
+      }
+      return !on;
     });
   };
 
@@ -619,44 +704,13 @@ export function ScheduleScreen({
         </div>
 
         <div className="flex items-center gap-md">
-          <div
-            role="tablist"
-            aria-label="Alternar modo de visualização"
-            className="inline-flex p-xs bg-surface-subtle border border-outline rounded-md gap-xs"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === "week"}
-              onClick={() => setViewMode("week")}
-              className={`relative isolate px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
-                viewMode === "week"
-                  ? "text-on-surface"
-                  : "text-on-surface-secondary hover:text-on-surface"
-              }`}
-            >
-              {viewMode === "week" ? (
-                <SlidingPill layoutId="schedule-seg-1" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
-              ) : null}
-              Semana
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === "month"}
-              onClick={() => setViewMode("month")}
-              className={`relative isolate px-md py-xs rounded-sm font-label text-body-medium transition-colors duration-120 ease-out ${
-                viewMode === "month"
-                  ? "text-on-surface"
-                  : "text-on-surface-secondary hover:text-on-surface"
-              }`}
-            >
-              {viewMode === "month" ? (
-                <SlidingPill layoutId="schedule-seg-1" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
-              ) : null}
-              Mês
-            </button>
-          </div>
+          <SegmentedControl
+            options={DESKTOP_VIEW_TABS}
+            value={viewMode === "month" ? "month" : "week"}
+            onChange={setViewMode}
+            layoutId="schedule-seg-1"
+            ariaLabel="Alternar modo de visualização"
+          />
 
           {viewMode === "week" && hasSemester ? (
             <WeekNavigator
@@ -668,6 +722,23 @@ export function ScheduleScreen({
               onNext={() => goToWeek(weekOffset + 1)}
               onToday={goToToday}
             />
+          ) : null}
+
+          {viewMode === "week" && hasSemester ? (
+            <button
+              type="button"
+              onClick={toggleCompactHours}
+              aria-pressed={compactHours}
+              aria-label="Recolher horários vazios"
+              title={compactHours ? "Mostrar todos os horários" : "Recolher horários vazios"}
+              className={`inline-flex items-center justify-center w-9 h-9 shrink-0 border rounded-md transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                compactHours
+                  ? "bg-primary-container border-primary/40 text-primary"
+                  : "bg-surface-card border-outline text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
+              }`}
+            >
+              <FoldVertical className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+            </button>
           ) : null}
 
           {viewMode === "week" && hasSemester ? (
@@ -758,38 +829,28 @@ export function ScheduleScreen({
         ) : null}
 
         {/* Mobile: Modo Semana | Mês | Pendências (< lg) */}
-        <div
-          role="tablist"
-          aria-label="Alternar visualização"
-          className="lg:hidden grid grid-cols-3 p-xs bg-surface-subtle border border-outline rounded-md gap-xs"
-        >
-          {MOBILE_VIEW_TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={viewMode === tab.id}
-              onClick={() => setViewMode(tab.id)}
-              className={`relative isolate py-2 px-sm min-h-[40px] rounded-sm font-label text-body-medium transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                viewMode === tab.id
-                  ? "text-on-surface"
-                  : "text-on-surface-secondary hover:text-on-surface"
-              }`}
-            >
-              {viewMode === tab.id ? (
-                <SlidingPill layoutId="schedule-seg-3" className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]" />
-              ) : null}
-              <span className="inline-flex items-center gap-xs">
-                {tab.label}
-                {tab.id === "pending" && pendingCount > 0 ? (
+        <SegmentedControl
+          options={MOBILE_VIEW_TABS.map((tab) => ({
+            id: tab.id,
+            label:
+              tab.id === "pending" && pendingCount > 0 ? (
+                <span className="inline-flex items-center gap-xs">
+                  {tab.label}
                   <span className="min-w-5 h-5 px-1 inline-flex items-center justify-center rounded-full bg-warning-container text-warning font-label text-label-sm tabular-nums">
                     {pendingCount}
                   </span>
-                ) : null}
-              </span>
-            </button>
-          ))}
-        </div>
+                </span>
+              ) : (
+                tab.label
+              ),
+          }))}
+          value={viewMode}
+          onChange={setViewMode}
+          layoutId="schedule-seg-3"
+          ariaLabel="Alternar visualização"
+          layout="fill"
+          className="lg:hidden"
+        />
 
         {viewMode === "month" ? (
           <MonthlyScheduleView
@@ -855,15 +916,17 @@ export function ScheduleScreen({
               const dateKey = weekDateKeys[idx];
               const isToday = dateKey === todayKey;
               const hasExam = (examsByDate.get(dateKey)?.length ?? 0) > 0;
+              const dayClasses = desktopGrid.days[day].classes;
+              const loadDots = dayClasses.slice(0, 4);
               return (
                 <button
                   key={day}
                   type="button"
                   role="tab"
                   aria-selected={selected}
-                  aria-label={`${getWeekdayName(day)}, ${formatShortPtDate(dateKey)}${isToday ? " (hoje)" : ""}${hasExam ? ", com prova" : ""}`}
+                  aria-label={`${getWeekdayName(day)}, ${formatShortPtDate(dateKey)}${isToday ? " (hoje)" : ""}${hasExam ? ", com prova" : ""}, ${dayClasses.length === 0 ? "sem aulas" : dayClasses.length === 1 ? "1 aula" : `${dayClasses.length} aulas`}`}
                   onClick={() => onSelectDay(day)}
-                  className={`relative py-xs min-h-[52px] rounded-md flex flex-col items-center justify-center gap-[2px] transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  className={`relative py-xs min-h-[60px] rounded-md flex flex-col items-center justify-center gap-[2px] transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                     selected
                       ? "z-10 border border-transparent text-on-primary"
                       : isToday
@@ -887,6 +950,20 @@ export function ScheduleScreen({
                   >
                     {getDayOfMonth(dateKey)}
                   </span>
+                  <span className="relative flex items-center gap-[3px] h-1.5" aria-hidden="true">
+                    {loadDots.map((cls) => (
+                      <span
+                        key={cls.id}
+                        className={`w-1 h-1 rounded-full ${
+                          selected
+                            ? "bg-on-primary/80"
+                            : cls.classType === "practice"
+                              ? "bg-practice"
+                              : "bg-theory"
+                        }`}
+                      />
+                    ))}
+                  </span>
                   {hasExam ? (
                     <span
                       className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${
@@ -902,7 +979,11 @@ export function ScheduleScreen({
         </section>
 
         {/* Mobile: Visão do Dia Selecionado (< lg) */}
-        <section aria-labelledby="selected-day-heading" className="lg:hidden min-w-0 flex flex-col gap-md">
+        <section
+          aria-labelledby="selected-day-heading"
+          className="lg:hidden min-w-0 flex flex-col gap-md touch-pan-y"
+          {...daySwipeHandlers}
+        >
           <div className="flex items-center justify-between">
             <h2 id="selected-day-heading" className="font-title text-title-md text-on-surface">
               {getWeekdayName(selectedDay)}
@@ -1275,13 +1356,21 @@ export function ScheduleScreen({
               className="w-[56px] shrink-0 relative bg-surface border-r border-outline/70 select-none"
               style={{ height: `${gridTotalHeight}px` }}
             >
-              {desktopGrid.hours.slice(0, -1).map((hour, idx) => (
+              {timeAxis.rows.map((row) => (
                 <div
-                  key={hour}
-                  className="absolute left-0 right-0 pr-2 text-right font-label text-label-sm text-on-surface-secondary tabular-nums"
-                  style={{ top: `${idx * DESKTOP_PIXELS_PER_HOUR + 4}px` }}
+                  key={row.hour}
+                  className={`absolute left-0 right-0 pr-2 text-right font-label tabular-nums ${
+                    nowLineOffset !== null && Math.abs(row.top + 10 - nowLineOffset) < 14
+                      ? "opacity-0"
+                      : ""
+                  } ${
+                    row.collapsed
+                      ? "text-[10px] leading-[13px] text-on-surface-muted"
+                      : "text-label-sm text-on-surface-secondary"
+                  }`}
+                  style={{ top: `${row.top + (row.collapsed ? 3 : 4)}px` }}
                 >
-                  {String(hour).padStart(2, "0")}:00
+                  {String(row.hour).padStart(2, "0")}:00
                 </div>
               ))}
               {nowLineOffset !== null ? (
@@ -1308,23 +1397,25 @@ export function ScheduleScreen({
                     style={{ left: `${weekDateKeys.indexOf(todayKey) * 20}%` }}
                   />
                 ) : null}
-                {desktopGrid.hours.slice(0, -1).map((hour, idx) =>
-                  idx === 0 ? null : (
-                    <div
-                      key={hour}
-                      className="absolute left-0 right-0 border-t border-outline/60"
-                      style={{ top: `${idx * DESKTOP_PIXELS_PER_HOUR}px` }}
-                    />
-                  ),
-                )}
+                {timeAxis.rows.map((row, idx) => (
+                  <div
+                    key={row.hour}
+                    className={`absolute left-0 right-0 ${idx === 0 ? "" : "border-t border-outline/60"} ${
+                      row.collapsed ? "bg-surface-subtle/70" : ""
+                    }`}
+                    style={{ top: `${row.top}px`, height: `${row.height}px` }}
+                  />
+                ))}
               </div>
 
-              {DAYS.map((day) => {
+              {DAYS.map((day, columnIndex) => {
                 const daySchedule = desktopGrid.days[day];
                 const dayDateKey = getDateKeyForDay(day);
+                const enterDelay = (itemIndex: number) =>
+                  ({ "--enter-delay": `${columnIndex * 30 + itemIndex * 25}ms` }) as CSSProperties;
 
                 return (
-                  <div key={day} className="relative h-full min-w-0">
+                  <div key={`${viewedWeek.mondayKey}-${day}`} className="relative h-full min-w-0">
                     {/* Linha do horário atual */}
                     {dayDateKey === todayKey && nowLineOffset !== null ? (
                       <div
@@ -1339,14 +1430,8 @@ export function ScheduleScreen({
                     ) : null}
 
                     {/* Janelas Livres da Coluna */}
-                    {daySchedule.freeWindows.map((slot) => {
-                      const slotStartMin = timeToMinutes(slot.startTime);
-                      const slotEndMin = timeToMinutes(slot.endTime);
-                      const topPx = (slotStartMin - gridStartMin) * DESKTOP_PX_PER_MIN + 2;
-                      const heightPx = Math.max(
-                        44,
-                        (slotEndMin - slotStartMin) * DESKTOP_PX_PER_MIN - 4,
-                      );
+                    {daySchedule.freeWindows.map((slot, slotIndex) => {
+                      const { topPx, heightPx } = placeOnAxis(slot.startTime, slot.endTime, 44);
                       const slotBlocks = selectedSemester
                         ? getBlocksForWindow(freeWindowBlocks, {
                             semesterId: selectedSemester.id,
@@ -1407,8 +1492,8 @@ export function ScheduleScreen({
                                 }
                               : undefined
                           }
-                          style={{ top: `${topPx}px`, height: `${heightPx}px` }}
-                          className={`absolute left-1.5 right-1.5 text-left border rounded-md p-2 flex flex-col justify-between gap-1 overflow-hidden transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                          style={{ top: `${topPx}px`, height: `${heightPx}px`, ...enterDelay(slotIndex) }}
+                          className={`grid-card-enter absolute left-1.5 right-1.5 text-left border rounded-md p-2 flex flex-col justify-between gap-1 overflow-hidden transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                             isDropTarget
                               ? "z-10 bg-primary-container border-solid border-primary ring-2 ring-primary/30"
                               : acceptsDrop
@@ -1487,7 +1572,7 @@ export function ScheduleScreen({
                     })}
 
                     {/* Aulas Posicionadas Exatamente pelo Horário */}
-                    {daySchedule.classes.map((cls) => {
+                    {daySchedule.classes.map((cls, classIndex) => {
                       const subject = subjectMap.get(cls.subjectId);
                       const location = cls.locationId
                         ? locationMap.get(cls.locationId)
@@ -1499,8 +1584,7 @@ export function ScheduleScreen({
                       const startMin = timeToMinutes(cls.startTime);
                       const endMin = timeToMinutes(cls.endTime);
                       const durationMinutes = Math.max(30, endMin - startMin);
-                      const topPx = (startMin - gridStartMin) * DESKTOP_PX_PER_MIN + 2;
-                      const heightPx = Math.max(54, durationMinutes * DESKTOP_PX_PER_MIN - 4);
+                      const { topPx, heightPx } = placeOnAxis(cls.startTime, cls.endTime, 54);
                       const isCompact = durationMinutes <= 75;
 
                       const badgeHint =
@@ -1520,8 +1604,12 @@ export function ScheduleScreen({
                           key={cls.id}
                           onMouseEnter={onMouseEnter}
                           onMouseLeave={onMouseLeave}
-                          style={{ top: `${topPx}px`, height: `${heightPx}px` }}
-                          className={`absolute left-1.5 right-1.5 rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-[color,background-color,border-color,opacity,transform] duration-120 ease-out ${
+                          style={{
+                            top: `${topPx}px`,
+                            height: `${heightPx}px`,
+                            ...enterDelay(daySchedule.freeWindows.length + classIndex),
+                          }}
+                          className={`grid-card-enter absolute left-1.5 right-1.5 rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-[color,background-color,border-color,opacity,transform] duration-120 ease-out ${
                             card.isPast && !isSelected && card.action !== "attendance"
                               ? "opacity-60 hover:opacity-100"
                               : ""
@@ -1657,21 +1745,80 @@ export function ScheduleScreen({
         ) : null}
         </div>
 
-        {/* Resumo Semanal Discreto */}
+        {/* Resumo da semana: carga de aulas, tempo livre planejado e provas */}
         <section aria-label="Resumo semanal">
-          <div className="bg-surface-card border border-outline rounded-lg px-page-margin py-md flex flex-wrap items-center justify-between gap-sm">
-            <div className="flex items-center gap-sm text-on-surface-secondary min-w-0">
-              <Layers className="w-4 h-4 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <p className="font-label text-label-md text-on-surface-secondary tabular-nums">
-                {summary.practicesCount} Práticas • {summary.theoriesCount} Teóricas •{" "}
-                {summary.freeShiftsCount} Turnos Livres
-              </p>
-            </div>
+          <div className="bg-surface-card border border-outline rounded-lg px-page-margin py-md flex flex-wrap items-center justify-between gap-md">
+            <dl className="flex flex-wrap items-center gap-x-lg gap-y-sm min-w-0">
+              <div className="flex items-center gap-xs min-w-0">
+                <Layers className="w-4 h-4 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <dt className="sr-only">Aulas</dt>
+                <dd className="font-label text-label-md text-on-surface tabular-nums">
+                  {formatMinutesBrief(weekLoad.classMinutes)} de aula
+                  <span className="text-on-surface-secondary">
+                    {" "}
+                    · {summary.practicesCount} {summary.practicesCount === 1 ? "prática" : "práticas"} ·{" "}
+                    {summary.theoriesCount} {summary.theoriesCount === 1 ? "teórica" : "teóricas"}
+                  </span>
+                </dd>
+              </div>
+              <div className="flex items-center gap-sm min-w-0">
+                <CalendarPlus className="w-4 h-4 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <dt className="sr-only">Tempo livre planejado</dt>
+                <dd className="flex items-center gap-sm font-label text-label-md text-on-surface tabular-nums">
+                  {weekLoad.plannedMinutes > 0 ? (
+                    <span>
+                      {formatMinutesBrief(weekLoad.plannedMinutes)}
+                      <span className="text-on-surface-secondary">
+                        {" "}
+                        de {formatMinutesBrief(weekLoad.freeMinutes)} livres planejadas
+                      </span>
+                    </span>
+                  ) : (
+                    <span>
+                      {formatMinutesBrief(weekLoad.freeMinutes)} livres
+                      <span className="text-on-surface-secondary"> · nada planejado ainda</span>
+                    </span>
+                  )}
+                  <span
+                    role="meter"
+                    aria-label={`${weekLoad.plannedPercent}% do tempo livre planejado`}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={weekLoad.plannedPercent}
+                    className="hidden sm:block w-16 h-1 rounded-full bg-outline/70 overflow-hidden"
+                  >
+                    <span
+                      className="block h-full rounded-full bg-primary"
+                      style={{ width: `${weekLoad.plannedPercent}%` }}
+                    />
+                  </span>
+                </dd>
+              </div>
+              <div className="flex items-center gap-xs min-w-0">
+                <CalendarClock
+                  className={`w-4 h-4 shrink-0 ${weekLoad.examsCount > 0 ? "text-warning" : "text-on-surface-muted"}`}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <dt className="sr-only">Provas</dt>
+                <dd
+                  className={`font-label text-label-md tabular-nums ${
+                    weekLoad.examsCount > 0 ? "text-warning" : "text-on-surface-secondary"
+                  }`}
+                >
+                  {weekLoad.examsCount === 0
+                    ? "Sem provas"
+                    : weekLoad.examsCount === 1
+                      ? "1 prova"
+                      : `${weekLoad.examsCount} provas`}
+                </dd>
+              </div>
+            </dl>
             {classes.length > 0 && onShareSchedule ? (
               <button
                 type="button"
                 onClick={() => void onShareSchedule()}
-                className="shrink-0 inline-flex items-center gap-xs px-sm py-xs min-h-[36px] rounded-md bg-surface-subtle border border-outline font-label text-label-sm text-primary hover:bg-primary-container transition-colors"
+                className="shrink-0 inline-flex items-center gap-xs px-sm py-xs min-h-[36px] rounded-md bg-surface-subtle border border-outline font-label text-label-sm text-primary hover:bg-primary-container transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <Share2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                 <span>Compartilhar grade</span>

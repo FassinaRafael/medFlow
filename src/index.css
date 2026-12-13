@@ -182,3 +182,32 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/*
+ * Staggered entrance for grid cards. Uses fill-mode "backwards" so the
+ * animation never holds a transform afterwards (CSS active:scale keeps working).
+ * Delay comes from the inline --enter-delay custom property.
+ */
+@keyframes grid-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes grid-card-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.grid-card-enter {
+  animation: grid-card-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: var(--enter-delay, 0ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grid-card-enter {
+    animation-name: grid-card-fade;
+  }
+}
