@@ -188,7 +188,7 @@ export function writeReminderPrefs(prefs: ReminderPrefs, storage: Storage | null
 
 // --- Daily digest dismissal (Today banner) ---
 
-export const DIGEST_DISMISS_KEY = "medflow_digest_dismissed_v1";
+export const DIGEST_DISMISS_KEY = "medflow_today_alerts_dismissed_v1";
 
 export function readDismissedDigestSignature(storage: Storage | null = getSafeStorage()): string | null {
   try {
