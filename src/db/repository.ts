@@ -655,36 +655,47 @@ export async function createStudyTopicWithReviews(
   input: Omit<StudyTopic, "id">,
   database: MedFlowDatabase = db,
 ): Promise<StudyTopic> {
-  const parsed = studyTopicInputSchema.parse(input);
-  const topicId = newId();
-  const topic: StudyTopic = {
-    id: topicId,
-    semesterId: parsed.semesterId,
-    subjectId: parsed.subjectId,
-    title: parsed.title,
-    studiedAt: parsed.studiedAt,
-  };
+  const [topic] = await createStudyTopicsWithReviews([input], database);
+  return topic!;
+}
 
-  const generated = generateSpacedReviews(topic.id, topic.semesterId, topic.studiedAt).map(
-    (r) => ({
+/**
+ * Creates several topics (each with its D+1/D+7/D+15 reviews) in one transaction:
+ * either all are saved or none is.
+ */
+export async function createStudyTopicsWithReviews(
+  inputs: ReadonlyArray<Omit<StudyTopic, "id">>,
+  database: MedFlowDatabase = db,
+): Promise<StudyTopic[]> {
+  const entries = inputs.map((input) => {
+    const parsed = studyTopicInputSchema.parse(input);
+    const topic: StudyTopic = {
+      id: newId(),
+      semesterId: parsed.semesterId,
+      subjectId: parsed.subjectId,
+      title: parsed.title,
+      studiedAt: parsed.studiedAt,
+    };
+    const reviews = generateSpacedReviews(topic.id, topic.semesterId, topic.studiedAt).map((r) => ({
       ...r,
       id: newId(),
-    }),
-  );
+    }));
+    return { topic, reviews };
+  });
+  if (entries.length === 0) return [];
 
   await database.transaction("rw", [database.studyTopics, database.reviews], async () => {
-    await database.studyTopics.add(topic);
-    await database.reviews.bulkAdd(generated);
+    await database.studyTopics.bulkAdd(entries.map((e) => e.topic));
+    await database.reviews.bulkAdd(entries.flatMap((e) => e.reviews));
   });
 
   if (shouldSyncCloud(database)) {
-    await queueCloudOperation(
-      { type: "upsert_topic_and_reviews", topic, reviews: generated },
-      database,
-    );
+    for (const { topic, reviews } of entries) {
+      await queueCloudOperation({ type: "upsert_topic_and_reviews", topic, reviews }, database);
+    }
   }
 
-  return topic;
+  return entries.map((e) => e.topic);
 }
 
 export async function deleteStudyTopic(

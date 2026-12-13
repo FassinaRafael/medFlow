@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toDateKey } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
+import { MAX_TOPICS_PER_BATCH, parseTopicTitles } from "../lib/topicTitlesParser";
 import type { StudyTopic, Subject } from "../types/domain";
 import { ModalSheet } from "./ModalSheet";
 
@@ -12,8 +13,9 @@ interface StudyTopicModalProps {
   sourceNoteTitle?: string;
   subjects: Subject[];
   onClose: () => void;
+  /** One payload per line of the "Tema / Conteúdo" field. */
   onSave: (
-    payload: Omit<StudyTopic, "id">,
+    payloads: Omit<StudyTopic, "id">[],
     options?: { resolveSourceNote?: boolean },
   ) => Promise<void>;
 }
@@ -36,6 +38,9 @@ export function StudyTopicModal({
   const [submitting, setSubmitting] = useState(false);
 
   const prevOpenRef = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const parsed = parseTopicTitles(title);
+  const topicCount = parsed.titles.length;
 
   useEffect(() => {
     const justOpened = open && !prevOpenRef.current;
@@ -60,7 +65,7 @@ export function StudyTopicModal({
       setError("Cadastre ou selecione uma disciplina.");
       return;
     }
-    if (title.trim().length < 2) {
+    if (topicCount === 0) {
       setError("Informe o tema estudado.");
       return;
     }
@@ -68,12 +73,7 @@ export function StudyTopicModal({
     setSubmitting(true);
     try {
       await onSave(
-        {
-          semesterId,
-          subjectId,
-          title: title.trim(),
-          studiedAt,
-        },
+        parsed.titles.map((topicTitle) => ({ semesterId, subjectId, title: topicTitle, studiedAt })),
         { resolveSourceNote: Boolean(sourceNoteTitle && resolveSourceNote) },
       );
       onClose();
@@ -91,7 +91,7 @@ export function StudyTopicModal({
       title="Registrar tema estudado"
       subtitle="Vamos lembrar você de revisar amanhã, em 7 dias e em 15 dias"
     >
-      <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-md">
+      <form ref={formRef} onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-md">
         {error ? (
           <p role="alert" className="px-md py-sm rounded-md bg-error-container text-error font-body text-body-md">
             {error}
@@ -131,15 +131,25 @@ export function StudyTopicModal({
           <label htmlFor="topic-title" className="font-label text-label-md text-on-surface">
             Tema / Conteúdo
           </label>
-          <input
+          <textarea
             id="topic-title"
-            type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                formRef.current?.requestSubmit();
+              }
+            }}
             placeholder="Ex.: Abdome Agudo Perfurativo"
+            rows={Math.min(8, Math.max(2, title.split("\n").length))}
+            aria-describedby="topic-title-hint"
             required
-            className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+            className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface resize-none focus:border-primary focus:outline-none"
           />
+          <p id="topic-title-hint" className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+            {topicHint(parsed)}
+          </p>
         </div>
 
         <div className="flex flex-col gap-xs">
@@ -175,9 +185,31 @@ export function StudyTopicModal({
           disabled={submitting || subjects.length === 0}
           className="w-full inline-flex items-center justify-center px-page-margin py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
         >
-          {submitting ? "Gerando revisões..." : "Salvar e agendar revisões"}
+          {submitting
+            ? "Gerando revisões..."
+            : topicCount > 1
+              ? `Salvar ${topicCount} temas e agendar revisões`
+              : "Salvar e agendar revisões"}
         </button>
       </form>
     </ModalSheet>
   );
+}
+
+function topicHint(parsed: ReturnType<typeof parseTopicTitles>): string {
+  const notes: string[] = [];
+  if (parsed.duplicates > 0) {
+    notes.push(parsed.duplicates === 1 ? "1 repetido ignorado" : `${parsed.duplicates} repetidos ignorados`);
+  }
+  if (parsed.tooShort.length > 0) {
+    notes.push(
+      parsed.tooShort.length === 1 ? "1 linha curta ignorada" : `${parsed.tooShort.length} linhas curtas ignoradas`,
+    );
+  }
+  if (parsed.overLimit > 0) notes.push(`máximo de ${MAX_TOPICS_PER_BATCH} por vez`);
+
+  const count = parsed.titles.length;
+  const head =
+    count > 1 ? `${count} temas, um por linha` : "Para registrar vários, coloque um tema por linha";
+  return notes.length > 0 ? `${head} · ${notes.join(" · ")}` : `${head}.`;
 }

@@ -35,7 +35,7 @@ import {
   archiveSemester,
   clearAllData,
   createSemester,
-  createStudyTopicWithReviews,
+  createStudyTopicsWithReviews,
   deleteFreeWindowBlock,
   importSemesterBatch,
   logFreeWindowBlockMinutes,
@@ -1576,18 +1576,20 @@ export function App() {
         sourceNoteTitle={topicModalState.sourceNote?.title}
         subjects={topicModalSubjects}
         onClose={() => setTopicModalState({ open: false })}
-        onSave={async (payload, options) => {
-          if (isSemesterArchived(payload.semesterId)) return;
-          await createStudyTopicWithReviews(payload);
+        onSave={async (payloads, options) => {
+          if (payloads.length === 0 || isSemesterArchived(payloads[0]!.semesterId)) return;
+          await createStudyTopicsWithReviews(payloads);
+          const created =
+            payloads.length === 1 ? "Tema criado" : `${payloads.length} temas criados`;
           if (options?.resolveSourceNote && topicModalState.sourceNote) {
             await saveFieldNote({
               ...topicModalState.sourceNote,
               researchLater: false,
               tags: topicModalState.sourceNote.tags.filter((t) => t !== "pesquisar"),
             });
-            showToast("Tema criado com revisões agendadas e dúvida resolvida.");
+            showToast(`${created} com revisões agendadas e dúvida resolvida.`);
           } else {
-            showToast("Tema criado com revisões agendadas.");
+            showToast(`${created} com revisões agendadas.`);
           }
         }}
       />

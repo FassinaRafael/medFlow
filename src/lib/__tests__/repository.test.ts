@@ -6,6 +6,7 @@ import {
   archiveSemester,
   clearAllData,
   createStudyTopicWithReviews,
+  createStudyTopicsWithReviews,
   deleteExam,
   deleteStudyTopic,
   deleteSubject,
@@ -429,6 +430,33 @@ describe("repository & Dexie integration", () => {
     const updated = await rescheduleReview(rev.id, "2026-08-14", testDb);
     expect(updated?.dueDate).toBe("2026-08-14");
     expect(updated?.completedAt).toBeNull();
+  });
+
+  it("creates several topics with their reviews in one go, or none on invalid input", async () => {
+    await seedIfEmpty(testDb, new Date("2026-08-10T09:00:00"));
+    const sem = (await testDb.semesters.toArray())[0]!;
+    const sub = (await testDb.subjects.toArray())[0]!;
+    const topicsBefore = await testDb.studyTopics.count();
+    const base = { semesterId: sem.id, subjectId: sub.id, studiedAt: "2026-08-10" };
+
+    const created = await createStudyTopicsWithReviews(
+      [
+        { ...base, title: "Sepse" },
+        { ...base, title: "IAM" },
+      ],
+      testDb,
+    );
+    expect(created.map((t) => t.title)).toEqual(["Sepse", "IAM"]);
+    expect(await testDb.studyTopics.count()).toBe(topicsBefore + 2);
+    for (const topic of created) {
+      const reviews = await testDb.reviews.where("topicId").equals(topic.id).sortBy("dueDate");
+      expect(reviews.map((r) => r.dueDate)).toEqual(["2026-08-11", "2026-08-17", "2026-08-25"]);
+    }
+
+    await expect(
+      createStudyTopicsWithReviews([{ ...base, title: "AVC" }, { ...base, title: "x" }], testDb),
+    ).rejects.toThrow();
+    expect(await testDb.studyTopics.count()).toBe(topicsBefore + 2);
   });
 
   it("moves several reviews at once and keeps their completion state", async () => {
