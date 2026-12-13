@@ -71,6 +71,9 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 | Push payload contract, deep link `?tab=`, VAPID key decoding | `src/lib/pushPayload.ts` |
 | Device push subscription (subscribe, store, refresh, test) | `src/lib/pushSubscription.ts` |
 | Test push sender (Deno) | `supabase/functions/send-test-push/index.ts` |
+| Daily digest: due time per time zone, notification text, prefs | `src/lib/digestScheduler.ts` |
+| Daily digest server entry (row mappers, `composeUserDigest`), bundled for Deno | `src/lib/serverDigest.ts` → `supabase/functions/send-daily-digest/engine.js` |
+| Daily digest sender (pg_cron every 15 min) | `supabase/functions/send-daily-digest/index.ts` + `supabase/cron.sql` |
 | AI import prompt + pipe/JSON parser, sharing | `src/lib/scheduleImporter.ts` |
 | Silent logging → `app_logs` | `src/lib/appLogger.ts` |
 | Theme (light/dark/system) | `src/lib/theme.ts` + `:root.dark` in `src/index.css` |
@@ -100,6 +103,8 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 - PWA uses `autoUpdate` + `skipWaiting`; Vercel serves `/sw.js` with no cache. The worker is custom (`injectManifest` → `src/sw.ts`); add worker behavior there, not in `vite.config.ts`. Every `push` must call `showNotification` (iOS revokes silent pushes).
 - Push subscriptions are per device: `push_subscriptions` is written directly via Supabase (not `repository.ts`/outbox, not in the snapshot). Logout deletes this device's row before `signOut`. Push copy never includes field-note content.
 - App icons: the glyph lives in `scripts/generate-icons.mjs`; run `npm run icons` (headless Edge/Chrome, no deps) after changing it and commit the PNGs in `public/icons/`. Notifications use `icon-192.png` + `badge-96.png` (white on transparent); `apple-touch-icon` must stay PNG.
+- `send-daily-digest/engine.js` is **generated**: after changing `reminderEngine`, `digestScheduler`, `serverDigest` or what they import (study/attendance engines, `dateUtils`), run `npm run build:functions` and redeploy the function with both files. A test fails while the bundle is stale. Keep those modules free of DOM/Dexie imports.
+- Daily digest: one push per user per local day (claim row in `notification_log`, unique per day), sent between the chosen time and +3h. pg_cron authenticates with the Vault secret `digest_cron_token` checked by `verify_digest_cron_token()` (service role only). `notification_prefs` is cloud-only (`digestPrefsStore.ts`).
 - Edge Functions live in `supabase/functions/` (Deno, not type-checked by `tsc`). `send-test-push` is deployed with `verify_jwt=false` (the project uses the new API keys); it authenticates with `auth.getUser()` itself. Secrets: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`; front needs `VITE_VAPID_PUBLIC_KEY`.
 - Animation: use `m.*` from `motion/react` (never `motion.*` — `<LazyMotion strict>` throws), tokens from `src/lib/motion.ts`, `SlidingPill` / `AnimatedCheckIcon` from `src/components/MotionPrimitives.tsx`. Panels that derive content from a nullable prop must use `useRetainedValue` so the exit animation has data. Rules in `DESIGN.md` → *Motion*; reusable patterns and the pitfalls we hit are in the workspace playbook `../../.agents/skills/design/references/motion-react-playbook.md`.
 - **Every user-facing deletion goes through `deleteWithUndo` (App.tsx → `deletionUndo.ts`)**, never a bare `deleteX` + toast. `clearAllData` / `resetToSeed` are the only exceptions (explicit confirmation instead).

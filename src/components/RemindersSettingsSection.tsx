@@ -18,6 +18,7 @@ import {
   showLocalTestNotification,
 } from "../lib/pushSubscription";
 import { formatErrorMessage } from "../lib/errorUtils";
+import { DailyDigestSettings } from "./DailyDigestSettings";
 
 interface RemindersSettingsSectionProps {
   prefs: ReminderPrefs;
@@ -195,7 +196,7 @@ export function RemindersSettingsSection({
               </h3>
               <p className="font-body text-body-md text-on-surface-secondary text-pretty" role="status">
                 {status === "granted"
-                  ? "O resumo diário por notificação chega em uma próxima atualização; até lá, os avisos aparecem no topo de Hoje."
+                  ? "Os avisos também aparecem no topo de Hoje sempre que você abre o app."
                   : status === "denied"
                     ? DENIED_HELP[env.platform]
                     : status === "ios-install-required"
@@ -281,6 +282,10 @@ export function RemindersSettingsSection({
               />
             </button>
           </div>
+        ) : null}
+
+        {status === "granted" && canUsePush && userId && prefs.pushEnabled ? (
+          <DailyDigestSettings userId={userId} onNotify={onNotify} />
         ) : null}
 
         {status === "granted" ? (

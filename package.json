@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "icons": "node scripts/generate-icons.mjs"
+    "icons": "node scripts/generate-icons.mjs",
+    "build:functions": "node scripts/build-function-engine.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

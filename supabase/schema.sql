@@ -307,3 +307,55 @@ CREATE POLICY "Users manage own push subscriptions" ON public.push_subscriptions
   FOR ALL TO authenticated
   USING ((select auth.uid()) = user_id)
   WITH CHECK ((select auth.uid()) = user_id);
+
+-- Daily digest preferences (reminders phase 3), one row per user
+CREATE TABLE IF NOT EXISTS public.notification_prefs (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  digest_enabled boolean NOT NULL DEFAULT true,
+  digest_time text NOT NULL DEFAULT '07:00' CHECK (digest_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
+  include_exams boolean NOT NULL DEFAULT true,
+  include_absences boolean NOT NULL DEFAULT true,
+  include_reviews boolean NOT NULL DEFAULT true,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.notification_prefs ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users manage own notification prefs" ON public.notification_prefs;
+CREATE POLICY "Users manage own notification prefs" ON public.notification_prefs
+  FOR ALL TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
+
+-- One digest per user per local day; the unique key is the send claim (server-only, no client policy)
+CREATE TABLE IF NOT EXISTS public.notification_log (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('daily_digest')),
+  date_key date NOT NULL,
+  status text NOT NULL DEFAULT 'claimed' CHECK (status IN ('claimed', 'sent', 'empty', 'failed')),
+  sent_count int NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, kind, date_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_notification_log_created ON public.notification_log(created_at DESC);
+
+ALTER TABLE public.notification_log ENABLE ROW LEVEL SECURITY;
+
+-- Checks the token pg_cron sends to send-daily-digest against the Vault secret.
+-- Only the service role (the Edge Function) may call it.
+CREATE OR REPLACE FUNCTION public.verify_digest_cron_token(token text)
+RETURNS boolean
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM vault.decrypted_secrets
+    WHERE name = 'digest_cron_token' AND decrypted_secret = token
+  );
+$$;
+
+REVOKE ALL ON FUNCTION public.verify_digest_cron_token(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.verify_digest_cron_token(text) TO service_role;
