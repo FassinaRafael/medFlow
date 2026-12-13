@@ -22,6 +22,8 @@ import type { ThemePreference } from "../lib/theme";
 import type { PracticeLocation, Semester } from "../types/domain";
 
 import { SlidingPill } from "../components/MotionPrimitives";
+import { RemindersSettingsSection } from "../components/RemindersSettingsSection";
+import type { ReminderPrefs } from "../lib/notificationSupport";
 interface SettingsScreenProps {
   semesters: Semester[];
   locations: PracticeLocation[];
@@ -40,6 +42,9 @@ interface SettingsScreenProps {
   onOpenLocationModal: (location: PracticeLocation | null) => void;
   onClearAllData: () => Promise<void>;
   onNotify?: (message: string, kind?: "success" | "error") => void;
+  reminderPrefs?: ReminderPrefs;
+  onChangeReminderPrefs?: (next: ReminderPrefs) => void;
+  pendingReviewsCount?: number;
 }
 
 export function SettingsScreen({
@@ -60,6 +65,9 @@ export function SettingsScreen({
   onOpenLocationModal,
   onClearAllData,
   onNotify,
+  reminderPrefs,
+  onChangeReminderPrefs,
+  pendingReviewsCount = 0,
 }: SettingsScreenProps) {
   const [feedback, setFeedback] = useState<{
     kind: "success" | "error";
@@ -212,6 +220,15 @@ export function SettingsScreen({
             </div>
           </article>
         </section>
+
+        {reminderPrefs && onChangeReminderPrefs ? (
+          <RemindersSettingsSection
+            prefs={reminderPrefs}
+            onChangePrefs={onChangeReminderPrefs}
+            pendingReviewsCount={pendingReviewsCount}
+            onNotify={onNotify}
+          />
+        ) : null}
 
         {/* Seção: Períodos Acadêmicos */}
         <section aria-labelledby="section-periods" className="flex flex-col gap-sm">

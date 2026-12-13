@@ -75,6 +75,8 @@ import { ReviewRatingPrompt } from "../components/ReviewRatingPrompt";
 import { DemoModeBanner } from "../components/DemoModeBanner";
 import type { ReviewRating } from "../lib/studyEngine";
 import { FADE, SPRING_SNAPPY } from "../lib/motion";
+import { TodayDigestBanner } from "../components/TodayDigestBanner";
+import type { DailyDigest } from "../lib/reminderEngine";
 interface TodayScreenProps {
   semester: Semester | undefined;
   isReadOnly?: boolean;
@@ -87,6 +89,8 @@ interface TodayScreenProps {
   checklistStates: ChecklistState[];
   classAttendance?: ClassAttendance[];
   dueReviews: SpacedReview[];
+  /** Exams close by, absence limits and overdue reviews (see `buildDailyDigest`). */
+  dailyDigest?: DailyDigest;
   topics: StudyTopic[];
   freeWindowBlocks: FreeWindowBlock[];
   pendingReviewsCount: number;
@@ -138,6 +142,7 @@ export function TodayScreen({
   checklistStates,
   classAttendance = [],
   dueReviews,
+  dailyDigest,
   topics,
   freeWindowBlocks,
   pendingReviewsCount,
@@ -446,6 +451,14 @@ export function TodayScreen({
               </button>
             </div>
           </section>
+        ) : null}
+
+        {dailyDigest && semester ? (
+          <TodayDigestBanner
+            digest={dailyDigest}
+            subjects={subjects}
+            onNavigateToStudies={onNavigateToStudies}
+          />
         ) : null}
 
         {gettingStartedSlot}

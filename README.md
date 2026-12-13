@@ -27,6 +27,7 @@
 - ✅ **Frequência (`AttendanceHistorySheet`):** registro de presença/falta por aula e data, contagem por disciplina e alertas ao se aproximar do limite de faltas.
 - 🩺 **Caderno de prática clínica (`PracticeNotesScreen`):** anotações vinculadas a disciplina e local, com tags e marcador *"Pesquisar depois"*, modelos prontos (Anamnese, SOAP, Procedimento, Dúvida) e aviso de LGPD no campo de texto.
 - 📍 **Locais de prática & checklists:** hospitais, UBS etc. reutilizáveis entre períodos, com endereço, link do Maps e checklist padrão por local (estado salvo por aula e data).
+- 🔔 **Lembretes (fase 1):** card *Atenção hoje* no topo de Hoje (provas nos próximos 7 dias com temas atrasados, disciplinas perto do limite de faltas, revisões atrasadas), dispensável até o conteúdo mudar; contador de revisões pendentes no ícone do app (Badging API); ativação de notificações em Ajustes com tutorial de instalação na Tela de Início para iOS (exigência do Web Push no iPhone/iPad, iOS 16.4+). Notificações agendadas por push virão numa próxima fase.
 - 🌗 **Tema claro/escuro/sistema**, persistido no dispositivo.
 - 🧭 **Onboarding** em 5 passos na primeira abertura.
 - 💾 **Local-first + nuvem + PWA:** funciona offline com IndexedDB (**Dexie.js**) e dados de demonstração (modelo P6 A). Com login, sincroniza com o **Supabase** através de uma fila de alterações (*outbox*) que sobrevive a quedas de conexão. Contas novas começam vazias; contas existentes baixam os dados da nuvem. PWA instalável com atualização imediata.

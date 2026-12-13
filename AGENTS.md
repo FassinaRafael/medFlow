@@ -65,6 +65,8 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 | Monthly calendar, exam prep suggestions | `src/lib/examPrepEngine.ts` |
 | Weekly progress, focus goal | `src/lib/progressEngine.ts` |
 | Attendance stats | `src/lib/attendanceEngine.ts` |
+| Daily digest (exams ≤7d, absence limits, overdue reviews) + pt-BR copy reusable for notifications | `src/lib/reminderEngine.ts` |
+| Notification permission, iOS/standalone detection, app badge, reminder prefs | `src/lib/notificationSupport.ts` |
 | AI import prompt + pipe/JSON parser, sharing | `src/lib/scheduleImporter.ts` |
 | Silent logging → `app_logs` | `src/lib/appLogger.ts` |
 | Theme (light/dark/system) | `src/lib/theme.ts` + `:root.dark` in `src/index.css` |

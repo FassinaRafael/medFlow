@@ -255,4 +255,6 @@ Padrões canônicos (os nomes entre parênteses são os componentes React corres
 - **Avaliação de revisão (`ReviewRatingPrompt`):** faixa "Como foi?" com `Difícil · Ok · Fácil` (mesmo estilo dos chips `+1d`) que aparece recolhida abaixo da revisão recém-concluída; ignorar mantém o cronograma.
 - **Aviso de privacidade (`PatientPrivacyHint`):** abaixo de todo campo de texto livre clínico; `label-sm`, ícone `ShieldAlert` em `warning`, ligado ao campo por `aria-describedby`.
 - **Alert banner** (revisões do dia, prova próxima): `warning-container` + ícone `bell-ring` em `warning`, micro-label em caixa alta e seta à direita.
+- **Resumo do dia (`TodayDigestBanner`):** variante do alert banner no topo de Hoje com micro-label `ATENÇÃO HOJE`, até 3 linhas clicáveis (`min-h 44px`; ícone `calendar-clock` para prova, `user-x` para faltas, em `error` quando o limite foi atingido, `bell-ring` para revisões atrasadas) e link "Ver mais". O X dispensa até o conteúdo mudar.
+- **Switch:** trilho `44×24px` `rounded-full` (`primary` ligado, `outline-dashed` desligado) com botão `surface-card` de `20px`; `role="switch"` + `aria-checked`.
 - **Navigation:** item ativo da sidebar em `primary-container` / `on-primary-container`; tab ativa da bottom bar em `primary`; inativos em `on-surface-secondary`. Badges de pendência em `warning`.

@@ -62,6 +62,13 @@ import {
 } from "./lib/attendanceEngine";
 import { shareOrCopyText } from "./lib/clipboardUtils";
 import {
+  applyAppBadge,
+  readReminderPrefs,
+  writeReminderPrefs,
+  type ReminderPrefs,
+} from "./lib/notificationSupport";
+import { buildDailyDigest } from "./lib/reminderEngine";
+import {
   pullCloudToLocal,
   resetCloudSyncState,
   subscribeCloudSyncState,
@@ -565,6 +572,29 @@ export function App() {
   const pendingReviewsCount = getPendingReviewsCount(currentReviews, todayKey);
   const dueReviewsToday = getDueReviewsForDate(currentReviews, todayKey);
 
+  const dailyDigest = useMemo(
+    () =>
+      buildDailyDigest({
+        todayKey,
+        exams: currentExams,
+        subjects: currentSubjects,
+        topics: currentTopics,
+        reviews: currentReviews,
+        attendance: currentAttendance,
+      }),
+    [todayKey, currentExams, currentSubjects, currentTopics, currentReviews, currentAttendance],
+  );
+
+  const [reminderPrefs, setReminderPrefs] = useState<ReminderPrefs>(() => readReminderPrefs());
+  const handleChangeReminderPrefs = (next: ReminderPrefs): void => {
+    setReminderPrefs(next);
+    writeReminderPrefs(next);
+  };
+
+  useEffect(() => {
+    void applyAppBadge(reminderPrefs.badgeEnabled ? dailyDigest.badgeCount : 0);
+  }, [reminderPrefs.badgeEnabled, dailyDigest.badgeCount]);
+
   const handleSyncNow = async (): Promise<void> => {
     if (!authUser) return;
     try {
@@ -929,6 +959,9 @@ export function App() {
               clearWeekParityOverrides();
             }}
             onNotify={showToast}
+            reminderPrefs={reminderPrefs}
+            onChangeReminderPrefs={handleChangeReminderPrefs}
+            pendingReviewsCount={dailyDigest.badgeCount}
           />
         ) : (
           <>
@@ -956,6 +989,7 @@ export function App() {
                 checklistStates={checklistStates}
                 classAttendance={currentAttendance}
                 dueReviews={dueReviewsToday}
+                dailyDigest={dailyDigest}
                 topics={currentTopics}
                 freeWindowBlocks={currentFreeBlocks}
                 pendingReviewsCount={pendingReviewsCount}
