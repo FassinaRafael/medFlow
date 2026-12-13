@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import {
+  describeReviewCounts,
+  isTimelineBlockPast,
+  pickGuideBanner,
+  shouldShowAbsenceAllowance,
+  suggestPlannerWindow,
+} from "../todayScreenEngine";
+
+describe("pickGuideBanner", () => {
+  it("shows one banner by priority: demo, getting started, local mode", () => {
+    expect(pickGuideBanner({ isDemo: true, showGettingStarted: true, showLocalMode: true })).toBe(
+      "demo",
+    );
+    expect(pickGuideBanner({ isDemo: false, showGettingStarted: true, showLocalMode: true })).toBe(
+      "gettingStarted",
+    );
+    expect(pickGuideBanner({ isDemo: false, showGettingStarted: false, showLocalMode: true })).toBe(
+      "localMode",
+    );
+    expect(
+      pickGuideBanner({ isDemo: false, showGettingStarted: false, showLocalMode: false }),
+    ).toBeNull();
+  });
+});
+
+describe("shouldShowAbsenceAllowance", () => {
+  it("shows the allowance only when attendance is at risk", () => {
+    expect(shouldShowAbsenceAllowance("neutral")).toBe(false);
+    expect(shouldShowAbsenceAllowance("warning")).toBe(true);
+    expect(shouldShowAbsenceAllowance("error")).toBe(true);
+  });
+});
+
+describe("suggestPlannerWindow", () => {
+  it("starts no earlier than 08:00", () => {
+    expect(suggestPlannerWindow(7 * 60)).toEqual({ startTime: "08:00", endTime: "10:00" });
+  });
+
+  it("starts at the next quarter hour and lasts two hours", () => {
+    expect(suggestPlannerWindow(14 * 60 + 5)).toEqual({ startTime: "14:15", endTime: "16:15" });
+  });
+
+  it("ends by 23:45", () => {
+    expect(suggestPlannerWindow(22 * 60 + 50)).toEqual({ startTime: "23:00", endTime: "23:45" });
+  });
+
+  it("clamps late evening", () => {
+    expect(suggestPlannerWindow(23 * 60 + 40)).toEqual({ startTime: "23:15", endTime: "23:45" });
+  });
+});
+
+describe("isTimelineBlockPast", () => {
+  it("marks blocks that ended today", () => {
+    expect(isTimelineBlockPast("10:00", 600, true)).toBe(true);
+    expect(isTimelineBlockPast("10:01", 600, true)).toBe(false);
+    expect(isTimelineBlockPast("10:00", 900, false)).toBe(false);
+  });
+});
+
+describe("describeReviewCounts", () => {
+  it("summarizes pending and overdue reviews", () => {
+    expect(describeReviewCounts(0, 0)).toBe("Nada para revisar hoje");
+    expect(describeReviewCounts(3, 0)).toBe("3 para hoje");
+    expect(describeReviewCounts(3, 1)).toBe("3 para hoje · 1 atrasada");
+    expect(describeReviewCounts(5, 2)).toBe("5 para hoje · 2 atrasadas");
+  });
+});
