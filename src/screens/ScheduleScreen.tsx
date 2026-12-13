@@ -53,6 +53,8 @@ import {
 } from "../lib/freeWindowEngine";
 import { computeWeeklySummary } from "../lib/scheduleEngine";
 import type {
+  AttendanceStatus,
+  ClassAttendance,
   ClassSession,
   DayOfWeek,
   Exam,
@@ -68,6 +70,22 @@ import type {
 import { MonthlyScheduleView } from "../components/MonthlyScheduleView";
 import { GradePendingsPanel, REVIEW_DRAG_TYPE } from "../components/GradePendingsPanel";
 import { computeGradePendings } from "../lib/gradePendingsEngine";
+import {
+  getLocationMapsLink,
+  resolveClassCardAction,
+  summarizeWindowOccupancy,
+} from "../lib/classCardEngine";
+import {
+  computeSubjectAttendanceStats,
+  describeAbsenceAllowance,
+  getAttendanceForOccurrence,
+} from "../lib/attendanceEngine";
+import {
+  AttendanceMark,
+  ClassCardActionBar,
+  OccupancyBar,
+  useClassHoverPreview,
+} from "../components/ClassCardParts";
 
 import { SlidingPill } from "../components/MotionPrimitives";
 import { EASE_CLINICAL } from "../lib/motion";
@@ -90,6 +108,9 @@ interface ScheduleScreenProps {
   onToggleReview?: (reviewId: string) => void;
   onScheduleReviewInWindow?: (review: SpacedReview) => Promise<void>;
   onScheduleReviewAtWindow?: (review: SpacedReview, window: FreeWindowContext) => Promise<void>;
+  classAttendance?: ClassAttendance[];
+  onSetAttendance?: (cls: ClassSession, dateKey: string, status: AttendanceStatus) => void;
+  onCreateFieldNote?: (cls: ClassSession) => void;
   onOpenAddClass: () => void;
   onOpenClassDetail: (cls: ClassSession, dateKey: string) => void;
   onOpenWindowPlanner: (context: FreeWindowContext) => void;
@@ -297,6 +318,9 @@ export function ScheduleScreen({
   onToggleReview,
   onScheduleReviewInWindow,
   onScheduleReviewAtWindow,
+  classAttendance = [],
+  onSetAttendance,
+  onCreateFieldNote,
   onOpenAddClass,
   onOpenClassDetail,
   onOpenWindowPlanner,
@@ -402,6 +426,54 @@ export function ScheduleScreen({
   const endReviewDrag = () => {
     setDraggingReviewId(null);
     setDropTargetKey(null);
+  };
+
+  // Class cards: contextual action, attendance and the desktop hover preview.
+  const describeClassCard = (cls: ClassSession, dateKey: string) => {
+    const location = cls.locationId ? locationMap.get(cls.locationId) : undefined;
+    const attendanceStatus = getAttendanceForOccurrence(classAttendance, cls.id, dateKey);
+    const locationLink = getLocationMapsLink(location);
+    return {
+      attendanceStatus,
+      locationLink,
+      isPast: isPast(dateKey, cls.endTime),
+      action: resolveClassCardAction({
+        dateKey,
+        todayKey,
+        nowMinutes,
+        startTime: cls.startTime,
+        isPractice: cls.classType === "practice",
+        attendanceStatus,
+        hasLocationLink: locationLink !== null,
+        isReadOnly: isArchived,
+      }),
+    };
+  };
+  const { getTriggerProps, preview: classPreview } = useClassHoverPreview(
+    isDesktop && viewMode === "week" && draggingReviewId === null && !anyPanelOpen,
+  );
+  const getPreviewProps = (cls: ClassSession, dateKey: string) => {
+    const subject = subjectMap.get(cls.subjectId);
+    const location = cls.locationId ? locationMap.get(cls.locationId) : undefined;
+    const stats = computeSubjectAttendanceStats(subject, classAttendance);
+    const isPractice = cls.classType === "practice";
+    const frequency =
+      cls.frequency === "weekly"
+        ? "semanal"
+        : `quinzenal (${cls.frequency === "week_a" ? "Semana A" : "Semana B"})`;
+    return getTriggerProps(`${cls.id}-${dateKey}`, {
+      subjectName: subject?.name ?? "Disciplina",
+      whenLabel: `${getWeekdayName(cls.dayOfWeek)}, ${formatShortPtDate(dateKey)} · ${cls.startTime} – ${cls.endTime}`,
+      typeLabel: `${isPractice ? "Prática" : "Teórica"} ${frequency}`,
+      groupLabel: cls.groupLabel,
+      locationName: location?.name ?? (cls.roomOrObs || "Local a definir"),
+      locationAddress: location?.address ?? "",
+      professor: cls.professorOverride || subject?.professor || "A definir",
+      attendanceStatus: getAttendanceForOccurrence(classAttendance, cls.id, dateKey),
+      allowanceLabel: describeAbsenceAllowance(stats),
+      allowanceVariant: stats.statusVariant,
+      absencesLabel: `${stats.absences} de ${stats.maxAbsences} faltas usadas`,
+    });
   };
 
   const pendingsPanel = (canDrag: boolean) => (
@@ -924,6 +996,10 @@ export function ScheduleScreen({
                         </div>
 
                         {plannedBlocks.length > 0 ? (
+                          <OccupancyBar summary={summarizeWindowOccupancy(occupancy)} />
+                        ) : null}
+
+                        {plannedBlocks.length > 0 ? (
                           <ul className="min-w-0 flex flex-col gap-xs">
                             {plannedBlocks.map((b) => {
                               const isDone = isBlockCompletedOnDate(b, mobileDateKey);
@@ -1011,16 +1087,15 @@ export function ScheduleScreen({
                         ? " (Semana B)"
                         : "";
 
+                  const mobileClassDateKey = getDateKeyForDay(cls.dayOfWeek);
+                  const card = describeClassCard(cls, mobileClassDateKey);
+
                   return (
-                    <button
+                    <div
                       key={cls.id}
-                      type="button"
-                      onClick={() => onOpenClassDetail(cls, getDateKeyForDay(cls.dayOfWeek))}
-                      className={`w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-[color,background-color,border-color,opacity,transform] duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                        isPast(getDateKeyForDay(cls.dayOfWeek), cls.endTime) ? "opacity-60" : ""
-                      } ${getClassCardClasses(
-                        { isPractice, isFortnightly },
-                      )}`}
+                      className={`w-full rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-[color,background-color,border-color,opacity] duration-120 ease-out ${
+                        card.isPast && card.action !== "attendance" ? "opacity-60" : ""
+                      } ${getClassCardClasses({ isPractice, isFortnightly })}`}
                     >
                       {!isFortnightly ? (
                         <div
@@ -1028,10 +1103,18 @@ export function ScheduleScreen({
                           aria-hidden="true"
                         />
                       ) : null}
-                      <div className="p-page-margin flex-1 flex flex-col gap-sm min-w-0">
+                      <div className="flex-1 min-w-0 flex flex-col">
+                      <button
+                        type="button"
+                        onClick={() => onOpenClassDetail(cls, mobileClassDateKey)}
+                        className="p-page-margin flex-1 text-left flex flex-col gap-sm min-w-0 rounded-lg transition-transform duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                      >
                         <div className="flex items-center justify-between gap-sm">
-                          <span className="font-label text-label-md text-on-surface-secondary tabular-nums">
+                          <span className="inline-flex items-center gap-xs font-label text-label-md text-on-surface-secondary tabular-nums">
                             {cls.startTime} – {cls.endTime}
+                            {card.attendanceStatus ? (
+                              <AttendanceMark status={card.attendanceStatus} />
+                            ) : null}
                           </span>
                           <span
                             className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${getClassBadgeClasses(
@@ -1075,8 +1158,21 @@ export function ScheduleScreen({
                             </span>
                           </div>
                         </div>
+                      </button>
+                      {card.action ? (
+                        <div className="px-page-margin pb-page-margin">
+                          <ClassCardActionBar
+                            action={card.action}
+                            size="comfortable"
+                            subjectName={subject?.name ?? "Disciplina"}
+                            locationLink={card.locationLink}
+                            onSetAttendance={(status) => onSetAttendance?.(cls, mobileClassDateKey, status)}
+                            onCreateFieldNote={() => onCreateFieldNote?.(cls)}
+                          />
+                        </div>
+                      ) : null}
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -1330,9 +1426,7 @@ export function ScheduleScreen({
                                   Janela Livre
                                 </p>
                               </div>
-                              <span className="font-label text-label-sm text-on-surface-secondary tabular-nums truncate">
-                                {formatMinutesBrief(slot.durationMinutes)} livres
-                              </span>
+                              <OccupancyBar summary={summarizeWindowOccupancy(occ)} />
                             </>
                           ) : (
                             <div className="flex flex-col gap-1 min-w-0 overflow-hidden">
@@ -1345,6 +1439,15 @@ export function ScheduleScreen({
                                     ? `${formatMinutesBrief(occ.freeMinutes)} livres`
                                     : "Planejado"}
                                 </span>
+                              </div>
+                              <div
+                                className="h-1 w-full shrink-0 rounded-full bg-outline/70 overflow-hidden"
+                                aria-hidden="true"
+                              >
+                                <div
+                                  className="h-full rounded-full bg-primary"
+                                  style={{ width: `${summarizeWindowOccupancy(occ).percent}%` }}
+                                />
                               </div>
                               {slotBlocks.slice(0, maxVisibleBlocks).map((b) => {
                                 const isDone = isBlockCompletedOnDate(b, dayDateKey);
@@ -1407,18 +1510,22 @@ export function ScheduleScreen({
                             ? cls.groupLabel
                             : null;
                       const prof = cls.professorOverride || subject?.professor || "A definir";
+                      const card = describeClassCard(cls, dayDateKey);
+                      const showAction = card.action !== null && heightPx >= 120;
+                      const { onMouseEnter, onMouseLeave, onFocus, onBlur, ...describedBy } =
+                        getPreviewProps(cls, dayDateKey);
 
                       return (
-                        <button
+                        <div
                           key={cls.id}
-                          type="button"
-                          onClick={() => onOpenClassDetail(cls, dayDateKey)}
+                          onMouseEnter={onMouseEnter}
+                          onMouseLeave={onMouseLeave}
                           style={{ top: `${topPx}px`, height: `${heightPx}px` }}
-                          className={`absolute left-1.5 right-1.5 text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-[color,background-color,border-color,opacity,transform] duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                            isPast(dayDateKey, cls.endTime) && !isSelected ? "opacity-60 hover:opacity-100" : ""
-                          } ${getClassCardClasses(
-                            { isPractice, isFortnightly, isSelected },
-                          )}`}
+                          className={`absolute left-1.5 right-1.5 rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex transition-[color,background-color,border-color,opacity,transform] duration-120 ease-out ${
+                            card.isPast && !isSelected && card.action !== "attendance"
+                              ? "opacity-60 hover:opacity-100"
+                              : ""
+                          } ${getClassCardClasses({ isPractice, isFortnightly, isSelected })}`}
                         >
                           {!isFortnightly ? (
                             <div
@@ -1427,10 +1534,16 @@ export function ScheduleScreen({
                             />
                           ) : null}
 
-                          <div
+                          <div className="flex-1 min-w-0 flex flex-col">
+                          <button
+                            type="button"
+                            onClick={() => onOpenClassDetail(cls, dayDateKey)}
+                            onFocus={onFocus}
+                            onBlur={onBlur}
+                            {...describedBy}
                             className={`${
                               isCompact ? "p-1.5 gap-[2px]" : "p-2.5 gap-xs"
-                            } flex-1 flex flex-col justify-between min-w-0`}
+                            } flex-1 min-h-0 text-left flex flex-col justify-between min-w-0 overflow-hidden rounded-lg transition-transform duration-120 ease-out active:scale-[0.99] motion-reduce:active:scale-100 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary`}
                           >
                             <div className="min-w-0">
                               <div className="flex items-center justify-between gap-x-1 gap-y-0.5 flex-wrap">
@@ -1441,6 +1554,9 @@ export function ScheduleScreen({
                                 >
                                   {cls.startTime} – {cls.endTime}
                                 </span>
+                                {card.attendanceStatus ? (
+                                  <AttendanceMark status={card.attendanceStatus} />
+                                ) : null}
                                 {badgeHint ? (
                                   isFortnightly ? (
                                     <span
@@ -1463,13 +1579,15 @@ export function ScheduleScreen({
                                 className={`font-title text-on-surface break-words ${
                                   isCompact
                                     ? "text-[13px] leading-[16px] truncate mt-0.5"
-                                    : "text-title-md line-clamp-2 mt-xs"
+                                    : showAction && durationMinutes < 150
+                                      ? "text-title-md truncate mt-xs"
+                                      : "text-title-md line-clamp-2 mt-xs"
                                 }`}
                               >
                                 {subject?.name ?? "Disciplina"}
                               </h3>
 
-                              {durationMinutes >= 120 && cls.groupLabel ? (
+                              {durationMinutes >= 120 && cls.groupLabel && (!showAction || durationMinutes >= 150) ? (
                                 <span
                                   className={`inline-flex items-center mt-1 px-1.5 py-[1px] rounded font-label text-[10px] leading-[13px] uppercase ${
                                     isPractice
@@ -1501,7 +1619,7 @@ export function ScheduleScreen({
                                   {location?.name ?? cls.roomOrObs}
                                 </span>
                               </div>
-                              {durationMinutes >= 180 ? (
+                              {durationMinutes >= (showAction ? 210 : 180) ? (
                                 <div className="flex items-center gap-1 min-w-0 text-on-surface-secondary">
                                   <User className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                                   <span className="font-label text-label-sm truncate">
@@ -1510,8 +1628,21 @@ export function ScheduleScreen({
                                 </div>
                               ) : null}
                             </div>
+                          </button>
+                          {showAction && card.action ? (
+                            <div className="shrink-0 px-1.5 pb-1.5">
+                              <ClassCardActionBar
+                                action={card.action}
+                                size="compact"
+                                subjectName={subject?.name ?? "Disciplina"}
+                                locationLink={card.locationLink}
+                                onSetAttendance={(status) => onSetAttendance?.(cls, dayDateKey, status)}
+                                onCreateFieldNote={() => onCreateFieldNote?.(cls)}
+                              />
+                            </div>
+                          ) : null}
                           </div>
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -1553,6 +1684,7 @@ export function ScheduleScreen({
           </>
         )}
       </main>
+      {classPreview}
     </div>
   );
 }

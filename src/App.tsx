@@ -112,6 +112,7 @@ import { TodayScreen } from "./screens/TodayScreen";
 import type {
   AppOverlayView,
   AppTab,
+  AttendanceStatus,
   ClassSession,
   DayOfWeek,
   Exam,
@@ -783,6 +784,47 @@ export function App() {
     }
   };
 
+  const recordAttendance = async (
+    cls: ClassSession,
+    dateKey: string,
+    status: AttendanceStatus | null,
+    previousStatus: AttendanceStatus | null,
+  ): Promise<void> => {
+    if (previousStatus === status) return;
+    const occurrence = {
+      semesterId: cls.semesterId,
+      subjectId: cls.subjectId,
+      classId: cls.id,
+      dateKey,
+    };
+    try {
+      await setClassAttendance({ ...occurrence, status });
+      showUndoToast(
+        status === "present"
+          ? "Presença registrada."
+          : status === "absent"
+            ? "Falta registrada."
+            : "Registro de frequência removido.",
+        () => setClassAttendance({ ...occurrence, status: previousStatus }),
+        "Frequência restaurada.",
+      );
+    } catch (err) {
+      showToast(formatErrorMessage(err, "Erro ao registrar frequência."), "error");
+    }
+  };
+
+  const openFieldNoteForClass = (cls: ClassSession): void => {
+    setNoteModalState({
+      open: true,
+      note: null,
+      defaultContext: {
+        semesterId: cls.semesterId,
+        subjectId: cls.subjectId,
+        locationId: cls.locationId,
+      },
+    });
+  };
+
   const handleSignedOut = async (): Promise<void> => {
     syncedUserIdRef.current = null;
     pendingImportOriginRef.current = null;
@@ -1160,6 +1202,17 @@ export function App() {
                 onToggleReview={handleToggleReview}
                 onScheduleReviewInWindow={handleScheduleReviewInWindow}
                 onScheduleReviewAtWindow={handleScheduleReviewAtWindow}
+                classAttendance={currentAttendance}
+                onSetAttendance={(cls, dateKey, status) => {
+                  if (currentSemester?.isArchived) return;
+                  void recordAttendance(
+                    cls,
+                    dateKey,
+                    status,
+                    getAttendanceForOccurrence(currentAttendance, cls.id, dateKey),
+                  );
+                }}
+                onCreateFieldNote={openFieldNoteForClass}
                 onOpenAddClass={() => {
                   setEditingClass(null);
                   setClassModalOpen(true);
@@ -1275,28 +1328,7 @@ export function App() {
         }}
         onSetAttendance={async (status) => {
           if (!detailClassLive || detailSemester?.isArchived) return;
-          const occurrence = {
-            semesterId: detailClassLive.semesterId,
-            subjectId: detailClassLive.subjectId,
-            classId: detailClassLive.id,
-            dateKey: detailDateKey,
-          };
-          const previousStatus = detailAttendanceStatus;
-          if (previousStatus === status) return;
-          try {
-            await setClassAttendance({ ...occurrence, status });
-            showUndoToast(
-              status === "present"
-                ? "Presença registrada."
-                : status === "absent"
-                  ? "Falta registrada."
-                  : "Registro de frequência removido.",
-              () => setClassAttendance({ ...occurrence, status: previousStatus }),
-              "Frequência restaurada.",
-            );
-          } catch (err) {
-            showToast(formatErrorMessage(err, "Erro ao registrar frequência."), "error");
-          }
+          await recordAttendance(detailClassLive, detailDateKey, status, detailAttendanceStatus);
         }}
         onOpenAttendanceHistory={(subjectId) => {
           setDetailTarget(null);
@@ -1304,15 +1336,7 @@ export function App() {
         }}
         onCreateFieldNote={(cls) => {
           setDetailTarget(null);
-          setNoteModalState({
-            open: true,
-            note: null,
-            defaultContext: {
-              semesterId: cls.semesterId,
-              subjectId: cls.subjectId,
-              locationId: cls.locationId,
-            },
-          });
+          openFieldNoteForClass(cls);
         }}
       />
 
