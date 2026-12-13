@@ -156,6 +156,7 @@ PWA mobile-first, projetado para `390px` de largura, com margem lateral de `16px
 
 ```yaml
 spacing:
+  xxs: 2px # micro-step: icon↔label gaps and compact chip padding only
   xs: 4px
   sm: 8px
   md: 12px
