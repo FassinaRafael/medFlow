@@ -2,30 +2,27 @@
 
 Passagem de contexto entre ferramentas (Antigravity ↔ Claude Code). Regras de quando atualizar: ver `AGENTS.md` → *Handoff rule*. Mantenha curto; sobrescreva as seções em vez de acumular histórico (o histórico está no `git log`).
 
-**Última atualização:** Claude Code, 2026-12-13
+**Última atualização:** Antigravity, 2026-12-14
 
 ## Em andamento
 
-Pente fino da aba **Hoje** concluído no branch `today-tab-polish` (spec `docs/superpowers/specs/2026-12-13-today-tab-polish-design.md`, plano em `docs/superpowers/plans/`). Testes (300) e build verdes; conferido no navegador em 390px e 1194px, claro e escuro. Falta juntar ao `main`.
+`main` limpo em `c615c63` (48 suítes / 393 testes e build verdes). Graphify instalado na máquina e validado no `medflow` como projeto piloto.
 
 ## O que foi feito
 
-- **Data viva:** `App.tsx` usa `useNow()`; `TodayScreen` recebe `now` por prop. PWA aberto de um dia para o outro passa a mostrar o dia novo.
-- **"Atenção hoje"** só com provas (≤ 7 dias) e faltas em alerta, todas listadas (sem "Ver mais em Estudos"). Dispensa vale pelo dia e só volta se surgir item novo ou piorar (`src/lib/digestDismissal.ts`, chave `medflow_today_alerts_dismissed_v1`). Push e badge continuam com o digest completo; `reminderEngine` intocado (sem redeploy da função).
-- **Revisões atrasadas** saíram do banner: o cartão Revisões de Hoje mostra `3 para hoje · 2 atrasadas` e "Reorganizar atrasadas" (≥ 2), no celular e no desktop. Sem pendências, o cartão fica neutro ("Nada para revisar hoje").
-- **Um banner de orientação por vez:** grade de exemplo → Primeiros passos → modo local (`src/lib/todayScreenEngine.ts`). O X do modo local agora vale de vez (localStorage).
-- **Faltas nos cards de aula** só em alerta. **Blocos encerrados** da linha do tempo em `opacity-60`.
-- **Próxima prática (celular):** sem Maps, um botão só "Detalhes e checklist (x/y)"; sem checklist, "Ver detalhes".
-- **Linha do tempo vazia:** "Nenhuma aula neste dia." (ou "Só a prática acima neste dia."); "Planejar janela" sugere a partir do próximo quarto de hora (some depois das 23:45).
-- Cartão de janela livre extraído para `src/components/today/FreeWindowCard.tsx`; `DESIGN.md` e `AGENTS.md` atualizados.
+- Instalado `graphifyy[mcp]` `0.9.130` (Python 3.13.7, executável `graphify` disponível globalmente).
+- Integração Antigravity configurada na raiz do workspace (`.agents/rules/graphify.md`, `.agents/workflows/graphify.md`, referência em `AGENTS.md`, skill global em `~/.gemini/config/skills/graphify/SKILL.md` e servidor MCP `"graphify"` em `~/.gemini/config/mcp_config.json` apontando para `projects/medflow/graphify-out/graph.json`).
+- Gerado o grafo local AST do `medflow` em `graphify-out/` (`225` arquivos, `1.638` nós, `5.446` arestas, `82` comunidades; `graph.json`, `GRAPH_REPORT.md`, `graph.html` — 0 tokens de LLM).
+- Adicionado `graphify-out/` ao `.gitignore` (`c615c63`, já no `origin/main`).
 
 ## Próximos passos
 
-1. Validar no celular de verdade: esmaecimento dos blocos em dia útil, Reorganizar a partir do Hoje, virada da meia-noite com o app aberto (Hoje e Grade).
-   - Já no `main`: chave antiga de dispensa removida, `useNow` alinhado ao minuto, janela sugerida desvia das aulas do dia, Grade segue o dia novo após a meia-noite.
-2. Pendências antigas: validar a aba Estudos no app real; avaliar vincular temas a uma prova específica (hoje a prontidão conta todos da disciplina); "Tudo pronto" do Primeiros passos no app real.
+1. **Uso no Claude Code:** o `graphify` CLI e `graphify-out/graph.json` já estão prontos localmente — usar direto via CLI (`graphify query "<pergunta>"`, `graphify def/callers/callees/outline`, `graphify update .`) ou opcionalmente rodar `graphify claude install` (e/ou configurar MCP stdio com `python -m graphify.serve graphify-out/graph.json`).
+2. Opcional: `pip install "graphifyy[sql]"` para incluir os 2 arquivos `.sql` de `supabase/` no grafo.
+3. Pendências anteriores de validação no celular: aba Hoje (blocos esmaecidos em dia útil, Reorganizar a partir do Hoje, virada da meia-noite com o app aberto em Hoje e Grade), aba Estudos e "Tudo pronto" do Primeiros passos.
 
 ## Observações
 
-- Nenhuma mudança de schema no Supabase nem na Edge Function nesta rodada.
-- Ainda há um dev server antigo na porta 5199 (de outra sessão).
+- `graphify-out/` fica apenas local (ignorado pelo git); rodar `graphify update .` após mudanças de código (AST-only, sem custo de API).
+- Recarregar o Antigravity para ativar o servidor MCP `graphify`.
+- Nenhuma alteração de código do app, schema Supabase ou Edge Function nesta rodada.
