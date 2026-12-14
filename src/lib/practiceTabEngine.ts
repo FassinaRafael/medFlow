@@ -81,6 +81,11 @@ export function selectFeaturedPractice(
   };
 }
 
+/** Practice a quick capture belongs to: today's, once it started (not one still ahead). */
+export function practiceForQuickCapture(featured: FeaturedPractice | null): ClassSession | null {
+  return featured?.isToday && featured.status !== "upcoming" ? featured.classSession : null;
+}
+
 export function formatPracticeWhen(featured: FeaturedPractice, now: Date): string {
   const { startTime, endTime } = featured.classSession;
   const range = `${startTime}–${endTime}`;
