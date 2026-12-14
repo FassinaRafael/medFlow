@@ -51,6 +51,8 @@ interface SettingsScreenProps {
   onRestoreBackup?: (snapshot: LocalSnapshot) => Promise<void>;
   /** Shown only when the "Primeiros passos" card was dismissed and can return. */
   onShowGettingStarted?: () => void;
+  /** "Rever dicas": first-use hints show again. */
+  onResetHints?: () => void;
   /** Category to open directly (mobile: its page; `lg`: selected in the list). */
   initialSection?: SettingsSectionId;
 }
@@ -307,6 +309,7 @@ function SectionContent({ section, ...p }: SectionContentProps): ReactNode {
         <HelpSettings
           onOpenOnboarding={p.onOpenOnboarding}
           onShowGettingStarted={p.onShowGettingStarted}
+          onResetHints={p.onResetHints}
         />
       );
     case "data":

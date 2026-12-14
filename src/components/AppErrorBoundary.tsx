@@ -36,7 +36,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
 
     return (
       <div className="min-h-screen bg-surface text-on-surface flex items-center justify-center p-page-margin">
-        <div className="w-full max-w-md bg-surface-card border border-outline rounded-lg p-xl flex flex-col gap-md shadow-[0_8px_24px_rgba(15,23,42,0.12)]">
+        <div className="w-full max-w-[28rem] bg-surface-card border border-outline rounded-lg p-xl flex flex-col gap-md shadow-[0_8px_24px_rgba(15,23,42,0.12)]">
           <div className="flex items-center gap-sm text-error">
             <AlertTriangle className="w-5 h-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             <h1 className="font-title text-title-md text-on-surface">

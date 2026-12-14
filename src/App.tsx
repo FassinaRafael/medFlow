@@ -39,6 +39,7 @@ import { useGettingStartedPrefs } from "./lib/gettingStartedPrefs";
 import { buildBackupFileName, downloadJsonFile } from "./lib/backupExport";
 import type { SettingsSectionId } from "./lib/settingsSections";
 import { GettingStartedCard } from "./components/GettingStartedCard";
+import { FirstUseHintsProvider, useFirstUseHintsState } from "./hooks/useFirstUseHints";
 import { SemesterModal } from "./components/SemesterModal";
 import { SidebarNav } from "./components/SidebarNav";
 import { Skeleton, SkeletonGroup } from "./components/Skeleton";
@@ -665,6 +666,23 @@ export function App() {
     },
   });
 
+  // First-use hints: doing the thing a hint explains counts as having seen it.
+  const firstUseHints = useFirstUseHintsState();
+  const markHintSeen = firstUseHints.markSeen;
+  const focusHintActive =
+    plannerContext === null &&
+    focusTimer.snapshot.hasSession &&
+    !firstUseHints.seen.has("focus_floating_bar");
+  useEffect(() => {
+    if (detailTarget) markHintSeen("grade_class_tap");
+  }, [detailTarget, markHintSeen]);
+  useEffect(() => {
+    if (plannerContext) markHintSeen("today_free_window");
+  }, [plannerContext, markHintSeen]);
+  useEffect(() => {
+    if (searchOpen) markHintSeen("global_search");
+  }, [searchOpen, markHintSeen]);
+
   const handleFinishFocusSession = async (options?: {
     fromFloatingBar?: boolean;
   }): Promise<{ reviewId?: string | null }> => {
@@ -709,6 +727,7 @@ export function App() {
   };
 
   const handleExpandFloatingFocus = (): void => {
+    firstUseHints.markSeen("focus_floating_bar");
     const savedCtx = focusTimer.state.windowContext;
     if (savedCtx) {
       setPlannerContext({
@@ -1245,6 +1264,11 @@ export function App() {
   }
 
   return (
+    <FirstUseHintsProvider
+      state={firstUseHints}
+      suppressed={onboardingOpen}
+      overlayHintActive={focusHintActive}
+    >
     <div className="min-h-screen w-full bg-surface text-on-surface lg:flex">
       <SidebarNav
         semesters={semesters}
@@ -1352,6 +1376,10 @@ export function App() {
               await restoreBackupSnapshot(snapshot);
               setSelectedSemesterId(null);
               clearWeekParityOverrides();
+            }}
+            onResetHints={() => {
+              firstUseHints.resetHints();
+              showToast("As dicas vão aparecer de novo quando você usar cada recurso.");
             }}
             onShowGettingStarted={
               canRestoreGettingStarted
@@ -2069,6 +2097,7 @@ export function App() {
         hasBottomTabBar={overlay !== "import"}
       />
     </div>
+    </FirstUseHintsProvider>
   );
 }
 export default App;

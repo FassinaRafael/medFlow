@@ -49,6 +49,7 @@ import { AnimatePresence, m } from "motion/react";
 import { ReviewRatingPrompt } from "../components/ReviewRatingPrompt";
 import type { ReviewRating } from "../lib/studyEngine";
 import { FADE } from "../lib/motion";
+import { SearchHint } from "../components/SearchHint";
 interface StudiesScreenProps {
   semester: Semester | undefined;
   exams: Exam[];
@@ -335,6 +336,7 @@ export function StudiesScreen({
       </header>
 
       <main className="flex-1 overflow-x-clip px-page-margin pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:px-xl lg:pb-xl flex flex-col gap-lg">
+        {semester && onOpenSearch ? <SearchHint itemCount={topics.length} /> : null}
         {!semester ? (
           <section
             aria-label="Nenhum período cadastrado"
