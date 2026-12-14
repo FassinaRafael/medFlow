@@ -8,6 +8,7 @@ import {
   buildNotePayload,
   draftFromNote,
   isDraftUnchanged,
+  mergeExternalNoteChange,
   resolveCommitTitle,
   type FieldNoteDraft,
   type FieldNotePayload,
@@ -15,7 +16,7 @@ import {
 import { isResearchPending } from "../../lib/practiceTabEngine";
 import type { FieldNote, PracticeLocation, Semester, Subject } from "../../types/domain";
 
-type SaveStatus = "idle" | "saving" | "saved" | "short_title";
+type SaveStatus = "idle" | "saving" | "saved" | "short_title" | "error" | "delete_error";
 
 interface PracticeNoteEditorProps {
   /** Persisted note to edit, or null for a new draft (saved once it holds something). */
@@ -88,20 +89,22 @@ export function PracticeNoteEditor({
   const lastSavedRef = useRef<FieldNotePayload | null>(
     note ? buildNotePayload(draftFromNote(note), note.title, subjects) : null,
   );
+  /** Draft as of the last save or adoption: the base for merging outside changes. */
+  const savedDraftRef = useRef<FieldNoteDraft>(draft);
   const contentRef = useRef<HTMLTextAreaElement | null>(null);
   const titleRef = useRef<HTMLInputElement | null>(null);
 
-  // Adopt outside changes to the same note (e.g. "Virar tema" clearing #pesquisar),
-  // ignoring the echo of our own saves and anything while the user has unsaved edits.
+  // Adopt outside changes to the same note (e.g. "Virar tema" clearing #pesquisar), ignoring
+  // the echo of our own saves; fields the user is editing keep their typed value.
   useEffect(() => {
     if (!note || noteRef.current?.id !== note.id) return;
     noteRef.current = note;
-    if (dirtyRef.current) return;
     const echo = lastSavedRef.current;
     if (echo && isDraftUnchanged(note, echo)) return;
-    const next = draftFromNote(note);
+    const next = mergeExternalNoteChange(draftRef.current, savedDraftRef.current, note);
     draftRef.current = next;
-    lastSavedRef.current = buildNotePayload(next, note.title, subjects);
+    savedDraftRef.current = draftFromNote(note);
+    lastSavedRef.current = buildNotePayload(savedDraftRef.current, note.title, subjects);
     setDraft(next);
   }, [note, subjects]);
 
@@ -134,12 +137,14 @@ export function PracticeNoteEditor({
       );
       noteRef.current = saved;
       lastSavedRef.current = payload;
+      savedDraftRef.current = snapshot;
       if (draftRef.current === snapshot) dirtyRef.current = false;
       // A half-typed title keeps the saved one; say so instead of "Salvo".
       setStatus(titleTooShort && snapshot.title.trim().length > 0 ? "short_title" : "saved");
       if (!current) onCreated(saved);
     } catch {
-      setStatus("idle");
+      // Edits stay dirty: the next keystroke, blur or "Tentar de novo" retries.
+      setStatus("error");
     }
   };
 
@@ -156,12 +161,22 @@ export function PracticeNoteEditor({
   const commitRef = useRef(commit);
   commitRef.current = commit;
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // Save pending keystrokes when the app goes to background or the page closes.
+    const flushPending = (): void => {
       if (dirtyRef.current) void commitRef.current(draftRef.current);
-    },
-    [],
-  );
+    };
+    const onVisibility = (): void => {
+      if (document.visibilityState === "hidden") flushPending();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", flushPending);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", flushPending);
+      flushPending();
+    };
+  }, []);
 
   const update = (patch: Partial<FieldNoteDraft>, mode: "debounce" | "now" = "debounce"): void => {
     const next = { ...draftRef.current, ...patch };
@@ -254,7 +269,12 @@ export function PracticeNoteEditor({
                     // Save the last keystrokes first so "Desfazer" restores the full text.
                     if (dirtyRef.current) await commit(draftRef.current);
                     deletedRef.current = true;
-                    void onDelete(persisted.id);
+                    try {
+                      await onDelete(persisted.id);
+                    } catch {
+                      deletedRef.current = false;
+                      setStatus("delete_error");
+                    }
                   }}
                   className="px-sm py-xs bg-error text-on-error rounded-md font-label text-label-sm"
                 >
@@ -361,8 +381,12 @@ export function PracticeNoteEditor({
 
         <span
           role="status"
-          className={`font-label text-label-sm ${
-            status === "short_title" ? "text-warning" : "text-on-surface-secondary"
+          className={`inline-flex items-center gap-sm font-label text-label-sm ${
+            status === "error" || status === "delete_error"
+              ? "text-error"
+              : status === "short_title"
+                ? "text-warning"
+                : "text-on-surface-secondary"
           }`}
         >
           {status === "saving"
@@ -371,7 +395,20 @@ export function PracticeNoteEditor({
               ? "Salvo"
               : status === "short_title"
                 ? "Dê um título com 2+ caracteres"
-                : ""}
+                : status === "error"
+                  ? "Não foi possível salvar."
+                  : status === "delete_error"
+                    ? "Não foi possível excluir."
+                    : ""}
+          {status === "error" ? (
+            <button
+              type="button"
+              onClick={() => void commit(draftRef.current)}
+              className="font-label text-label-sm text-primary underline underline-offset-2"
+            >
+              Tentar de novo
+            </button>
+          ) : null}
         </span>
       </footer>
     </div>

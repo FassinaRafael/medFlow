@@ -103,3 +103,22 @@ export function resolveCommitTitle(
   const clean = typedTitle.trim();
   return clean.length >= 2 ? clean : current.title;
 }
+
+/**
+ * Three-way merge of an outside change (e.g. "Virar tema" clearing #pesquisar) into the
+ * editor draft: fields the user left as last saved take the incoming value; edited ones win.
+ */
+export function mergeExternalNoteChange(
+  draft: FieldNoteDraft,
+  lastSaved: FieldNoteDraft,
+  incoming: FieldNote,
+): FieldNoteDraft {
+  const next = draftFromNote(incoming);
+  const merged = { ...draft };
+  for (const key of Object.keys(next) as Array<keyof FieldNoteDraft>) {
+    if (draft[key] === lastSaved[key]) {
+      (merged as Record<keyof FieldNoteDraft, unknown>)[key] = next[key];
+    }
+  }
+  return merged;
+}
