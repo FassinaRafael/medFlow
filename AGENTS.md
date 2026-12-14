@@ -80,6 +80,7 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 | Daily digest sender (pg_cron every 15 min) | `supabase/functions/send-daily-digest/index.ts` + `supabase/cron.sql` |
 | AI import prompt + pipe/JSON parser, sharing | `src/lib/scheduleImporter.ts` |
 | JSON backup: export (`exportBackupJson`), Zod validation + reference checks (`parseBackupJson`), restore replacing local + cloud (`restoreBackupSnapshot`); UI in `BackupSettingsSection.tsx`. A new persisted field must also go into the backup schemas | `src/lib/backupExport.ts`, `src/lib/backupImport.ts` |
+| Practice tab: featured practice (today's until midnight, else the next), notes grouped by local day + location, "A pesquisar" inbox, filters (`practiceTabEngine.ts`); shared field-note draft rules for modal and desktop editor — tags, subject per semester, draft saved only once it has a title or text (`fieldNoteDraft.ts`); UI in `src/components/practice/` | `src/screens/PracticeNotesScreen.tsx`, `src/lib/practiceTabEngine.ts`, `src/lib/fieldNoteDraft.ts` |
 | Settings list → detail: category ids, labels, row summaries (`settingsSections.ts`); one component per category + shared `SettingsGroup`/`SettingsLinkRow` in `src/components/settings/`. Open a category with `openSettings(section)` in `App.tsx` | `src/screens/SettingsScreen.tsx`, `src/lib/settingsSections.ts` |
 | Silent logging → `app_logs` | `src/lib/appLogger.ts` |
 | Theme (light/dark/system) | `src/lib/theme.ts` + `:root.dark` in `src/index.css` |
