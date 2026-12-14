@@ -90,14 +90,17 @@ export function buildQuickNote(
 ): FieldNotePayload | null {
   const content = text.trim();
   if (!content) return null;
-  const firstLine = content.split("\n")[0]?.trim() ?? "";
+  const [firstRaw = "", ...rest] = content.split("\n");
+  const firstLine = firstRaw.trim();
+  const usesFirstLine = firstLine.length >= 2 && capTitle(firstLine) === firstLine;
   return {
     semesterId: ctx.semesterId,
     subjectId: ctx.subjectId,
     locationId: ctx.locationId,
     title:
       firstLine.length >= 2 ? capTitle(firstLine) : `Nota rápida de ${formatShortPtDate(ctx.dateKey)}`,
-    content,
+    // The first line is already the title; keep the whole text when the title can't hold it.
+    content: usesFirstLine ? rest.join("\n").trim() : content,
     tags: isDoubt ? ["pesquisar"] : [],
     researchLater: isDoubt,
     practiceDate: ctx.dateKey,

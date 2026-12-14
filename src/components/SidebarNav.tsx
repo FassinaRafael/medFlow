@@ -32,6 +32,8 @@ interface SidebarNavProps {
   weekParity: WeekParity;
   onToggleWeekParity: () => void;
   pendingReviewsCount: number;
+  /** Today's practice ended and wasn't registered yet. */
+  practiceAttention?: boolean;
 }
 
 const NAV_ITEMS: Array<{
@@ -59,6 +61,7 @@ export function SidebarNav({
   weekParity,
   onToggleWeekParity,
   pendingReviewsCount,
+  practiceAttention = false,
 }: SidebarNavProps) {
   const [semesterMenuOpen, setSemesterMenuOpen] = useState(false);
   const closeSemesterMenu = useCallback(() => setSemesterMenuOpen(false), []);
@@ -163,6 +166,12 @@ export function SidebarNav({
                   <Icon className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                   <span>{label}</span>
                 </span>
+                {id === "pratica" && practiceAttention ? (
+                  <span
+                    aria-label="Prática de hoje para registrar"
+                    className="relative w-2 h-2 rounded-full bg-practice"
+                  />
+                ) : null}
                 {id === "estudos" && pendingReviewsCount > 0 ? (
                   <span className="relative inline-flex items-center justify-center min-w-[20px] h-5 px-xs rounded-full bg-warning-container text-warning font-label text-label-sm tabular-nums">
                     {pendingReviewsCount}

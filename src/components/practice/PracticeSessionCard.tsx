@@ -17,6 +17,10 @@ interface PracticeSessionCardProps {
   isReadOnly: boolean;
   onToggleItem: (item: string) => void;
   onAnnotate: () => void;
+  /** Practice ended and not registered yet: the main action becomes the guided debrief. */
+  debriefPending?: boolean;
+  onDebrief?: () => void;
+  onDismissDebrief?: () => void;
 }
 
 export function PracticeSessionCard({
@@ -28,6 +32,9 @@ export function PracticeSessionCard({
   isReadOnly,
   onToggleItem,
   onAnnotate,
+  debriefPending = false,
+  onDebrief,
+  onDismissDebrief,
 }: PracticeSessionCardProps) {
   const { classSession, isToday } = featured;
   const fortnightly = isFortnightlyClass(classSession.frequency);
@@ -117,7 +124,27 @@ export function PracticeSessionCard({
         ) : null}
 
         <div className="flex flex-wrap items-center gap-sm pt-xs">
-          {isToday && !isReadOnly ? (
+          {debriefPending && onDebrief && !isReadOnly ? (
+            <>
+              <button
+                type="button"
+                onClick={onDebrief}
+                className="inline-flex items-center gap-xs px-md py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <NotebookPen className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>Registrar a prática de hoje (2 min)</span>
+              </button>
+              {onDismissDebrief ? (
+                <button
+                  type="button"
+                  onClick={onDismissDebrief}
+                  className="px-sm py-sm min-h-[40px] font-label text-label-md text-on-surface-secondary hover:text-on-surface"
+                >
+                  Agora não
+                </button>
+              ) : null}
+            </>
+          ) : isToday && !isReadOnly ? (
             <button
               type="button"
               onClick={onAnnotate}

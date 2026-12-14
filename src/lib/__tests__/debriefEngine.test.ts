@@ -87,7 +87,7 @@ describe("buildQuickNote", () => {
       subjectId: null,
       locationId: null,
       title: "PA 180x110 na triagem",
-      content: "PA 180x110 na triagem\nrepetir em 1h",
+      content: "repetir em 1h",
       tags: [],
       researchLater: false,
       practiceDate: "2026-12-16",
@@ -103,7 +103,12 @@ describe("buildQuickNote", () => {
     });
   });
 
+  it("does not repeat a one-line capture in the body", () => {
+    expect(buildQuickNote("Sinal de Blumberg positivo", false, ctx)?.content).toBe("");
+  });
+
   it("uses a dated title for a too-short first line and ignores empty input", () => {
+    expect(buildQuickNote("x\ny", false, ctx)?.content).toBe("x\ny");
     expect(buildQuickNote("x", false, ctx)?.title).toBe(`Nota rápida de ${formatShortPtDate("2026-12-16")}`);
     expect(buildQuickNote("   \n ", false, ctx)).toBeNull();
   });
