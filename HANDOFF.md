@@ -21,10 +21,9 @@ Pente fino da aba **Hoje** concluído no branch `today-tab-polish` (spec `docs/s
 
 ## Próximos passos
 
-1. **Juntar `today-tab-polish` ao `main`** e validar no celular de verdade (esmaecimento em dia útil, Reorganizar a partir do Hoje).
-2. Pendências menores da revisão final: remover a chave antiga `medflow_digest_dismissed_v1` do localStorage; alinhar o tick do `useNow` ao minuto; a janela sugerida no estado vazio pode cair em cima da prática do dia (já era assim).
-3. Na Grade, `selectedScheduleDay` fica no dia em que o app abriu se ele atravessar a meia-noite (fora do escopo desta rodada).
-4. Pendências antigas: validar a aba Estudos no app real; avaliar vincular temas a uma prova específica (hoje a prontidão conta todos da disciplina); "Tudo pronto" do Primeiros passos no app real.
+1. Validar no celular de verdade: esmaecimento dos blocos em dia útil, Reorganizar a partir do Hoje, virada da meia-noite com o app aberto (Hoje e Grade).
+   - Já no `main`: chave antiga de dispensa removida, `useNow` alinhado ao minuto, janela sugerida desvia das aulas do dia, Grade segue o dia novo após a meia-noite.
+2. Pendências antigas: validar a aba Estudos no app real; avaliar vincular temas a uma prova específica (hoje a prontidão conta todos da disciplina); "Tudo pronto" do Primeiros passos no app real.
 
 ## Observações
 
