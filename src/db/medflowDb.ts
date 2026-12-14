@@ -64,6 +64,19 @@ export class MedFlowDatabase extends Dexie {
       fieldNotes: "id, semesterId, subjectId, locationId, researchLater, createdAt",
       freeWindowBlocks: "id, semesterId, dayOfWeek, recurrence, dateKey, subjectId, examId, reviewId",
     });
+    this.version(4).stores({
+      semesters: "id, isActive, isArchived, createdAt",
+      practiceLocations: "id, name",
+      subjects: "id, semesterId, name",
+      classes: "id, semesterId, subjectId, locationId, dayOfWeek, frequency",
+      checklistStates: "id, classId, dateKey",
+      classAttendance: "id, semesterId, subjectId, classId, dateKey, status",
+      exams: "id, semesterId, subjectId, examDate",
+      studyTopics: "id, semesterId, subjectId, examId, studiedAt",
+      reviews: "id, semesterId, topicId, dueDate, completedAt",
+      fieldNotes: "id, semesterId, subjectId, locationId, researchLater, createdAt",
+      freeWindowBlocks: "id, semesterId, dayOfWeek, recurrence, dateKey, subjectId, examId, reviewId",
+    });
   }
 }
 

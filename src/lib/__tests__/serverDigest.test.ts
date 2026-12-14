@@ -6,6 +6,7 @@ import {
   digestPrefsToRow,
   examFromRow,
   reviewFromRow,
+  topicFromRow,
 } from "../serverDigest";
 
 describe("row mappers", () => {
@@ -32,6 +33,9 @@ describe("row mappers", () => {
     expect(
       reviewFromRow({ id: "r", semester_id: "sem", topic_id: "t", interval_days: 7, due_date: "2026-08-17", completed_at: null }),
     ).toMatchObject({ intervalDays: 7, dueDate: "2026-08-17", completedAt: null });
+    expect(
+      topicFromRow({ id: "t1", semester_id: "sem", subject_id: "s1", exam_id: "e1", title: "Sepse", studied_at: "2026-08-10" }),
+    ).toEqual({ id: "t1", semesterId: "sem", subjectId: "s1", examId: "e1", title: "Sepse", studiedAt: "2026-08-10" });
   });
 });
 

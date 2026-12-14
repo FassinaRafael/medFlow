@@ -28,6 +28,7 @@ import {
   toggleChecklistItem,
   toggleReviewCompleted,
   updateSemester,
+  updateStudyTopicExam,
   updateSubjectMaxAbsences,
 } from "../../db/repository";
 import { isUuid } from "../cloudSync";
@@ -730,7 +731,7 @@ describe("repository & Dexie integration", () => {
     ).rejects.toThrow("Dados inválidos");
   });
 
-  it("upgrades an existing Dexie v2 database to v3 cleanly and supports classAttendance writes", async () => {
+  it("upgrades an existing Dexie v2 database to latest cleanly and supports classAttendance writes", async () => {
     const upgradeDbName = `medflow_v2_upgrade_${Math.random().toString(36).slice(2)}`;
     const v2Db = new Dexie(upgradeDbName);
     v2Db.version(1).stores({
@@ -815,7 +816,7 @@ describe("repository & Dexie integration", () => {
     const v3Db = new MedFlowDatabase(upgradeDbName);
     try {
       await v3Db.open();
-      expect(v3Db.verno).toBe(3);
+      expect(v3Db.verno).toBe(4);
       expect((await v3Db.subjects.get("sub-v2"))?.maxAbsences).toBeUndefined();
       expect((await v3Db.freeWindowBlocks.get("blk-v2"))?.loggedMinutes).toBe(25);
 
@@ -873,6 +874,37 @@ describe("repository & Dexie integration", () => {
     const saved = await saveFieldNotes([{ ...valid, title: "Resumo" }, { ...valid, title: "Dúvida" }], testDb);
     expect(saved).toHaveLength(2);
     expect(await testDb.fieldNotes.count()).toBe(2);
+  });
+
+  it("persists study topic examId, updates it, and clears it when the exam is deleted", async () => {
+    await seedIfEmpty(testDb, new Date("2026-08-10T09:00:00"));
+    const [subject] = await testDb.subjects.toArray();
+    const exam = await saveExam(
+      {
+        semesterId: subject.semesterId,
+        subjectId: subject.id,
+        title: "P1 Teste",
+        examDate: "2026-08-28",
+        examTime: "08:00",
+        room: "Sala 1",
+      },
+      testDb,
+    );
+
+    const [created] = await createStudyTopicsWithReviews(
+      [{ semesterId: subject.semesterId, subjectId: subject.id, examId: exam.id, title: "Glomerulopatias", studiedAt: "2026-08-10" }],
+      testDb,
+    );
+    expect(created?.examId).toBe(exam.id);
+
+    const unlinked = await updateStudyTopicExam(created!.id, null, testDb);
+    expect(unlinked?.examId).toBeNull();
+
+    const relinked = await updateStudyTopicExam(created!.id, exam.id, testDb);
+    expect(relinked?.examId).toBe(exam.id);
+
+    await deleteExam(exam.id, testDb);
+    expect((await testDb.studyTopics.get(created!.id))?.examId).toBeNull();
   });
 
 });

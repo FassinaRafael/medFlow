@@ -63,6 +63,7 @@ interface PracticeNotesScreenProps {
   onQuickCapture?: (text: string, isDoubt: boolean) => Promise<boolean>;
   /** Nonce from the "Nota rápida" shortcut: focuses the quick capture field. */
   quickCaptureFocus?: number;
+  onOpenSearch?: () => void;
 }
 
 /** What the desktop editor pane shows. `key` only changes when the user moves to another note. */
@@ -102,6 +103,7 @@ export function PracticeNotesScreen({
   onDismissDebrief,
   onQuickCapture,
   quickCaptureFocus,
+  onOpenSearch,
 }: PracticeNotesScreenProps) {
   const [selectedSemesterId, setSelectedSemesterId] = useState<string>(() =>
     semesters.some((s) => s.id === activeSemesterId) ? activeSemesterId : "all",
@@ -232,6 +234,18 @@ export function PracticeNotesScreen({
         <header className="px-page-margin pt-xl pb-md lg:px-lg lg:pt-lg lg:pb-md flex flex-wrap items-center justify-between gap-sm relative">
           <h1 className="font-headline text-headline-lg text-on-surface">Prática</h1>
 
+          <div className="flex items-center gap-xs">
+            {onOpenSearch ? (
+              <button
+                type="button"
+                onClick={onOpenSearch}
+                aria-label="Buscar no MedFlow"
+                className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-card border border-outline shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-on-surface-secondary transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Search className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            ) : null}
+
           <div ref={semesterMenuRef} className="relative">
             <button
               type="button"
@@ -269,6 +283,7 @@ export function PracticeNotesScreen({
                 ))}
               </div>
             ) : null}
+          </div>
           </div>
         </header>
 

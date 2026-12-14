@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Cloud,
   LogIn,
+  Search,
   Settings,
   Stethoscope,
 } from "lucide-react";
@@ -27,6 +28,7 @@ interface SidebarNavProps {
   onSelectTab: (tab: AppTab) => void;
   onOpenSettings: () => void;
   onOpenAuth: () => void;
+  onOpenSearch?: () => void;
   user: User | null;
   syncState: CloudSyncState;
   weekParity: WeekParity;
@@ -56,6 +58,7 @@ export function SidebarNav({
   onSelectTab,
   onOpenSettings,
   onOpenAuth,
+  onOpenSearch,
   user,
   syncState,
   weekParity,
@@ -67,6 +70,9 @@ export function SidebarNav({
   const closeSemesterMenu = useCallback(() => setSemesterMenuOpen(false), []);
   const semesterMenuRef = useDismissable<HTMLDivElement>(semesterMenuOpen, closeSemesterMenu);
   const isSettingsActive = overlay === "settings" || overlay === "import";
+  const isApplePlatform =
+    typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+  const searchShortcutLabel = isApplePlatform ? "⌘K" : "Ctrl K";
 
   return (
     <aside
@@ -139,6 +145,23 @@ export function SidebarNav({
           ) : null}
           </AnimatePresence>
         </div>
+
+        {onOpenSearch ? (
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            aria-label={`Buscar no MedFlow (${searchShortcutLabel})`}
+            className="w-full flex items-center justify-between gap-sm px-md py-xs bg-surface border border-outline rounded-md text-on-surface-secondary font-body text-body-md transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <span className="inline-flex items-center gap-sm">
+              <Search className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span>Buscar...</span>
+            </span>
+            <kbd className="px-xs py-xxs rounded-sm bg-surface-card border border-outline font-label text-[11px] text-on-surface-muted">
+              {searchShortcutLabel}
+            </kbd>
+          </button>
+        ) : null}
 
         {/* Menu Principal */}
         <nav aria-label="Navegação principal" className="flex flex-col gap-xs">

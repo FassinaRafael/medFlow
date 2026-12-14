@@ -251,22 +251,35 @@ const STATUS_ORDER: Record<ExamTopicStatus, number> = {
 };
 
 /**
+ * Topics that belong to an exam:
+ * - Topics explicitly linked to `exam.id` belong only to that exam.
+ * - Unlinked topics belong to every exam of the same subject/semester whose date is >= studiedAt.
+ */
+export function selectTopicsForExam(
+  exam: Pick<Exam, "subjectId" | "semesterId" | "examDate"> & { id?: string },
+  topics: ReadonlyArray<StudyTopic>,
+): StudyTopic[] {
+  return topics.filter((t) => {
+    if (t.subjectId !== exam.subjectId || t.semesterId !== exam.semesterId) return false;
+    if (t.examId) {
+      return exam.id != null && t.examId === exam.id;
+    }
+    return t.studiedAt <= exam.examDate;
+  });
+}
+
+/**
  * How prepared the student is for an exam: share of the spaced reviews scheduled
  * up to the exam date that were actually done, for topics of the same subject
- * (and semester) studied up to that date.
+ * (and semester) linked to the exam or unlinked and studied up to that date.
  */
 export function computeExamReadiness(
-  exam: Pick<Exam, "subjectId" | "semesterId" | "examDate">,
+  exam: Pick<Exam, "subjectId" | "semesterId" | "examDate"> & { id?: string },
   topics: StudyTopic[],
   reviews: SpacedReview[],
   todayKey: string,
 ): ExamReadiness {
-  const examTopics = topics.filter(
-    (t) =>
-      t.subjectId === exam.subjectId &&
-      t.semesterId === exam.semesterId &&
-      t.studiedAt <= exam.examDate,
-  );
+  const examTopics = selectTopicsForExam(exam, topics);
 
   const readiness: ExamTopicReadiness[] = examTopics.map((topic) => {
     const topicReviews = reviews.filter((r) => r.topicId === topic.id);

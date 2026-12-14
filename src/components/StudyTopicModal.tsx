@@ -1,17 +1,19 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { toDateKey } from "../lib/dateUtils";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { formatShortPtDate, toDateKey } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
 import { MAX_TOPICS_PER_BATCH, parseTopicTitles } from "../lib/topicTitlesParser";
-import type { StudyTopic, Subject } from "../types/domain";
+import type { Exam, StudyTopic, Subject } from "../types/domain";
 import { ModalSheet } from "./ModalSheet";
 
 interface StudyTopicModalProps {
   open: boolean;
   semesterId: string;
   defaultSubjectId?: string;
+  defaultExamId?: string | null;
   defaultTitle?: string;
   sourceNoteTitle?: string;
   subjects: Subject[];
+  exams?: Exam[];
   onClose: () => void;
   /** One payload per line of the "Tema / Conteúdo" field. */
   onSave: (
@@ -24,13 +26,16 @@ export function StudyTopicModal({
   open,
   semesterId,
   defaultSubjectId,
+  defaultExamId,
   defaultTitle,
   sourceNoteTitle,
   subjects,
+  exams = [],
   onClose,
   onSave,
 }: StudyTopicModalProps) {
   const [subjectId, setSubjectId] = useState("");
+  const [examId, setExamId] = useState("");
   const [title, setTitle] = useState("");
   const [studiedAt, setStudiedAt] = useState(toDateKey(new Date()));
   const [resolveSourceNote, setResolveSourceNote] = useState(true);
@@ -42,21 +47,40 @@ export function StudyTopicModal({
   const parsed = parseTopicTitles(title);
   const topicCount = parsed.titles.length;
 
+  const subjectExams = useMemo(
+    () =>
+      exams
+        .filter((e) => e.semesterId === semesterId && e.subjectId === subjectId)
+        .slice()
+        .sort((a, b) => a.examDate.localeCompare(b.examDate)),
+    [exams, semesterId, subjectId],
+  );
+
   useEffect(() => {
     const justOpened = open && !prevOpenRef.current;
     prevOpenRef.current = open;
     if (!justOpened) return;
 
-    setSubjectId(
+    const initialSubjectId =
       defaultSubjectId && subjects.some((s) => s.id === defaultSubjectId)
         ? defaultSubjectId
-        : (subjects[0]?.id ?? ""),
-    );
+        : (subjects[0]?.id ?? "");
+    const initialExamValid =
+      defaultExamId &&
+      exams.some(
+        (e) =>
+          e.id === defaultExamId &&
+          e.semesterId === semesterId &&
+          e.subjectId === initialSubjectId,
+      );
+
+    setSubjectId(initialSubjectId);
+    setExamId(initialExamValid ? defaultExamId : "");
     setTitle(defaultTitle ?? "");
     setStudiedAt(toDateKey(new Date()));
     setResolveSourceNote(Boolean(sourceNoteTitle));
     setError(null);
-  }, [open, defaultSubjectId, defaultTitle, sourceNoteTitle, subjects]);
+  }, [open, semesterId, defaultSubjectId, defaultExamId, defaultTitle, sourceNoteTitle, subjects, exams]);
 
   const handleSubmit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -73,7 +97,13 @@ export function StudyTopicModal({
     setSubmitting(true);
     try {
       await onSave(
-        parsed.titles.map((topicTitle) => ({ semesterId, subjectId, title: topicTitle, studiedAt })),
+        parsed.titles.map((topicTitle) => ({
+          semesterId,
+          subjectId,
+          examId: examId || null,
+          title: topicTitle,
+          studiedAt,
+        })),
         { resolveSourceNote: Boolean(sourceNoteTitle && resolveSourceNote) },
       );
       onClose();
@@ -112,7 +142,18 @@ export function StudyTopicModal({
             id="topic-subject"
             value={subjectId}
             disabled={subjects.length === 0}
-            onChange={(e) => setSubjectId(e.target.value)}
+            onChange={(e) => {
+              const nextSubjectId = e.target.value;
+              setSubjectId(nextSubjectId);
+              if (
+                examId &&
+                !exams.some(
+                  (ex) => ex.id === examId && ex.semesterId === semesterId && ex.subjectId === nextSubjectId,
+                )
+              ) {
+                setExamId("");
+              }
+            }}
             className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none disabled:opacity-50"
           >
             {subjects.length === 0 ? (
@@ -126,6 +167,27 @@ export function StudyTopicModal({
             )}
           </select>
         </div>
+
+        {subjectExams.length > 0 ? (
+          <div className="flex flex-col gap-xs">
+            <label htmlFor="topic-exam" className="font-label text-label-md text-on-surface">
+              Prova alvo (opcional)
+            </label>
+            <select
+              id="topic-exam"
+              value={examId}
+              onChange={(e) => setExamId(e.target.value)}
+              className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+            >
+              <option value="">Geral da disciplina (sem prova específica)</option>
+              {subjectExams.map((ex) => (
+                <option key={ex.id} value={ex.id}>
+                  {ex.title} · {formatShortPtDate(ex.examDate)}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
 
         <div className="flex flex-col gap-xs">
           <label htmlFor="topic-title" className="font-label text-label-md text-on-surface">

@@ -125,6 +125,7 @@ export async function captureDeletionSnapshot(
     case "exam":
       snapshot.exams = present(await database.exams.get(id));
       snapshot.freeWindowBlocks = await database.freeWindowBlocks.where("examId").equals(id).toArray();
+      snapshot.studyTopics = await database.studyTopics.where("examId").equals(id).toArray();
       break;
 
     case "topic": {

@@ -16,6 +16,7 @@ import {
   remapLegacyIdsToUuids,
   replaceLocalSnapshot,
   toFieldNoteRow,
+  toTopicRow,
   type SyncOutboxOperation,
 } from "../cloudSync";
 
@@ -359,6 +360,47 @@ describe("field note row mapping", () => {
     delete row.needs_review;
     expect(fromFieldNoteRow(row)).toMatchObject({ practiceDate: null, needsReview: false });
     expect(fromFieldNoteRow(toFieldNoteRow(note, "user-1"))).toEqual(note);
+  });
+
+  it("maps study topic examId to exam_id and remaps legacy exam ids to UUIDs", () => {
+    const mapped = toTopicRow(
+      {
+        id: "t-1",
+        semesterId: "sem-1",
+        subjectId: "sub-1",
+        examId: "ex-1",
+        title: "Sepse",
+        studiedAt: "2026-08-10",
+      },
+      "user-1",
+    );
+    expect(mapped.exam_id).toBe("ex-1");
+
+    const remapped = remapLegacyIdsToUuids({
+      ...EMPTY_SNAPSHOT,
+      exams: [
+        {
+          id: "ex-1",
+          semesterId: "sem-1",
+          subjectId: "sub-1",
+          title: "P1",
+          examDate: "2026-08-25",
+          examTime: "08:00",
+          room: "Sala 1",
+        },
+      ],
+      studyTopics: [
+        {
+          id: "top-1",
+          semesterId: "sem-1",
+          subjectId: "sub-1",
+          examId: "ex-1",
+          title: "Sepse",
+          studiedAt: "2026-08-10",
+        },
+      ],
+    });
+    expect(remapped.studyTopics[0]?.examId).toBe(remapped.exams[0]?.id);
   });
 });
 

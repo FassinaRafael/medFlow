@@ -7,6 +7,7 @@ import {
   Coffee,
   Dumbbell,
   GraduationCap,
+  Minimize2,
   Pause,
   Pencil,
   Play,
@@ -17,6 +18,8 @@ import {
   X,
 } from "lucide-react";
 import { useRetainedValue } from "../hooks/useRetainedValue";
+import type { FocusTimerController } from "../hooks/useFocusTimer";
+import { formatFocusClock, type FocusPreset } from "../lib/focusTimerEngine";
 import { AdaptivePanel } from "./AdaptivePanel";
 import { formatShortPtDate, getWeekdayName, timeToMinutes, toDateKey } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
@@ -59,7 +62,8 @@ interface FreeWindowPlannerSheetProps {
   ) => Promise<FreeWindowBlock>;
   onDeleteBlock: (blockId: string) => Promise<void>;
   onToggleBlockCompleted: (blockId: string, dateKey: string) => Promise<void>;
-  onLogFocusMinutes: (blockId: string, minutes: number, dateKey?: string) => Promise<void>;
+  focusTimer: FocusTimerController;
+  onFinishFocus: () => Promise<{ reviewId?: string | null }>;
   onToggleReview: (reviewId: string) => void;
   onNotify?: (message: string, kind?: "success" | "error") => void;
 }
@@ -107,8 +111,6 @@ const RECURRENCE_SHORT_LABEL: Record<FreeBlockRecurrence, string> = {
   weekly: "Semanal",
 };
 
-type FocusPreset = 25 | 50 | 90 | "free";
-
 export function FreeBlockCategoryIcon({
   category,
   className = "w-3.5 h-3.5 shrink-0",
@@ -143,7 +145,8 @@ export function FreeWindowPlannerSheet({
   onSaveBlock,
   onDeleteBlock,
   onToggleBlockCompleted,
-  onLogFocusMinutes,
+  focusTimer,
+  onFinishFocus,
   onToggleReview,
   onNotify,
 }: FreeWindowPlannerSheetProps) {
@@ -172,12 +175,7 @@ export function FreeWindowPlannerSheet({
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  // Focus mode state
-  const [focusPreset, setFocusPreset] = useState<FocusPreset>(25);
-  const [focusSeconds, setFocusSeconds] = useState(25 * 60);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [running, setRunning] = useState(false);
-  const [linkedFocusBlockId, setLinkedFocusBlockId] = useState<string>("");
+  // Focus mode state (delegated to global focusTimer controller)
   const [reviewCtaId, setReviewCtaId] = useState<string | null>(null);
   const [finishingFocus, setFinishingFocus] = useState(false);
 
@@ -229,12 +227,9 @@ export function FreeWindowPlannerSheet({
     [windowBlocks],
   );
 
-  // Reset modal state whenever opened with a new window context
+  // Reset planner form state whenever opened with a new window context; keep active focus timer intact.
   useEffect(() => {
-    if (!windowContext) {
-      setRunning(false);
-      return;
-    }
+    if (!open || !windowContext) return;
 
     const currentBlocks = getBlocksForWindow(blocks, {
       semesterId,
@@ -274,37 +269,23 @@ export function FreeWindowPlannerSheet({
     setEndTime(occ.nextAvailableRange?.endTime ?? windowContext.endTime);
     setRecurrence("once");
 
-    setRunning(false);
-    setFocusPreset(25);
-    setFocusSeconds(25 * 60);
-    setElapsedSeconds(0);
     setReviewCtaId(null);
     setFinishingFocus(false);
-    const firstFocusable =
-      windowContext.initialBlockId ??
-      currentBlocks.find((b) => b.category === "study" || b.category === "review")?.id ??
-      "";
-    setLinkedFocusBlockId(firstFocusable);
-  }, [isReadOnly, windowContext?.dayOfWeek, windowContext?.startTime, windowContext?.endTime, windowContext?.dateKey, windowContext?.shiftLabel, windowContext?.initialMode, windowContext?.initialBlockId]);
-
-  useEffect(() => {
-    if (!running) return;
-    const id = window.setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
-      if (focusPreset === "free") {
-        setFocusSeconds((prev) => prev + 1);
-      } else {
-        setFocusSeconds((prev) => {
-          if (prev <= 1) {
-            setRunning(false);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [running, focusPreset]);
+    if (!focusTimer.snapshot.hasSession) {
+      const firstId =
+        windowContext.initialBlockId ??
+        currentBlocks.find((b) => b.category === "study" || b.category === "review")?.id ??
+        null;
+      const firstBlock = firstId ? currentBlocks.find((b) => b.id === firstId) : undefined;
+      focusTimer.attachContext({
+        blockId: firstBlock?.id ?? null,
+        blockTitle: firstBlock?.title ?? null,
+        semesterId,
+        dateKey: windowContext.dateKey,
+        windowContext,
+      });
+    }
+  }, [open, isReadOnly, windowContext?.dayOfWeek, windowContext?.startTime, windowContext?.endTime, windowContext?.dateKey, windowContext?.shiftLabel, windowContext?.initialMode, windowContext?.initialBlockId]);
 
   if (!windowContext) return null;
 
@@ -462,7 +443,15 @@ export function FreeWindowPlannerSheet({
         editingBlockId ? "Atividade da janela atualizada." : "Atividade adicionada à janela livre.",
       );
       if (saved.category === "study" || saved.category === "review") {
-        setLinkedFocusBlockId(saved.id);
+        if (!focusTimer.snapshot.hasSession) {
+          focusTimer.attachContext({
+            blockId: saved.id,
+            blockTitle: saved.title,
+            semesterId,
+            dateKey: windowContext.dateKey,
+            windowContext,
+          });
+        }
       }
       resetFormToNew(false);
     } catch (err) {
@@ -477,8 +466,8 @@ export function FreeWindowPlannerSheet({
     setDeletingId(blockId);
     try {
       await onDeleteBlock(blockId);
-      if (linkedFocusBlockId === blockId) {
-        setLinkedFocusBlockId("");
+      if (focusTimer.state.blockId === blockId) {
+        focusTimer.setBlock(null, null);
       }
       if (editingBlockId === blockId) {
         resetFormToNew(false);
@@ -491,45 +480,45 @@ export function FreeWindowPlannerSheet({
   };
 
   const handleSelectFocusPreset = (preset: FocusPreset): void => {
-    setRunning(false);
-    setFocusPreset(preset);
-    setElapsedSeconds(0);
-    setFocusSeconds(preset === "free" ? 0 : preset * 60);
+    focusTimer.selectPreset(preset);
     setReviewCtaId(null);
   };
 
   const handleStartFocusForBlock = (block: FreeWindowBlock): void => {
     if (isReadOnly) return;
-    setLinkedFocusBlockId(block.id);
+    if (!focusTimer.snapshot.hasSession) {
+      focusTimer.reset();
+      focusTimer.attachContext({
+        blockId: block.id,
+        blockTitle: block.title,
+        semesterId,
+        dateKey: windowContext.dateKey,
+        windowContext,
+      });
+    } else if (!focusTimer.state.blockId) {
+      focusTimer.attachContext({
+        blockId: block.id,
+        blockTitle: block.title,
+        semesterId,
+        dateKey: windowContext.dateKey,
+        windowContext,
+      });
+    }
     setMode("focus");
-    setRunning(false);
-    setElapsedSeconds(0);
-    setFocusSeconds(focusPreset === "free" ? 0 : focusPreset * 60);
     setReviewCtaId(null);
   };
 
   const handleFinishFocusSession = async (): Promise<void> => {
     if (isReadOnly || finishingFocus) return;
-    setRunning(false);
     setFinishingFocus(true);
-    const loggedMins = Math.max(1, Math.round(elapsedSeconds / 60));
-    const linkedBlock = focusableBlocks.find((b) => b.id === linkedFocusBlockId);
-
     try {
-      if (linkedBlock) {
-        await onLogFocusMinutes(linkedBlock.id, loggedMins, windowContext?.dateKey);
-        onNotify?.(`${loggedMins} min registrados em "${linkedBlock.title}".`);
-        if (linkedBlock.reviewId) {
-          const rev = reviewMap.get(linkedBlock.reviewId);
-          if (rev && rev.completedAt === null) {
-            setReviewCtaId(rev.id);
-          }
+      const result = await onFinishFocus();
+      if (result.reviewId) {
+        const rev = reviewMap.get(result.reviewId);
+        if (rev && rev.completedAt === null) {
+          setReviewCtaId(rev.id);
         }
-      } else {
-        onNotify?.(`Sessão de foco concluída (${loggedMins} min).`);
       }
-      setElapsedSeconds(0);
-      setFocusSeconds(focusPreset === "free" ? 0 : focusPreset * 60);
     } catch (err) {
       onNotify?.(formatErrorMessage(err, "Erro ao registrar tempo focado."), "error");
     } finally {
@@ -537,10 +526,15 @@ export function FreeWindowPlannerSheet({
     }
   };
 
-  const mins = String(Math.floor(focusSeconds / 60)).padStart(2, "0");
-  const secs = String(focusSeconds % 60).padStart(2, "0");
-  const linkedBlock = focusableBlocks.find((b) => b.id === linkedFocusBlockId);
-  const canStartTimer = focusPreset === "free" || focusSeconds > 0;
+  const { state: focusState, snapshot: focusSnapshot } = focusTimer;
+  const focusPreset = focusState.preset;
+  const elapsedSeconds = focusSnapshot.elapsedSeconds;
+  const running = focusSnapshot.isRunning;
+  const linkedFocusBlockId = focusState.blockId ?? "";
+  const clockText = formatFocusClock(focusSnapshot.displaySeconds);
+  const [mins, secs] = clockText.split(":") as [string, string];
+  const linkedBlock = blocks.find((b) => b.id === linkedFocusBlockId);
+  const canStartTimer = focusPreset === "free" || focusSnapshot.displaySeconds > 0;
 
   return (
     <AdaptivePanel
@@ -1200,10 +1194,25 @@ export function FreeWindowPlannerSheet({
               <select
                 id="fw-focus-block"
                 value={linkedFocusBlockId}
-                onChange={(e) => setLinkedFocusBlockId(e.target.value)}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  const chosen = focusableBlocks.find((b) => b.id === nextId);
+                  focusTimer.attachContext({
+                    blockId: chosen?.id ?? null,
+                    blockTitle: chosen?.title ?? null,
+                    semesterId,
+                    dateKey: windowContext.dateKey,
+                    windowContext,
+                  });
+                }}
                 className="w-full min-h-[40px] px-sm py-xs bg-surface border border-outline rounded-md font-body text-body-md text-on-surface"
               >
                 <option value="">Sessão livre nesta janela</option>
+                {linkedFocusBlockId &&
+                !focusableBlocks.some((b) => b.id === linkedFocusBlockId) &&
+                focusState.blockTitle ? (
+                  <option value={linkedFocusBlockId}>{focusState.blockTitle}</option>
+                ) : null}
                 {focusableBlocks.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.startTime} – {b.endTime} • {b.title}
@@ -1269,14 +1278,7 @@ export function FreeWindowPlannerSheet({
             <div className="flex items-center gap-sm w-full">
               <button
                 type="button"
-                onClick={() => {
-                  if (!canStartTimer) {
-                    handleSelectFocusPreset(focusPreset);
-                    setRunning(true);
-                  } else {
-                    setRunning((r) => !r);
-                  }
-                }}
+                onClick={() => focusTimer.toggle()}
                 className="flex-1 inline-flex items-center justify-center gap-xs px-page-margin py-sm min-h-[42px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
               >
                 <m.span
@@ -1331,6 +1333,17 @@ export function FreeWindowPlannerSheet({
               </m.button>
             ) : null}
             </AnimatePresence>
+
+            {focusSnapshot.hasSession ? (
+              <button
+                type="button"
+                onClick={onClose}
+                className="inline-flex items-center justify-center gap-xs px-md py-xs min-h-[36px] rounded-md font-label text-label-md text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
+              >
+                <Minimize2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>Minimizar e continuar navegando</span>
+              </button>
+            ) : null}
 
             {reviewCtaId ? (
               <div className="w-full bg-warning-container border border-outline rounded-lg p-md flex items-center justify-between gap-sm">

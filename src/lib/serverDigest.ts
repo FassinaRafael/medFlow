@@ -61,6 +61,7 @@ export function topicFromRow(r: Row): StudyTopic {
     id: str(r.id),
     semesterId: str(r.semester_id),
     subjectId: str(r.subject_id),
+    examId: r.exam_id ? str(r.exam_id) : null,
     title: str(r.title),
     studiedAt: dateKey(r.studied_at),
   };

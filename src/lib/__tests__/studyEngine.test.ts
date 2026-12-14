@@ -9,6 +9,7 @@ import {
   isoTimestampToLocalDateKey,
   planReviewAdjustment,
   computeExamReadiness,
+  selectTopicsForExam,
   sortUpcomingExams,
   splitDueReviewsForDate,
   classifyCompletionTiming,
@@ -359,6 +360,22 @@ describe("computeExamReadiness", () => {
       reviewsBeforeExam: 0,
       completedReviewsBeforeExam: 0,
     });
+  });
+
+  it("includes topics linked to this exam even if studied later, and excludes topics linked to another exam", () => {
+    const p1 = { id: "exam-p1", subjectId: "cir", semesterId: "s6", examDate: "2026-08-25" };
+    const p2 = { id: "exam-p2", subjectId: "cir", semesterId: "s6", examDate: "2026-09-20" };
+    const topics = [
+      { ...topic("t-p1-only", "2026-08-26"), examId: "exam-p1" },
+      { ...topic("t-p2-only", "2026-08-10"), examId: "exam-p2" },
+      { ...topic("t-general", "2026-08-12"), examId: null },
+    ];
+
+    expect(selectTopicsForExam(p1, topics).map((t) => t.id)).toEqual(["t-p1-only", "t-general"]);
+    expect(selectTopicsForExam(p2, topics).map((t) => t.id)).toEqual(["t-p2-only", "t-general"]);
+
+    const p1Readiness = computeExamReadiness(p1, topics, [], today);
+    expect(p1Readiness.topics.map((t) => t.topic.id)).toEqual(["t-general", "t-p1-only"]);
   });
 });
 

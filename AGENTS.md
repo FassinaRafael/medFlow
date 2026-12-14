@@ -54,12 +54,13 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 | Area | File |
 | :--- | :--- |
 | Domain types + Zod schemas | `src/types/domain.ts` |
-| Dexie schema (versions 1–3) | `src/db/medflowDb.ts` |
+| Dexie schema (versions 1–4) | `src/db/medflowDb.ts` |
 | CRUD + sync enqueue | `src/db/repository.ts` |
 | Sync, outbox, snapshot mapping (camelCase ↔ snake_case) | `src/lib/cloudSync.ts` |
 | Week A/B parity, day timeline | `src/lib/scheduleEngine.ts` |
 | Free windows, time-grid, occupancy | `src/lib/freeWindowEngine.ts` |
-| Spaced reviews, exam urgency, adaptive rating (`planReviewAdjustment`), exam readiness (`computeExamReadiness`) | `src/lib/studyEngine.ts` |
+| Global minimizable focus timer (wall-clock persisted in localStorage, floating bar across tabs) | `src/lib/focusTimerEngine.ts`, `src/hooks/useFocusTimer.ts`, `src/components/FloatingFocusBar.tsx` |
+| Spaced reviews, exam urgency, adaptive rating (`planReviewAdjustment`), exam readiness (`computeExamReadiness`, respects optional `StudyTopic.examId`) | `src/lib/studyEngine.ts` |
 | "Reorganizar atrasadas": spread overdue reviews (≤3/day, nearest exam first) — kept out of `studyEngine` so the digest bundle stays fresh | `src/lib/overdueReviewsEngine.ts` + `setReviewDueDates` |
 | Topic "dominado" (derived: all reviews done; a hard rating on the last one reopens it), subject mastery | `src/lib/topicMastery.ts` |
 | Undo for deletions (cascade snapshot + restore) | `src/db/deletionUndo.ts` |
@@ -83,6 +84,7 @@ queueCloudOperation (src/lib/cloudSync.ts) ──▶ localStorage outbox ──�
 | Practice tab: featured practice (today's until midnight, else the next), notes grouped by local day + location, "A pesquisar" inbox, filters (`practiceTabEngine.ts`); shared field-note draft rules for modal and desktop editor — tags, subject per semester, draft saved only once it has a title or text (`fieldNoteDraft.ts`); UI in `src/components/practice/` | `src/screens/PracticeNotesScreen.tsx`, `src/lib/practiceTabEngine.ts`, `src/lib/fieldNoteDraft.ts` |
 | Practice capture: post-practice debrief prompt (`selectDebriefPrompt`: today's practice ended, not dismissed, no summary note tagged `pratica` for that day + location) and notes (`buildDebriefNotes`: 1 summary + 1 `#pesquisar` note per doubt line), quick capture (`buildQuickNote` → "Para completar" via `needsReview`, or "A pesquisar"); dismissals and unsaved debrief drafts are device-local (`debriefPrefs.ts`). `FieldNote.practiceDate` drives the diary day (`noteDayKey`, fallback local `createdAt`) | `src/lib/debriefEngine.ts`, `src/lib/debriefPrefs.ts`, `src/components/practice/PracticeDebriefSheet.tsx`, `src/components/practice/QuickCaptureBar.tsx` |
 | Settings list → detail: category ids, labels, row summaries (`settingsSections.ts`); one component per category + shared `SettingsGroup`/`SettingsLinkRow` in `src/components/settings/`. Open a category with `openSettings(section)` in `App.tsx` | `src/screens/SettingsScreen.tsx`, `src/lib/settingsSections.ts` |
+| Global instant search (`Ctrl+K` / `⌘K` and mobile search button) across notes, topics, exams, subjects, classes, locations | `src/lib/globalSearchEngine.ts`, `src/components/GlobalSearchModal.tsx` |
 | Silent logging → `app_logs` | `src/lib/appLogger.ts` |
 | Theme (light/dark/system) | `src/lib/theme.ts` + `:root.dark` in `src/index.css` |
 | Demo seed (P6 A) | `src/data/seedData.ts` |

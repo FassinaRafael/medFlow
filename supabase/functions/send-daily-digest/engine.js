@@ -71,10 +71,17 @@ var STATUS_ORDER = {
   inProgress: 1,
   ready: 2
 };
+function selectTopicsForExam(exam, topics) {
+  return topics.filter((t) => {
+    if (t.subjectId !== exam.subjectId || t.semesterId !== exam.semesterId) return false;
+    if (t.examId) {
+      return exam.id != null && t.examId === exam.id;
+    }
+    return t.studiedAt <= exam.examDate;
+  });
+}
 function computeExamReadiness(exam, topics, reviews, todayKey) {
-  const examTopics = topics.filter(
-    (t) => t.subjectId === exam.subjectId && t.semesterId === exam.semesterId && t.studiedAt <= exam.examDate
-  );
+  const examTopics = selectTopicsForExam(exam, topics);
   const readiness = examTopics.map((topic) => {
     const topicReviews = reviews.filter((r) => r.topicId === topic.id);
     const beforeExam = topicReviews.filter((r) => r.dueDate <= exam.examDate);
@@ -334,6 +341,7 @@ function topicFromRow(r) {
     id: str(r.id),
     semesterId: str(r.semester_id),
     subjectId: str(r.subject_id),
+    examId: r.exam_id ? str(r.exam_id) : null,
     title: str(r.title),
     studiedAt: dateKey(r.studied_at)
   };

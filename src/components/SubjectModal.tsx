@@ -4,7 +4,7 @@ import { summarizeSubjectMastery } from "../lib/topicMastery";
 import { DEFAULT_MAX_ABSENCES } from "../lib/attendanceEngine";
 import { formatDayMonthNumeric, formatShortPtDate } from "../lib/dateUtils";
 import { formatErrorMessage } from "../lib/errorUtils";
-import type { ColorToken, SpacedReview, StudyTopic, Subject } from "../types/domain";
+import type { ColorToken, Exam, SpacedReview, StudyTopic, Subject } from "../types/domain";
 import { ModalSheet } from "./ModalSheet";
 
 interface SubjectModalProps {
@@ -13,12 +13,14 @@ interface SubjectModalProps {
   initialSubject: Subject | null;
   topics: StudyTopic[];
   reviews?: SpacedReview[];
+  exams?: Exam[];
   isReadOnly: boolean;
   onClose: () => void;
   onSave: (payload: Omit<Subject, "id"> & { id?: string }) => Promise<void>;
   onDelete?: (subjectId: string) => Promise<void>;
   onQuickAddTopic?: (subjectId: string) => void;
   onDeleteTopic?: (topicId: string) => Promise<void>;
+  onUpdateTopicExam?: (topicId: string, examId: string | null) => Promise<void>;
   onOpenAttendanceHistory?: (subjectId: string) => void;
 }
 
@@ -28,12 +30,14 @@ export function SubjectModal({
   initialSubject,
   topics,
   reviews = [],
+  exams = [],
   isReadOnly,
   onClose,
   onSave,
   onDelete,
   onQuickAddTopic,
   onDeleteTopic,
+  onUpdateTopicExam,
   onOpenAttendanceHistory,
 }: SubjectModalProps) {
   const [name, setName] = useState("");
@@ -46,6 +50,12 @@ export function SubjectModal({
   const [confirmDeleteSubject, setConfirmDeleteSubject] = useState(false);
   const [confirmDeleteTopicId, setConfirmDeleteTopicId] = useState<string | null>(null);
   const mastery = initialSubject ? summarizeSubjectMastery(initialSubject.id, topics, reviews) : null;
+  const subjectExams = initialSubject
+    ? exams
+        .filter((e) => e.subjectId === initialSubject.id)
+        .slice()
+        .sort((a, b) => a.examDate.localeCompare(b.examDate))
+    : [];
 
   useEffect(() => {
     if (!open) return;
@@ -197,6 +207,37 @@ export function SubjectModal({
                         <p className="font-label text-label-sm text-on-surface-secondary tabular-nums">
                           Estudado em {formatShortPtDate(topic.studiedAt)}
                         </p>
+                        {subjectExams.length > 0 ? (
+                          !isReadOnly && onUpdateTopicExam ? (
+                            <select
+                              aria-label={`Prova vinculada ao tema ${topic.title}`}
+                              value={topic.examId ?? ""}
+                              onChange={(e) => {
+                                const nextExamId = e.target.value || null;
+                                void onUpdateTopicExam(topic.id, nextExamId).catch((err) => {
+                                  setError(formatErrorMessage(err, "Erro ao vincular tema à prova."));
+                                });
+                              }}
+                              className="self-start max-w-full bg-surface-card border border-outline rounded-sm px-xs py-0.5 font-label text-label-sm text-on-surface-secondary focus:border-primary focus:outline-none"
+                            >
+                              <option value="">Geral da disciplina</option>
+                              {subjectExams.map((ex) => (
+                                <option key={ex.id} value={ex.id}>
+                                  Prova: {ex.title} · {formatShortPtDate(ex.examDate)}
+                                </option>
+                              ))}
+                            </select>
+                          ) : topic.examId ? (
+                            (() => {
+                              const linked = subjectExams.find((ex) => ex.id === topic.examId);
+                              return linked ? (
+                                <span className="self-start inline-flex items-center px-xs py-0.5 rounded-sm bg-surface-subtle font-label text-label-sm text-on-surface-secondary">
+                                  Prova: {linked.title}
+                                </span>
+                              ) : null;
+                            })()
+                          ) : null
+                        ) : null}
                         {topicReviews.length > 0 ? (
                           <div className="flex flex-wrap items-center gap-xs">
                             {topicReviews.map((rev) => (

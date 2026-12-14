@@ -16,6 +16,7 @@ import {
   Plus,
   RotateCcw,
   ScanLine,
+  Search,
   User,
   X,
   XCircle,
@@ -132,6 +133,7 @@ interface TodayScreenProps {
   practiceDebriefSlot?: ReactNode;
   user: AuthUser | null;
   onOpenAuth: () => void;
+  onOpenSearch?: () => void;
 }
 
 function inferShiftLabel(startTime: string): "MANHÃ" | "TARDE" | "NOITE" {
@@ -183,6 +185,7 @@ export function TodayScreen({
   practiceDebriefSlot = null,
   user,
   onOpenAuth,
+  onOpenSearch,
 }: TodayScreenProps) {
   const [busyReviewId, setBusyReviewId] = useState<string | null>(null);
   const [syncBannerDismissed, setSyncBannerDismissed] = useState<boolean>(() => {
@@ -514,8 +517,18 @@ export function TodayScreen({
           <h1 className="font-headline text-headline-lg text-on-surface">Hoje</h1>
         </div>
 
-        {/* Mobile: entrar (se visitante) + pílula Semana A/B */}
+        {/* Mobile: busca + entrar (se visitante) + pílula Semana A/B */}
         <div className="lg:hidden flex items-center gap-xs shrink-0">
+          {onOpenSearch ? (
+            <button
+              type="button"
+              onClick={onOpenSearch}
+              aria-label="Buscar no MedFlow"
+              className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-card border border-outline shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-on-surface-secondary transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Search className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          ) : null}
           {!user ? (
             <button
               type="button"

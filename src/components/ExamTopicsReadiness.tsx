@@ -1,9 +1,11 @@
+import { Plus } from "lucide-react";
 import { formatShortPtDate } from "../lib/dateUtils";
 import type { ExamReadiness, ExamTopicReadiness } from "../lib/studyEngine";
 
 interface ExamTopicsReadinessProps {
   readiness: ExamReadiness;
   todayKey: string;
+  onAddTopic?: () => void;
 }
 
 function statusChip(item: ExamTopicReadiness, todayKey: string): { label: string; className: string } {
@@ -34,27 +36,39 @@ function statusChip(item: ExamTopicReadiness, todayKey: string): { label: string
 }
 
 /** Topics of the exam's subject with their spaced-review status, overdue first. */
-export function ExamTopicsReadiness({ readiness, todayKey }: ExamTopicsReadinessProps) {
+export function ExamTopicsReadiness({ readiness, todayKey, onAddTopic }: ExamTopicsReadinessProps) {
   return (
     <section aria-labelledby="exam-topics-title" className="flex flex-col gap-sm">
-      <div className="flex items-baseline justify-between gap-sm flex-wrap">
-        <h3 id="exam-topics-title" className="font-title text-title-md text-on-surface">
-          Temas da disciplina
-        </h3>
-        {readiness.totalTopics > 0 ? (
-          <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
-            {readiness.readyTopics} de {readiness.totalTopics}{" "}
-            {readiness.totalTopics === 1 ? "tema pronto" : "temas prontos"}
-            {readiness.reviewsBeforeExam > 0
-              ? ` · ${readiness.completedReviewsBeforeExam}/${readiness.reviewsBeforeExam} revisões feitas`
-              : ""}
-          </span>
+      <div className="flex items-center justify-between gap-sm flex-wrap">
+        <div className="flex items-baseline gap-sm flex-wrap">
+          <h3 id="exam-topics-title" className="font-title text-title-md text-on-surface">
+            Temas para a prova
+          </h3>
+          {readiness.totalTopics > 0 ? (
+            <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
+              {readiness.readyTopics} de {readiness.totalTopics}{" "}
+              {readiness.totalTopics === 1 ? "tema pronto" : "temas prontos"}
+              {readiness.reviewsBeforeExam > 0
+                ? ` · ${readiness.completedReviewsBeforeExam}/${readiness.reviewsBeforeExam} revisões feitas`
+                : ""}
+            </span>
+          ) : null}
+        </div>
+        {onAddTopic ? (
+          <button
+            type="button"
+            onClick={onAddTopic}
+            className="inline-flex items-center gap-xs px-sm py-xs min-h-[32px] rounded-md bg-primary-container text-primary font-label text-label-sm hover:opacity-85 shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span>Tema</span>
+          </button>
         ) : null}
       </div>
 
       {readiness.totalTopics === 0 ? (
         <p className="px-md py-sm rounded-md bg-surface-subtle border border-outline font-body text-body-md text-on-surface-secondary text-pretty">
-          Nenhum tema desta disciplina registrado até a data da prova. Registre o que estudou em Estudos para acompanhar as revisões aqui.
+          Nenhum tema vinculado a esta prova ou registrado nesta disciplina até a data da prova.
         </p>
       ) : (
         <ul className="flex flex-col divide-y divide-outline/60 border border-outline rounded-md bg-surface-card">
@@ -66,6 +80,7 @@ export function ExamTopicsReadiness({ readiness, todayKey }: ExamTopicsReadiness
                   <span className="font-body text-body-md text-on-surface truncate">{item.topic.title}</span>
                   <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
                     Estudado em {formatShortPtDate(item.topic.studiedAt)}
+                    {item.topic.examId ? " · Vinculado à prova" : ""}
                   </span>
                 </div>
                 <span

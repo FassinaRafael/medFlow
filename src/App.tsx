@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { useLiveQuery } from "dexie-react-hooks";
+import { useFocusTimer } from "./hooks/useFocusTimer";
 import { useNow } from "./hooks/useNow";
 import { m } from "motion/react";
 import { AttendanceHistorySheet } from "./components/AttendanceHistorySheet";
@@ -11,6 +12,8 @@ import { ClassFormModal } from "./components/ClassFormModal";
 import { ExamModal } from "./components/ExamModal";
 import { ExamPrepSheet } from "./components/ExamPrepSheet";
 import { FieldNoteModal, type FieldNoteDefaultContext } from "./components/FieldNoteModal";
+import { FloatingFocusBar } from "./components/FloatingFocusBar";
+import { GlobalSearchModal } from "./components/GlobalSearchModal";
 import { PracticeDebriefSheet } from "./components/practice/PracticeDebriefSheet";
 import { PracticeDebriefPrompt } from "./components/today/PracticeDebriefPrompt";
 import { buildQuickNote } from "./lib/debriefEngine";
@@ -73,6 +76,7 @@ import {
   toggleFreeWindowBlockCompleted,
   toggleReviewCompleted,
   updateSemester,
+  updateStudyTopicExam,
   updateSubjectMaxAbsences,
   exportBackupJson,
   restoreBackupSnapshot,
@@ -389,6 +393,7 @@ export function App() {
   const [topicModalState, setTopicModalState] = useState<{
     open: boolean;
     defaultSubjectId?: string;
+    defaultExamId?: string | null;
     defaultTitle?: string;
     sourceNote?: FieldNote | null;
     semesterIdOverride?: string;
@@ -408,6 +413,18 @@ export function App() {
   }>({ open: false, location: null });
   const [attendanceHistorySubjectId, setAttendanceHistorySubjectId] = useState<string | null>(null);
   const [examPrepExamId, setExamPrepExamId] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     const unsubscribeSync = subscribeCloudSyncState(setSyncState);
@@ -642,6 +659,77 @@ export function App() {
   const pendingReviewsCount = getPendingReviewsCount(currentReviews, todayKey);
   const dueReviewsToday = getDueReviewsForDate(currentReviews, todayKey);
 
+  const focusTimer = useFocusTimer({
+    onCountdownComplete: () => {
+      showToast("Tempo de foco concluído! Salve os minutos estudados.");
+    },
+  });
+
+  const handleFinishFocusSession = async (options?: {
+    fromFloatingBar?: boolean;
+  }): Promise<{ reviewId?: string | null }> => {
+    const { state: fState, snapshot: fSnap } = focusTimer;
+    if (fSnap.elapsedSeconds <= 0) return {};
+    const targetSemesterId = fState.semesterId ?? currentSemesterId;
+    if (targetSemesterId && isSemesterArchived(targetSemesterId)) {
+      showToast("Período arquivado: não é possível registrar foco.", "error");
+      return {};
+    }
+
+    const loggedMins = Math.max(1, Math.round(fSnap.elapsedSeconds / 60));
+    const linkedBlock = fState.blockId
+      ? freeWindowBlocks.find((b) => b.id === fState.blockId)
+      : undefined;
+    const targetDateKey = fState.dateKey ?? todayKey;
+
+    let pendingReviewId: string | null = null;
+    if (linkedBlock) {
+      await logFreeWindowBlockMinutes(linkedBlock.id, loggedMins, targetDateKey);
+      if (linkedBlock.reviewId) {
+        const rev = reviews.find((r) => r.id === linkedBlock.reviewId);
+        if (rev && rev.completedAt === null) {
+          pendingReviewId = rev.id;
+        }
+      }
+      if (options?.fromFloatingBar && pendingReviewId) {
+        const revIdToComplete = pendingReviewId;
+        showToast(`${loggedMins} min registrados em "${linkedBlock.title}".`, "success", {
+          label: "Concluir revisão",
+          onAction: () => handleToggleReview(revIdToComplete),
+        });
+      } else {
+        showToast(`${loggedMins} min registrados em "${linkedBlock.title}".`);
+      }
+    } else {
+      showToast(`Sessão de foco concluída (${loggedMins} min).`);
+    }
+
+    focusTimer.clear();
+    return { reviewId: pendingReviewId };
+  };
+
+  const handleExpandFloatingFocus = (): void => {
+    const savedCtx = focusTimer.state.windowContext;
+    if (savedCtx) {
+      setPlannerContext({
+        ...savedCtx,
+        initialMode: "focus",
+        ...(focusTimer.state.blockId ? { initialBlockId: focusTimer.state.blockId } : {}),
+      });
+      return;
+    }
+    const dayOfWeek: DayOfWeek = isoDay >= 1 && isoDay <= 5 ? (isoDay as DayOfWeek) : 1;
+    setPlannerContext({
+      dayOfWeek,
+      dateKey: todayKey,
+      weekParity: effectiveWeekParity,
+      startTime: "08:00",
+      endTime: "10:00",
+      shiftLabel: isoDay > 5 ? "FIM DE SEMANA" : "FOCO",
+      initialMode: "focus",
+    });
+  };
+
   const dailyDigest = useMemo(
     () =>
       buildDailyDigest({
@@ -779,15 +867,17 @@ export function App() {
   const handleRedistributeOverdueReviews = async (): Promise<void> => {
     if (currentSemester?.isArchived) return;
     try {
-      const subjectByTopic = new Map(currentTopics.map((t) => [t.id, t.subjectId]));
       const nextExamBySubject = new Map<string, string>();
+      const upcomingById = new Map<string, string>();
       for (const exam of sortUpcomingExams(currentExams, todayKey)) {
+        upcomingById.set(exam.id, exam.examDate);
         if (!nextExamBySubject.has(exam.subjectId)) nextExamBySubject.set(exam.subjectId, exam.examDate);
       }
       const nextExamDateByTopicId = new Map<string, string>();
-      for (const [topicId, subjectId] of subjectByTopic) {
-        const examDate = nextExamBySubject.get(subjectId);
-        if (examDate) nextExamDateByTopicId.set(topicId, examDate);
+      for (const topic of currentTopics) {
+        const linkedDate = topic.examId ? upcomingById.get(topic.examId) : undefined;
+        const examDate = linkedDate ?? nextExamBySubject.get(topic.subjectId);
+        if (examDate) nextExamDateByTopicId.set(topic.id, examDate);
       }
 
       const moves = planOverdueRedistribution(currentReviews, todayKey, { nextExamDateByTopicId });
@@ -1128,6 +1218,10 @@ export function App() {
     () => subjects.filter((s) => s.semesterId === topicModalSemesterId),
     [subjects, topicModalSemesterId],
   );
+  const topicModalExams = useMemo(
+    () => exams.filter((e) => e.semesterId === topicModalSemesterId),
+    [exams, topicModalSemesterId],
+  );
 
   if (!seeded) {
     return (
@@ -1166,6 +1260,7 @@ export function App() {
         }}
         onOpenSettings={() => openSettings()}
         onOpenAuth={() => openAuthModal("login", "default")}
+        onOpenSearch={() => setSearchOpen(true)}
         user={authUser}
         syncState={syncState}
         weekParity={effectiveWeekParity}
@@ -1373,6 +1468,7 @@ export function App() {
                 }}
                 user={authUser}
                 onOpenAuth={() => openAuthModal("login", "default")}
+                onOpenSearch={() => setSearchOpen(true)}
               />
             ) : null}
 
@@ -1424,6 +1520,7 @@ export function App() {
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 onStartImport={() => openImportFrom("none")}
                 onShareSchedule={handleShareSchedule}
+                onOpenSearch={() => setSearchOpen(true)}
               />
             ) : null}
 
@@ -1455,6 +1552,7 @@ export function App() {
                 onScheduleReviewInWindow={handleScheduleReviewInWindow}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 onStartImport={() => openImportFrom("none")}
+                onOpenSearch={() => setSearchOpen(true)}
               />
             ) : null}
 
@@ -1480,6 +1578,7 @@ export function App() {
                 onConvertNoteToTopic={handleConvertNoteToTopic}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 onStartImport={() => openImportFrom("none")}
+                onOpenSearch={() => setSearchOpen(true)}
                 classes={currentClasses}
                 checklistStates={checklistStates}
                 now={now}
@@ -1639,10 +1738,8 @@ export function App() {
             );
           }
         }}
-        onLogFocusMinutes={async (blockId, minutes, dateKey) => {
-          if (currentSemester?.isArchived) return;
-          await logFreeWindowBlockMinutes(blockId, minutes, dateKey);
-        }}
+        focusTimer={focusTimer}
+        onFinishFocus={() => handleFinishFocusSession()}
         onToggleReview={handleToggleReview}
         onNotify={showToast}
       />
@@ -1653,6 +1750,7 @@ export function App() {
         initialSubject={subjectModalState.subject}
         topics={subjectModalTopics}
         reviews={subjectModalReviews}
+        exams={currentExams}
         isReadOnly={currentSemester?.isArchived ?? false}
         onClose={() => setSubjectModalState({ open: false, subject: null })}
         onSave={async (payload) => {
@@ -1677,6 +1775,11 @@ export function App() {
             "Tema restaurado com as revisões.",
           )
         }
+        onUpdateTopicExam={async (topicId, examId) => {
+          if (currentSemester?.isArchived) return;
+          await updateStudyTopicExam(topicId, examId);
+          showToast(examId ? "Tema vinculado à prova." : "Vínculo com prova removido.");
+        }}
         onOpenAttendanceHistory={(subId) => setAttendanceHistorySubjectId(subId)}
       />
 
@@ -1747,15 +1850,26 @@ export function App() {
             `${inputs.length} bloco${inputs.length === 1 ? "" : "s"} de preparo adicionado${inputs.length === 1 ? "" : "s"} na Grade.`,
           );
         }}
+        onAddTopicForExam={(ex) => {
+          setExamPrepExamId(null);
+          setTopicModalState({
+            open: true,
+            defaultSubjectId: ex.subjectId,
+            defaultExamId: ex.id,
+            semesterIdOverride: ex.semesterId,
+          });
+        }}
       />
 
       <StudyTopicModal
         open={topicModalState.open}
         semesterId={topicModalSemesterId}
         defaultSubjectId={topicModalState.defaultSubjectId}
+        defaultExamId={topicModalState.defaultExamId}
         defaultTitle={topicModalState.defaultTitle}
         sourceNoteTitle={topicModalState.sourceNote?.title}
         subjects={topicModalSubjects}
+        exams={topicModalExams}
         onClose={() => setTopicModalState({ open: false })}
         onSave={async (payloads, options) => {
           if (payloads.length === 0 || isSemesterArchived(payloads[0]!.semesterId)) return;
@@ -1770,6 +1884,7 @@ export function App() {
             await saveFieldNote({
               ...latest,
               researchLater: false,
+              needsReview: false,
               tags: latest.tags.filter((t) => t !== "pesquisar"),
             });
             showToast(`${created} com revisões agendadas e dúvida resolvida.`);
@@ -1855,6 +1970,97 @@ export function App() {
             "Local de prática restaurado.",
           )
         }
+      />
+
+      <FloatingFocusBar
+        controller={focusTimer}
+        visible={plannerContext === null}
+        hasBottomTabBar={overlay !== "import"}
+        isReadOnly={
+          focusTimer.state.semesterId
+            ? isSemesterArchived(focusTimer.state.semesterId)
+            : (currentSemester?.isArchived ?? false)
+        }
+        onExpand={handleExpandFloatingFocus}
+        onFinish={async () => {
+          try {
+            await handleFinishFocusSession({ fromFloatingBar: true });
+          } catch (err) {
+            showToast(formatErrorMessage(err, "Erro ao registrar tempo focado."), "error");
+          }
+        }}
+      />
+
+      <GlobalSearchModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        input={{
+          notes: fieldNotes,
+          topics: currentTopics,
+          exams: currentExams,
+          subjects: currentSubjects,
+          classes: currentClasses,
+          locations,
+          todayKey,
+        }}
+        onSelect={(item) => {
+          switch (item.kind) {
+            case "note": {
+              const note = fieldNotes.find((n) => n.id === item.entityId);
+              if (!note) return;
+              setOverlay("none");
+              setActiveTab("pratica");
+              if (window.matchMedia("(min-width: 1024px)").matches) {
+                setNoteFocusRequest({ noteId: note.id, nonce: Date.now() });
+              } else {
+                setNoteModalState({ open: true, note });
+              }
+              break;
+            }
+            case "topic": {
+              const topic = currentTopics.find((t) => t.id === item.entityId);
+              if (!topic) return;
+              const subject = currentSubjects.find((s) => s.id === topic.subjectId) ?? null;
+              setOverlay("none");
+              setActiveTab("estudos");
+              if (subject) setSubjectModalState({ open: true, subject });
+              break;
+            }
+            case "exam": {
+              const exam = currentExams.find((e) => e.id === item.entityId);
+              if (!exam) return;
+              setOverlay("none");
+              setActiveTab("estudos");
+              if (exam.examDate >= todayKey) {
+                setExamPrepExamId(exam.id);
+              } else {
+                setExamModalState({ open: true, exam });
+              }
+              break;
+            }
+            case "subject": {
+              const subject = currentSubjects.find((s) => s.id === item.entityId);
+              if (!subject) return;
+              setOverlay("none");
+              setActiveTab("estudos");
+              setSubjectModalState({ open: true, subject });
+              break;
+            }
+            case "class": {
+              const cls = currentClasses.find((c) => c.id === item.entityId);
+              if (!cls) return;
+              setOverlay("none");
+              setDetailTarget({ cls, dateKey: todayKey });
+              break;
+            }
+            case "location": {
+              const location = locations.find((l) => l.id === item.entityId);
+              if (!location) return;
+              setLocationModalState({ open: true, location });
+              break;
+            }
+          }
+        }}
       />
 
       <ToastBanner

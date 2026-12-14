@@ -110,6 +110,47 @@ describe("backup import", () => {
       expect(note.needsReview).toBe(false);
     }
   });
+
+  it("defaults missing studyTopic.examId to null and rejects topics pointing to a missing exam", async () => {
+    await seedIfEmpty(source, new Date("2026-08-10T09:00:00"));
+    const snapshot = remapLegacyIdsToUuids(await readLocalSnapshot(source));
+    const exam = snapshot.exams[0]!;
+    const topic = {
+      id: "11111111-1111-4111-8111-111111111111",
+      semesterId: exam.semesterId,
+      subjectId: exam.subjectId,
+      examId: exam.id,
+      title: "Tema com prova",
+      studiedAt: "2026-08-10",
+    };
+
+    const withValid = parseBackupJson(
+      JSON.stringify({
+        version: 1,
+        exportedAt: "2026-08-10T09:00:00.000Z",
+        data: { ...snapshot, studyTopics: [...snapshot.studyTopics, topic] },
+      }),
+    );
+    expect(withValid.ok).toBe(true);
+    if (withValid.ok) {
+      const parsedTopic = withValid.backup.snapshot.studyTopics.find((t) => t.id === topic.id);
+      expect(parsedTopic?.examId).toBe(exam.id);
+      // Older topics without examId in JSON default to null.
+      expect(withValid.backup.snapshot.studyTopics[0]?.examId).toBeNull();
+    }
+
+    const withBroken = parseBackupJson(
+      JSON.stringify({
+        version: 1,
+        exportedAt: "2026-08-10T09:00:00.000Z",
+        data: {
+          ...snapshot,
+          studyTopics: [...snapshot.studyTopics, { ...topic, examId: "missing-exam-id" }],
+        },
+      }),
+    );
+    expect(withBroken.ok).toBe(false);
+  });
 });
 
 describe("summarizeBackup", () => {

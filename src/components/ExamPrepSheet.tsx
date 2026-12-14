@@ -42,6 +42,7 @@ interface ExamPrepSheetProps {
   existingBlocks: FreeWindowBlock[];
   onClose: () => void;
   onSaveBlocks: (inputs: Array<Omit<FreeWindowBlock, "id" | "createdAt">>) => Promise<void>;
+  onAddTopicForExam?: (exam: Exam) => void;
 }
 
 interface ExamPrepDraftItem {
@@ -91,6 +92,7 @@ export function ExamPrepSheet({
   existingBlocks,
   onClose,
   onSaveBlocks,
+  onAddTopicForExam,
 }: ExamPrepSheetProps) {
   const open = openProp && Boolean(examProp);
   // Keep the last exam while the exit animation runs.
@@ -288,7 +290,13 @@ export function ExamPrepSheet({
           </p>
         ) : null}
 
-        {readiness ? <ExamTopicsReadiness readiness={readiness} todayKey={todayKey} /> : null}
+        {readiness ? (
+          <ExamTopicsReadiness
+            readiness={readiness}
+            todayKey={todayKey}
+            onAddTopic={!isReadOnly && onAddTopicForExam ? () => onAddTopicForExam(exam) : undefined}
+          />
+        ) : null}
 
         <div className="flex items-start justify-between gap-sm flex-wrap">
           <p className="font-body text-body-md text-on-surface-secondary flex-1 min-w-[200px]">

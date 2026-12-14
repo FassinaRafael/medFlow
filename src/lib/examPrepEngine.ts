@@ -13,6 +13,7 @@ import {
   getBlocksForWindow,
 } from "./freeWindowEngine";
 import { computeWeekParity, getClassesForDay } from "./scheduleEngine";
+import { selectTopicsForExam } from "./studyEngine";
 import type {
   ClassSession,
   DayOfWeek,
@@ -274,7 +275,7 @@ export function generateExamPrepSuggestions(params: {
   const scanStartKey = lookbackStart > todayKey ? lookbackStart : todayKey;
   const totalScanDays = Math.max(0, diffCalendarDays(scanStartKey, scanEndKey));
 
-  const subjectTopics = topics.filter((t) => t.subjectId === exam.subjectId);
+  const subjectTopics = selectTopicsForExam(exam, topics);
   const topicMap = new Map(subjectTopics.map((t) => [t.id, t]));
 
   const existingExamBlocks = existingBlocks.filter((b) => b.examId === exam.id);

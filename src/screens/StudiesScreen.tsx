@@ -8,6 +8,7 @@ import {
   PenLine,
   Plus,
   ScanLine,
+  Search,
 } from "lucide-react";
 import { ReviewStageChip } from "../components/ReviewStageChip";
 import { OverdueReviewsCallout } from "../components/OverdueReviewsCallout";
@@ -73,6 +74,7 @@ interface StudiesScreenProps {
   onScheduleReviewInWindow?: (review: SpacedReview) => Promise<void>;
   onCreateSemester?: () => void;
   onStartImport?: () => void;
+  onOpenSearch?: () => void;
 }
 
 export function StudiesScreen({
@@ -98,6 +100,7 @@ export function StudiesScreen({
   onScheduleReviewInWindow,
   onCreateSemester,
   onStartImport,
+  onOpenSearch,
 }: StudiesScreenProps) {
   const [viewMode, setViewMode] = useState<"routine" | "progress">("routine");
   const [busyReviewId, setBusyReviewId] = useState<string | null>(null);
@@ -296,27 +299,39 @@ export function StudiesScreen({
           </h1>
         </div>
 
-        {hasSemester && !isReadOnly ? (
-          <>
+        <div className="flex items-center gap-xs">
+          {onOpenSearch ? (
             <button
               type="button"
-              onClick={() => onOpenAddTopic()}
-              aria-label="Registrar novo tema estudado"
-              className="lg:hidden inline-flex items-center justify-center w-10 h-10 bg-primary text-on-primary rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              onClick={onOpenSearch}
+              aria-label="Buscar no MedFlow"
+              className="lg:hidden inline-flex items-center justify-center w-10 h-10 bg-surface-card text-on-surface-secondary border border-outline rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <Plus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              <Search className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
+          ) : null}
+          {hasSemester && !isReadOnly ? (
+            <>
+              <button
+                type="button"
+                onClick={() => onOpenAddTopic()}
+                aria-label="Registrar novo tema estudado"
+                className="lg:hidden inline-flex items-center justify-center w-10 h-10 bg-primary text-on-primary rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Plus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              </button>
 
-            <button
-              type="button"
-              onClick={() => onOpenAddTopic()}
-              className="hidden lg:inline-flex items-center gap-xs px-page-margin py-sm bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <Plus className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <span>Novo tema estudado</span>
-            </button>
-          </>
-        ) : null}
+              <button
+                type="button"
+                onClick={() => onOpenAddTopic()}
+                className="hidden lg:inline-flex items-center gap-xs px-page-margin py-sm bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Plus className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>Novo tema estudado</span>
+              </button>
+            </>
+          ) : null}
+        </div>
       </header>
 
       <main className="flex-1 overflow-x-clip px-page-margin pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:px-xl lg:pb-xl flex flex-col gap-lg">

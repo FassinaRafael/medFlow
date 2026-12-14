@@ -6,7 +6,7 @@ import {
   type DeletionTarget,
 } from "../../db/deletionUndo";
 import { MedFlowDatabase } from "../../db/medflowDb";
-import { saveFreeWindowBlock, seedIfEmpty } from "../../db/repository";
+import { createStudyTopicWithReviews, saveFreeWindowBlock, seedIfEmpty } from "../../db/repository";
 
 const TABLES = [
   "practiceLocations",
@@ -125,5 +125,23 @@ describe("deletion undo", () => {
       testDb,
     );
     await expectRoundTrip({ kind: "freeWindowBlock", id: block.id });
+  });
+
+  it("restores studyTopics.examId when an exam deletion is undone", async () => {
+    const [exam] = await testDb.exams.toArray();
+    const topic = await createStudyTopicWithReviews(
+      {
+        semesterId: exam.semesterId,
+        subjectId: exam.subjectId,
+        examId: exam.id,
+        title: "Tema vinculado à prova",
+        studiedAt: "2026-08-10",
+      },
+      testDb,
+    );
+    expect(topic.examId).toBe(exam.id);
+
+    await expectRoundTrip({ kind: "exam", id: exam.id });
+    expect((await testDb.studyTopics.get(topic.id))?.examId).toBe(exam.id);
   });
 });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { m } from "motion/react";
-import { FoldVertical, ListTodo, Lock, Plus } from "lucide-react";
+import { FoldVertical, ListTodo, Lock, Plus, Search } from "lucide-react";
 import { useIsDesktop } from "../hooks/useMediaQuery";
 import { useNow } from "../hooks/useNow";
 import { useHorizontalSwipe } from "../hooks/useHorizontalSwipe";
@@ -104,6 +104,7 @@ interface ScheduleScreenProps {
   onCreateSemester?: () => void;
   onStartImport?: () => void;
   onShareSchedule?: () => Promise<void>;
+  onOpenSearch?: () => void;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -160,6 +161,7 @@ export function ScheduleScreen({
   onCreateSemester,
   onStartImport,
   onShareSchedule,
+  onOpenSearch,
 }: ScheduleScreenProps) {
   const [semesterMenuOpen, setSemesterMenuOpen] = useState(false);
   const [selectedViewMode, setViewMode] = useState<"week" | "month" | "pending">("week");
@@ -431,6 +433,16 @@ export function ScheduleScreen({
         />
 
         <div className="flex items-center gap-sm">
+          {onOpenSearch ? (
+            <button
+              type="button"
+              onClick={onOpenSearch}
+              aria-label="Buscar no MedFlow"
+              className="inline-flex items-center justify-center w-10 h-10 bg-surface-card text-on-surface-secondary border border-outline rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Search className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          ) : null}
           {hasSemester && !isArchived ? (
             <button
               type="button"

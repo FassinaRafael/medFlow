@@ -165,6 +165,7 @@ export function remapLegacyIdsToUuids(snapshot: LocalSnapshot): LocalSnapshot {
     id: normalizeUuid(t.id, idMap),
     semesterId: normalizeUuid(t.semesterId, idMap),
     subjectId: normalizeUuid(t.subjectId, idMap),
+    examId: normalizeNullableUuid(t.examId ?? null, idMap),
   }));
 
   const reviews: SpacedReview[] = snapshot.reviews.map((r) => ({
@@ -552,12 +553,13 @@ function toExamRow(e: Exam, userId: string) {
   };
 }
 
-function toTopicRow(t: StudyTopic, userId: string) {
+export function toTopicRow(t: StudyTopic, userId: string) {
   return {
     id: t.id,
     user_id: userId,
     semester_id: t.semesterId,
     subject_id: t.subjectId,
+    exam_id: t.examId ?? null,
     title: t.title,
     studied_at: t.studiedAt,
   };
@@ -1003,6 +1005,7 @@ async function fetchRemoteSnapshotFromSupabase(userId: string): Promise<LocalSna
       id: String(r.id),
       semesterId: String(r.semester_id),
       subjectId: String(r.subject_id),
+      examId: r.exam_id ? String(r.exam_id) : null,
       title: String(r.title),
       studiedAt: String(r.studied_at).slice(0, 10),
     })),

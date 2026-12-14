@@ -641,10 +641,15 @@ export async function saveExam(
 }
 
 export async function deleteExam(examId: string, database: MedFlowDatabase = db): Promise<void> {
-  await database.transaction("rw", [database.exams, database.freeWindowBlocks], async () => {
-    await database.freeWindowBlocks.where("examId").equals(examId).modify({ examId: null });
-    await database.exams.delete(examId);
-  });
+  await database.transaction(
+    "rw",
+    [database.exams, database.freeWindowBlocks, database.studyTopics],
+    async () => {
+      await database.freeWindowBlocks.where("examId").equals(examId).modify({ examId: null });
+      await database.studyTopics.where("examId").equals(examId).modify({ examId: null });
+      await database.exams.delete(examId);
+    },
+  );
 
   if (shouldSyncCloud(database)) {
     await queueCloudOperation({ type: "delete_by_id", table: "exams", id: examId }, database);
@@ -674,6 +679,7 @@ export async function createStudyTopicsWithReviews(
       id: newId(),
       semesterId: parsed.semesterId,
       subjectId: parsed.subjectId,
+      examId: parsed.examId ?? null,
       title: parsed.title,
       studiedAt: parsed.studiedAt,
     };
@@ -697,6 +703,28 @@ export async function createStudyTopicsWithReviews(
   }
 
   return entries.map((e) => e.topic);
+}
+
+export async function updateStudyTopicExam(
+  topicId: string,
+  examId: string | null,
+  database: MedFlowDatabase = db,
+): Promise<StudyTopic | null> {
+  const existing = await database.studyTopics.get(topicId);
+  if (!existing) return null;
+
+  const normalized = examId && examId.trim().length > 0 ? examId.trim() : null;
+  const updated: StudyTopic = { ...existing, examId: normalized };
+  await database.studyTopics.put(updated);
+
+  if (shouldSyncCloud(database)) {
+    await queueCloudOperation(
+      { type: "upsert_topic_and_reviews", topic: updated, reviews: [] },
+      database,
+    );
+  }
+
+  return updated;
 }
 
 export async function deleteStudyTopic(

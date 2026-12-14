@@ -86,6 +86,7 @@ export interface StudyTopic {
   id: string;
   semesterId: string;
   subjectId: string;
+  examId?: string | null;
   title: string;
   studiedAt: string; // YYYY-MM-DD
 }
@@ -245,6 +246,7 @@ export const examInputSchema = z.object({
 export const studyTopicInputSchema = z.object({
   semesterId: z.string().min(1),
   subjectId: z.string().min(1, "Selecione a disciplina."),
+  examId: z.string().min(1).nullable().optional(),
   title: z.string().trim().min(2, "Informe o tema estudado."),
   studiedAt: z.string().regex(dateKeyPattern, "Data inválida."),
 });

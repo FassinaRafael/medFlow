@@ -98,6 +98,10 @@ const studyTopicSchema: z.ZodType<StudyTopic> = z.object({
   id,
   semesterId: id,
   subjectId: id,
+  examId: id
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
   title: z.string(),
   studiedAt: dateKey,
 });
@@ -183,6 +187,7 @@ export type BackupParseResult = { ok: true; backup: ParsedBackup } | { ok: false
 function findBrokenReference(data: LocalSnapshot): string | null {
   const semesterIds = new Set(data.semesters.map((s) => s.id));
   const subjectIds = new Set(data.subjects.map((s) => s.id));
+  const examIds = new Set(data.exams.map((e) => e.id));
   const topicIds = new Set(data.studyTopics.map((t) => t.id));
 
   const scoped: ReadonlyArray<readonly [string, ReadonlyArray<{ semesterId: string }>]> = [
@@ -204,6 +209,9 @@ function findBrokenReference(data: LocalSnapshot): string | null {
     [...data.classes, ...data.exams, ...data.studyTopics].some((r) => !subjectIds.has(r.subjectId))
   ) {
     return "há aulas, provas ou temas ligados a uma disciplina que não está no arquivo";
+  }
+  if (data.studyTopics.some((t) => t.examId && !examIds.has(t.examId))) {
+    return "há temas ligados a uma prova que não está no arquivo";
   }
   if (data.reviews.some((r) => !topicIds.has(r.topicId))) {
     return "há revisões ligadas a um tema que não está no arquivo";

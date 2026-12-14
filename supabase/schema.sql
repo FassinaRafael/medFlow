@@ -363,3 +363,8 @@ GRANT EXECUTE ON FUNCTION public.verify_digest_cron_token(text) TO service_role;
 -- Practice capture (2026-12): practice day + quick-capture flag on field notes.
 ALTER TABLE public.field_notes ADD COLUMN IF NOT EXISTS practice_date date;
 ALTER TABLE public.field_notes ADD COLUMN IF NOT EXISTS needs_review boolean NOT NULL DEFAULT false;
+
+-- Study topics linked to a specific exam (2026-12).
+ALTER TABLE public.study_topics
+  ADD COLUMN IF NOT EXISTS exam_id UUID REFERENCES public.exams(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_study_topics_exam ON public.study_topics(exam_id) WHERE exam_id IS NOT NULL;

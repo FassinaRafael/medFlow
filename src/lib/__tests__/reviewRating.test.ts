@@ -1,7 +1,12 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MedFlowDatabase } from "../../db/medflowDb";
-import { createStudyTopicWithReviews, seedIfEmpty, toggleReviewCompleted } from "../../db/repository";
+import {
+  createStudyTopicWithReviews,
+  saveExam,
+  seedIfEmpty,
+  toggleReviewCompleted,
+} from "../../db/repository";
 import { applyReviewRating, restoreReview } from "../../db/reviewRating";
 
 describe("review rating", () => {
@@ -46,5 +51,48 @@ describe("review rating", () => {
     expect(await applyReviewRating(reviewIds.d1, "hard", "2026-08-11", testDb)).toBeNull();
     await toggleReviewCompleted(reviewIds.d1, new Date("2026-08-11T10:00:00"), testDb);
     expect(await applyReviewRating(reviewIds.d1, "ok", "2026-08-11", testDb)).toBeNull();
+  });
+
+  it("uses the linked exam date when capping an easy postponement", async () => {
+    const [subject] = await testDb.subjects.toArray();
+    await saveExam(
+      {
+        semesterId: subject.semesterId,
+        subjectId: subject.id,
+        title: "P1",
+        examDate: "2026-08-15",
+        examTime: "08:00",
+        room: "Sala 1",
+      },
+      testDb,
+    );
+    const p2 = await saveExam(
+      {
+        semesterId: subject.semesterId,
+        subjectId: subject.id,
+        title: "P2",
+        examDate: "2026-08-28",
+        examTime: "08:00",
+        room: "Sala 1",
+      },
+      testDb,
+    );
+    const linkedTopic = await createStudyTopicWithReviews(
+      {
+        semesterId: subject.semesterId,
+        subjectId: subject.id,
+        examId: p2.id,
+        title: "Tema P2",
+        studiedAt: "2026-08-10",
+      },
+      testDb,
+    );
+    const revs = await testDb.reviews.where("topicId").equals(linkedTopic.id).toArray();
+    const d1 = revs.find((r) => r.intervalDays === 1)!;
+    await toggleReviewCompleted(d1.id, new Date("2026-08-11T10:00:00"), testDb);
+
+    // Without examId link it would cap at P1 (08-14) or ignore P1; linked to P2 (08-28) it moves freely to 08-20.
+    const applied = await applyReviewRating(d1.id, "easy", "2026-08-11", testDb);
+    expect(applied?.adjustment.dueDate).toBe("2026-08-20");
   });
 });

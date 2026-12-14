@@ -514,4 +514,42 @@ describe("examPrepEngine", () => {
     expect(block?.dateKey).toBe("2026-08-20");
     expect(block?.dayOfWeek).toBe(4);
   });
+
+  it("excludes topics linked to another exam from exam prep suggestions", () => {
+    const subject: Subject = {
+      id: "sub-1",
+      semesterId: "sem-1",
+      name: "Clínica Médica",
+      professor: "Dra. Ana",
+      colorToken: "theory",
+      targetTopicsCount: 5,
+    };
+    const examP1: Exam = {
+      id: "e1",
+      semesterId: "sem-1",
+      subjectId: "sub-1",
+      title: "P1",
+      examDate: "2026-08-21",
+      examTime: "08:00",
+      room: "Sala 1",
+    };
+    const topics: StudyTopic[] = [
+      { id: "t-p1", semesterId: "sem-1", subjectId: "sub-1", examId: "e1", title: "Insuficiência Cardíaca", studiedAt: "2026-08-18" },
+      { id: "t-p2", semesterId: "sem-1", subjectId: "sub-1", examId: "e2", title: "Tema exclusivo da P2", studiedAt: "2026-08-18" },
+    ];
+    const suggestions = generateExamPrepSuggestions({
+      exam: examP1,
+      subject,
+      semester,
+      classes: [],
+      topics,
+      reviews: [],
+      existingBlocks: [],
+      todayKey: "2026-08-19",
+      maxSuggestions: 4,
+    });
+
+    expect(suggestions.some((s) => s.title.includes("Insuficiência Cardíaca"))).toBe(true);
+    expect(suggestions.some((s) => s.title.includes("Tema exclusivo da P2"))).toBe(false);
+  });
 });
