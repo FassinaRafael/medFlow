@@ -15,6 +15,7 @@ import {
   filterPracticeNotes,
   groupNotesByPracticeDay,
   isResearchPending,
+  resolveActiveNote,
   selectFeaturedPractice,
 } from "../lib/practiceTabEngine";
 import type {
@@ -149,14 +150,19 @@ export function PracticeNotesScreen({
       )?.checkedItems ?? [])
     : [];
 
-  const selectedNote = selection.noteId
-    ? (filteredNotes.find((n) => n.id === selection.noteId) ??
-      (recentlyCreated?.id === selection.noteId
-        ? (notes.find((n) => n.id === selection.noteId) ?? recentlyCreated)
-        : undefined))
-    : undefined;
-  const activeNote = selection.draft ? null : (selectedNote ?? filteredNotes[0] ?? null);
-  const editorKey = selection.draft || selectedNote ? selection.key : (activeNote?.id ?? "none");
+  // Forget the just-created note once the live query has it, so a later delete falls back.
+  useEffect(() => {
+    if (recentlyCreated && notes.some((n) => n.id === recentlyCreated.id)) setRecentlyCreated(null);
+  }, [notes, recentlyCreated]);
+
+  const { note: activeNote, explicit } = resolveActiveNote({
+    noteId: selection.noteId,
+    isDraft: selection.draft !== null,
+    notes,
+    filteredNotes,
+    recentlyCreated,
+  });
+  const editorKey = selection.draft || explicit ? selection.key : (activeNote?.id ?? "none");
 
   const selectNote = (note: FieldNote): void => {
     if (isDesktop()) {
@@ -459,6 +465,14 @@ export function PracticeNotesScreen({
               onDelete={onDeleteNote}
               onConvertToTopic={onConvertNoteToTopic}
               onNewNote={() => startNote()}
+              onEdit={() => {
+                // Pin the implicitly shown note so a filter change can't swap it mid-edit.
+                const pinned = activeNote;
+                if (!pinned) return;
+                setSelection((s) =>
+                  s.noteId || s.draft ? s : { key: pinned.id, noteId: pinned.id, draft: null },
+                );
+              }}
             />
           </m.div>
         ) : (

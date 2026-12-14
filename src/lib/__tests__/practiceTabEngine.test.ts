@@ -4,6 +4,7 @@ import {
   formatPracticeWhen,
   groupNotesByPracticeDay,
   isResearchPending,
+  resolveActiveNote,
   selectFeaturedPractice,
 } from "../practiceTabEngine";
 import type { ClassSession, DayOfWeek, FieldNote } from "../../types/domain";
@@ -171,5 +172,35 @@ describe("isResearchPending", () => {
     expect(isResearchPending(note("a", monday(9), { researchLater: true }))).toBe(true);
     expect(isResearchPending(note("b", monday(9), { tags: ["pesquisar"] }))).toBe(true);
     expect(isResearchPending(note("c", monday(9)))).toBe(false);
+  });
+});
+
+describe("resolveActiveNote", () => {
+  const a = note("a", monday(9));
+  const b = note("b", monday(10));
+  const created = note("new", monday(11));
+
+  it("keeps an explicitly selected note even when filters hide it (review finding 3)", () => {
+    expect(
+      resolveActiveNote({ noteId: "a", isDraft: false, notes: [a, b], filteredNotes: [b], recentlyCreated: null }),
+    ).toEqual({ note: a, explicit: true });
+  });
+
+  it("uses a just-created note until the live query has it", () => {
+    expect(
+      resolveActiveNote({ noteId: "new", isDraft: false, notes: [a], filteredNotes: [a], recentlyCreated: created }),
+    ).toEqual({ note: created, explicit: true });
+  });
+
+  it("falls back to the first listed note when the selected one was deleted (review finding 2)", () => {
+    expect(
+      resolveActiveNote({ noteId: "gone", isDraft: false, notes: [a, b], filteredNotes: [b, a], recentlyCreated: null }),
+    ).toEqual({ note: b, explicit: false });
+  });
+
+  it("shows nothing while a draft is open", () => {
+    expect(
+      resolveActiveNote({ noteId: null, isDraft: true, notes: [a], filteredNotes: [a], recentlyCreated: null }),
+    ).toEqual({ note: null, explicit: false });
   });
 });

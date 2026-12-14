@@ -153,3 +153,30 @@ export function groupNotesByPracticeDay(
     })
     .sort((a, b) => b.dateKey.localeCompare(a.dateKey) || a.label.localeCompare(b.label));
 }
+
+export interface ActiveNoteInput {
+  noteId: string | null;
+  isDraft: boolean;
+  notes: FieldNote[];
+  filteredNotes: FieldNote[];
+  /** Note just created from a draft, until the live query includes it. */
+  recentlyCreated: FieldNote | null;
+}
+
+/**
+ * Note shown in the desktop editor. An explicit selection stays put even if a filter or an
+ * edit hides it from the list (no jump mid-typing); a deleted one falls back to the list.
+ */
+export function resolveActiveNote(input: ActiveNoteInput): {
+  note: FieldNote | null;
+  explicit: boolean;
+} {
+  if (input.isDraft) return { note: null, explicit: false };
+  if (input.noteId) {
+    const found =
+      input.notes.find((n) => n.id === input.noteId) ??
+      (input.recentlyCreated?.id === input.noteId ? input.recentlyCreated : undefined);
+    if (found) return { note: found, explicit: true };
+  }
+  return { note: input.filteredNotes[0] ?? null, explicit: false };
+}

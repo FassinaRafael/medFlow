@@ -8,7 +8,7 @@ import {
   buildNotePayload,
   draftFromNote,
   isDraftUnchanged,
-  resolveDraftTitle,
+  resolveCommitTitle,
   type FieldNoteDraft,
   type FieldNotePayload,
 } from "../../lib/fieldNoteDraft";
@@ -34,6 +34,8 @@ interface PracticeNoteEditorProps {
   onDelete: (noteId: string) => Promise<void>;
   onConvertToTopic?: (note: FieldNote) => void;
   onNewNote: () => void;
+  /** Called on the first edit, so the screen can pin this note as the selection. */
+  onEdit?: () => void;
 }
 
 const AUTOSAVE_DELAY_MS = 400;
@@ -69,6 +71,7 @@ export function PracticeNoteEditor({
   onDelete,
   onConvertToTopic,
   onNewNote,
+  onEdit,
 }: PracticeNoteEditorProps) {
   const [draft, setDraft] = useState<FieldNoteDraft>(() =>
     note ? draftFromNote(note) : draftFromContext(draftContext, fallbackSemesterId),
@@ -111,20 +114,16 @@ export function PracticeNoteEditor({
   const runCommit = async (snapshot: FieldNoteDraft): Promise<void> => {
     if (deletedRef.current) return;
     const current = noteRef.current;
-    const title = current
-      ? snapshot.title.trim().length >= 2
-        ? snapshot.title.trim()
-        : null
-      : resolveDraftTitle(snapshot.title, snapshot.content, todayKey);
+    const title = resolveCommitTitle(snapshot.title, snapshot.content, current, todayKey);
+    const titleTooShort = snapshot.title.trim().length < 2;
     if (!title) {
-      if (current || (snapshot.title.trim().length === 1 && !snapshot.content.trim())) {
-        setStatus("short_title");
-      }
+      if (snapshot.title.trim().length === 1) setStatus("short_title");
       return;
     }
     const payload = buildNotePayload(snapshot, title, subjects);
     if (current && isDraftUnchanged(current, payload)) {
       if (draftRef.current === snapshot) dirtyRef.current = false;
+      if (titleTooShort && snapshot.title.trim().length > 0) setStatus("short_title");
       return;
     }
     setStatus("saving");
@@ -136,7 +135,8 @@ export function PracticeNoteEditor({
       noteRef.current = saved;
       lastSavedRef.current = payload;
       if (draftRef.current === snapshot) dirtyRef.current = false;
-      setStatus("saved");
+      // A half-typed title keeps the saved one; say so instead of "Salvo".
+      setStatus(titleTooShort && snapshot.title.trim().length > 0 ? "short_title" : "saved");
       if (!current) onCreated(saved);
     } catch {
       setStatus("idle");
@@ -166,6 +166,7 @@ export function PracticeNoteEditor({
   const update = (patch: Partial<FieldNoteDraft>, mode: "debounce" | "now" = "debounce"): void => {
     const next = { ...draftRef.current, ...patch };
     draftRef.current = next;
+    if (!dirtyRef.current) onEdit?.();
     dirtyRef.current = true;
     setDraft(next);
     if (mode === "now") {

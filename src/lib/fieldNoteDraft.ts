@@ -88,3 +88,18 @@ export function isDraftUnchanged(note: FieldNote, payload: FieldNotePayload): bo
     payload.tags.every((t, i) => t === note.tags[i])
   );
 }
+
+/**
+ * Title for an autosave. A saved note never loses its title to a half-typed one: while the
+ * typed title is under 2 chars the previous title is kept, so content edits still save.
+ */
+export function resolveCommitTitle(
+  typedTitle: string,
+  content: string,
+  current: FieldNote | null,
+  fallbackDateKey: string,
+): string | null {
+  if (!current) return resolveDraftTitle(typedTitle, content, fallbackDateKey);
+  const clean = typedTitle.trim();
+  return clean.length >= 2 ? clean : current.title;
+}

@@ -6,6 +6,7 @@ import {
   isDraftUnchanged,
   parseTags,
   reconcileSubjectForSemester,
+  resolveCommitTitle,
   resolveDraftTitle,
 } from "../fieldNoteDraft";
 import type { FieldNote, Subject } from "../../types/domain";
@@ -96,5 +97,25 @@ describe("buildNotePayload / isDraftUnchanged", () => {
   it("drops the subject when the semester changes", () => {
     const draft = { ...draftFromNote(note), semesterId: "sem-2" };
     expect(buildNotePayload(draft, note.title, subjects).subjectId).toBeNull();
+  });
+});
+
+describe("resolveCommitTitle", () => {
+  const saved = { ...note, title: "Anotação de 07 Dez" };
+
+  it("keeps the saved title when the typed one is too short (review finding 1 and 4)", () => {
+    expect(resolveCommitTitle("", "mais texto", saved, "2026-12-07")).toBe("Anotação de 07 Dez");
+    expect(resolveCommitTitle("a", "", saved, "2026-12-07")).toBe("Anotação de 07 Dez");
+  });
+
+  it("uses the typed title when valid", () => {
+    expect(resolveCommitTitle(" Asma ", "", saved, "2026-12-07")).toBe("Asma");
+  });
+
+  it("follows resolveDraftTitle for drafts", () => {
+    expect(resolveCommitTitle("", "x", null, "2026-12-07")).toBe(
+      `Anotação de ${formatShortPtDate("2026-12-07")}`,
+    );
+    expect(resolveCommitTitle("", "", null, "2026-12-07")).toBeNull();
   });
 });
