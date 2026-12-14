@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BookPlus, ChevronDown, Plus, ScanLine, Search, Trash2 } from "lucide-react";
+import { ChevronDown, Plus, ScanLine, Search } from "lucide-react";
 import { m } from "motion/react";
 import { SlidingPill } from "../components/MotionPrimitives";
-import { PatientPrivacyHint } from "../components/PatientPrivacyHint";
-import { focusTextareaAt, NoteTemplatePicker } from "../components/NoteTemplatePicker";
-import { insertNoteTemplate } from "../lib/noteTemplates";
+import type { FieldNoteDefaultContext } from "../components/FieldNoteModal";
+import { PracticeNoteCard } from "../components/practice/PracticeNoteCard";
+import { PracticeNoteEditor } from "../components/practice/PracticeNoteEditor";
 import { useDismissable } from "../hooks/useDismissable";
-import { formatShortPtDate, toDateKey } from "../lib/dateUtils";
-import { formatErrorMessage } from "../lib/errorUtils";
+import { toDateKey } from "../lib/dateUtils";
+import type { FieldNotePayload } from "../lib/fieldNoteDraft";
 import { EASE_CLINICAL } from "../lib/motion";
+import { filterPracticeNotes } from "../lib/practiceTabEngine";
 import type { FieldNote, PracticeLocation, Semester, Subject } from "../types/domain";
 
 interface PracticeNotesScreenProps {
@@ -19,7 +20,7 @@ interface PracticeNotesScreenProps {
   activeSemesterId: string;
   onOpenNoteModal: (note: FieldNote | null) => void;
   onSaveNote: (
-    payload: Omit<FieldNote, "id" | "createdAt"> & { id?: string; createdAt?: string },
+    payload: FieldNotePayload & { id?: string; createdAt?: string },
     options?: { silent?: boolean },
   ) => Promise<FieldNote>;
   onDeleteNote: (noteId: string) => Promise<void>;
@@ -30,25 +31,17 @@ interface PracticeNotesScreenProps {
   onStartImport?: () => void;
 }
 
-interface InlineNoteDraft {
-  title: string;
-  content: string;
-  tagsRaw: string;
-  locationId: string;
-  semesterId: string;
-  researchLater: boolean;
+/** What the desktop editor pane shows. `key` only changes when the user moves to another note. */
+interface EditorSelection {
+  key: string;
+  noteId: string | null;
+  draft: FieldNoteDefaultContext | null;
 }
 
-function formatNoteShortDate(isoOrDateKey: string): string {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(isoOrDateKey)) {
-    return formatShortPtDate(isoOrDateKey);
-  }
-  const parsed = new Date(isoOrDateKey);
-  if (Number.isNaN(parsed.getTime())) {
-    return formatShortPtDate(isoOrDateKey.slice(0, 10));
-  }
-  return formatShortPtDate(toDateKey(parsed));
-}
+const isDesktop = (): boolean => window.matchMedia("(min-width: 1024px)").matches;
+
+const PILL_BASE =
+  "relative shrink-0 px-md lg:px-sm py-2 lg:py-xs min-h-[40px] lg:min-h-0 inline-flex items-center rounded-full font-label text-label-sm transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
 export function PracticeNotesScreen({
   notes,
@@ -64,293 +57,114 @@ export function PracticeNotesScreen({
   onCreateSemester,
   onStartImport,
 }: PracticeNotesScreenProps) {
-  const [selectedSemesterId, setSelectedSemesterId] = useState<string>("all");
+  const [selectedSemesterId, setSelectedSemesterId] = useState<string>(() =>
+    semesters.some((s) => s.id === activeSemesterId) ? activeSemesterId : "all",
+  );
+  // Follow the active semester (it may load after mount) until the user picks one.
+  const semesterPickedRef = useRef(false);
+  useEffect(() => {
+    if (semesterPickedRef.current) return;
+    if (semesters.some((s) => s.id === activeSemesterId)) setSelectedSemesterId(activeSemesterId);
+  }, [activeSemesterId, semesters]);
   const [semesterMenuOpen, setSemesterMenuOpen] = useState(false);
   const closeSemesterMenu = useCallback(() => setSemesterMenuOpen(false), []);
   const semesterMenuRef = useDismissable<HTMLDivElement>(semesterMenuOpen, closeSemesterMenu);
   const [searchQuery, setSearchQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState<string>("all");
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [selection, setSelection] = useState<EditorSelection>({ key: "none", noteId: null, draft: null });
+  // A note just created from a draft, until the live query includes it.
+  const [recentlyCreated, setRecentlyCreated] = useState<FieldNote | null>(null);
+  const draftCounterRef = useRef(0);
 
-  // Split View state (lg:)
-  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
-
-  // Apply a focus request once the note is back in `notes` (live query lags the restore).
   const handledFocusNonceRef = useRef<number | null>(null);
   useEffect(() => {
     if (!focusNoteRequest || handledFocusNonceRef.current === focusNoteRequest.nonce) return;
     if (!notes.some((n) => n.id === focusNoteRequest.noteId)) return;
     handledFocusNonceRef.current = focusNoteRequest.nonce;
-    setSelectedNoteId(focusNoteRequest.noteId);
+    setSelection({ key: focusNoteRequest.noteId, noteId: focusNoteRequest.noteId, draft: null });
   }, [focusNoteRequest, notes]);
-  const [draftTitle, setDraftTitle] = useState("");
-  const [draftContent, setDraftContent] = useState("");
-  const [draftTagsRaw, setDraftTagsRaw] = useState("");
-  const [draftLocationId, setDraftLocationId] = useState<string>("");
-  const [draftSemesterId, setDraftSemesterId] = useState<string>(activeSemesterId);
-  const [draftResearchLater, setDraftResearchLater] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "short_title">("idle");
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-
-  const saveTimerRef = useRef<number | null>(null);
-  const inlineContentRef = useRef<HTMLTextAreaElement | null>(null);
-  const activeNoteIdRef = useRef<string | null>(null);
-  const pendingNoteRef = useRef<FieldNote | null>(null);
-  const pendingDraftRef = useRef<{
-    note: FieldNote;
-    draft: InlineNoteDraft;
-  } | null>(null);
-  const flushPendingRef = useRef<() => void>(() => {});
 
   const hasSemesters = semesters.length > 0;
-
   const semesterMap = new Map(semesters.map((s) => [s.id, s]));
-  const locationMap = new Map(locations.map((l) => [l.id, l]));
+  const locationNames = new Map(locations.map((l) => [l.id, l.name]));
+  const subjectNames = new Map(subjects.map((s) => [s.id, s.name]));
 
   const currentPeriodLabel =
     selectedSemesterId === "all"
-      ? "Períodos"
+      ? "Todos os períodos"
       : semesterMap.get(selectedSemesterId)?.shortName ?? "Períodos";
 
-  const filteredNotes = notes
-    .filter((note) => {
-      if (selectedSemesterId !== "all" && note.semesterId !== selectedSemesterId) {
-        return false;
-      }
+  const filteredNotes = filterPracticeNotes(
+    notes,
+    { semesterId: selectedSemesterId, locationId: locationFilter, query: searchQuery },
+    locationNames,
+  );
+  const hasFilters = locationFilter !== "all" || searchQuery.trim().length > 0;
 
-      if (locationFilter === "pesquisar") {
-        if (!note.researchLater && !note.tags.includes("pesquisar")) return false;
-      } else if (locationFilter.startsWith("loc:")) {
-        const targetLocationId = locationFilter.slice(4);
-        if (note.locationId !== targetLocationId) return false;
-      }
+  const selectedNote = selection.noteId
+    ? (filteredNotes.find((n) => n.id === selection.noteId) ??
+      (recentlyCreated?.id === selection.noteId
+        ? (notes.find((n) => n.id === selection.noteId) ?? recentlyCreated)
+        : undefined))
+    : undefined;
+  const activeNote = selection.draft ? null : (selectedNote ?? filteredNotes[0] ?? null);
+  const editorKey = selection.draft || selectedNote ? selection.key : (activeNote?.id ?? "none");
 
-      const q = searchQuery.trim().toLowerCase();
-      if (!q) return true;
-      const locName = (note.locationId ? locationMap.get(note.locationId)?.name : "") ?? "";
-      return (
-        note.title.toLowerCase().includes(q) ||
-        note.content.toLowerCase().includes(q) ||
-        locName.toLowerCase().includes(q) ||
-        note.tags.some((t) => t.toLowerCase().includes(q))
-      );
-    })
-    .slice()
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-
-  const activeNote =
-    filteredNotes.find((n) => n.id === selectedNoteId) ?? filteredNotes[0] ?? null;
-
-  const activeNoteTagsKey = activeNote?.tags.join(", ") ?? "";
-
-  useEffect(() => {
-    if (!activeNote) {
-      activeNoteIdRef.current = null;
-      setSelectedNoteId(null);
-      pendingNoteRef.current = null;
-      return;
-    }
-    const idChanged = activeNote.id !== activeNoteIdRef.current;
-    if (idChanged) {
-      activeNoteIdRef.current = activeNote.id;
-    }
-    if (activeNote.id !== selectedNoteId) {
-      setSelectedNoteId(activeNote.id);
-    }
-
-    if (idChanged || !pendingDraftRef.current) {
-      setDraftTitle(activeNote.title);
-      setDraftContent(activeNote.content);
-      setDraftTagsRaw(activeNoteTagsKey);
-      setDraftLocationId(activeNote.locationId ?? "");
-      setDraftSemesterId(activeNote.semesterId);
-      setDraftResearchLater(activeNote.researchLater);
-      if (idChanged) {
-        setConfirmDeleteId(null);
-      }
-      pendingNoteRef.current = activeNote;
-    }
-  }, [
-    activeNote?.id,
-    activeNote?.title,
-    activeNote?.content,
-    activeNoteTagsKey,
-    activeNote?.locationId,
-    activeNote?.semesterId,
-    activeNote?.researchLater,
-  ]);
-
-  const clearPendingTimerAndDraft = (): void => {
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    pendingDraftRef.current = null;
-  };
-
-  const flushPendingInlineSave = (): void => {
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    if (pendingDraftRef.current) {
-      const { note: targetNote, draft: targetDraft } = pendingDraftRef.current;
-      pendingDraftRef.current = null;
-      void commitInlineSave(targetNote, targetDraft);
+  const selectNote = (note: FieldNote): void => {
+    if (isDesktop()) {
+      setSelection({ key: note.id, noteId: note.id, draft: null });
+    } else {
+      onOpenNoteModal(note);
     }
   };
 
-  flushPendingRef.current = flushPendingInlineSave;
-
-  useEffect(() => {
-    return () => {
-      flushPendingRef.current();
-    };
-  }, []);
-
-  const parseTags = (raw: string, research: boolean): string[] => {
-    const tags = raw
-      .split(",")
-      .map((t) => t.trim().replace(/^#/, "").toLowerCase())
-      .filter((t) => t.length > 0);
-    if (research && !tags.includes("pesquisar")) {
-      tags.push("pesquisar");
-    }
-    if (!research) {
-      return tags.filter((t) => t !== "pesquisar");
-    }
-    return tags;
-  };
-
-  const commitInlineSave = async (
-    targetNote: FieldNote,
-    next: InlineNoteDraft,
-  ): Promise<void> => {
-    clearPendingTimerAndDraft();
-    const cleanTitle = next.title.trim();
-    if (cleanTitle.length < 2) {
-      setSaveStatus("short_title");
-      return;
-    }
-    const nextTags = parseTags(next.tagsRaw, next.researchLater);
-    const nextLocationId = next.locationId || null;
-    const nextSemesterId = next.semesterId || targetNote.semesterId;
-    const nextSubjectId =
-      nextSemesterId !== targetNote.semesterId &&
-      targetNote.subjectId &&
-      !subjects.some((s) => s.id === targetNote.subjectId && s.semesterId === nextSemesterId)
-        ? null
-        : targetNote.subjectId;
-    const isUnchanged =
-      cleanTitle === targetNote.title &&
-      next.content === targetNote.content &&
-      nextLocationId === targetNote.locationId &&
-      nextSemesterId === targetNote.semesterId &&
-      nextSubjectId === targetNote.subjectId &&
-      next.researchLater === targetNote.researchLater &&
-      nextTags.length === targetNote.tags.length &&
-      nextTags.every((t, i) => t === targetNote.tags[i]);
-    if (isUnchanged) {
-      return;
-    }
-
-    setSaveStatus("saving");
-    try {
-      await onSaveNote(
-        {
-          id: targetNote.id,
-          createdAt: targetNote.createdAt,
-          semesterId: nextSemesterId,
-          subjectId: nextSubjectId,
-          locationId: nextLocationId,
-          title: cleanTitle,
-          content: next.content,
-          tags: nextTags,
-          researchLater: next.researchLater,
-        },
-        { silent: true },
-      );
-      setSaveStatus("saved");
-    } catch {
-      setSaveStatus("idle");
-    }
-  };
-
-  const scheduleInlineSave = (next: InlineNoteDraft): void => {
-    const note = pendingNoteRef.current;
-    if (!note) return;
-    pendingDraftRef.current = { note, draft: next };
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current);
-    }
-    saveTimerRef.current = window.setTimeout(() => {
-      saveTimerRef.current = null;
-      const pending = pendingDraftRef.current;
-      pendingDraftRef.current = null;
-      if (pending) {
-        void commitInlineSave(pending.note, pending.draft);
-      } else {
-        void commitInlineSave(note, next);
-      }
-    }, 400);
-  };
-
-  const handleCreateInlineNote = async (): Promise<void> => {
-    flushPendingInlineSave();
+  const startNote = (context?: FieldNoteDefaultContext): void => {
     setActionError(null);
-    const targetSem =
-      selectedSemesterId !== "all"
-        ? selectedSemesterId
-        : activeSemesterId || semesters[0]?.id || "";
-    if (!targetSem) {
+    if (!isDesktop()) {
+      onOpenNoteModal(null);
+      return;
+    }
+    const semesterId =
+      context?.semesterId ??
+      (selectedSemesterId !== "all" ? selectedSemesterId : activeSemesterId || semesters[0]?.id || "");
+    if (!semesterId) {
       setActionError("Crie um período acadêmico antes de adicionar anotações.");
       return;
     }
-
-    const defaultLoc = locationFilter.startsWith("loc:")
-      ? locationFilter.slice(4)
-      : locations[0]?.id ?? null;
-
-    try {
-      const created = await onSaveNote({
-        semesterId: targetSem,
-        subjectId: null,
-        locationId: defaultLoc,
-        title: "Nova anotação clínica",
-        content: "",
-        tags: ["conduta"],
-        researchLater: false,
-      });
-      setSelectedNoteId(created.id);
-      setSaveStatus("saved");
-    } catch (err) {
-      setActionError(formatErrorMessage(err, "Erro ao criar anotação clínica."));
-    }
+    draftCounterRef.current += 1;
+    setSelection({
+      key: `draft-${draftCounterRef.current}`,
+      noteId: null,
+      draft: {
+        locationId: locationFilter !== "all" ? locationFilter : null,
+        ...context,
+        semesterId,
+      },
+    });
   };
 
-  const pillFilters: Array<{ id: string; label: string }> = [
-    { id: "all", label: "Todos" },
-    ...locations.map((l) => ({ id: `loc:${l.id}`, label: l.name })),
-    { id: "pesquisar", label: "#pesquisar" },
-  ];
+  const clearFilters = (): void => {
+    setLocationFilter("all");
+    setSearchQuery("");
+  };
 
-  const activeLocation = activeNote?.locationId
-    ? locationMap.get(activeNote.locationId)
-    : undefined;
-  const activeSemester = activeNote ? semesterMap.get(activeNote.semesterId) : undefined;
+  const locationPills: Array<{ id: string; label: string }> = [
+    { id: "all", label: "Todos os locais" },
+    ...locations.map((l) => ({ id: l.id, label: l.name })),
+  ];
 
   return (
     <div className="flex flex-col min-h-screen relative lg:grid lg:grid-cols-[38fr_62fr] lg:h-screen lg:overflow-hidden">
-      {/* Coluna Esquerda (Mobile: tela cheia | lg: 38% Lista e Filtros) */}
       <div className="flex flex-col min-h-screen lg:min-h-0 lg:h-full lg:overflow-y-auto lg:bg-surface lg:border-r lg:border-outline">
         <header className="px-page-margin pt-xl pb-md lg:px-lg lg:pt-lg lg:pb-md flex flex-wrap items-center justify-between gap-sm relative">
-          <h1 className="font-headline text-headline-lg text-on-surface">Caderno de Prática</h1>
+          <h1 className="font-headline text-headline-lg text-on-surface">Prática</h1>
 
           <div ref={semesterMenuRef} className="relative">
             <button
               type="button"
               onClick={() => setSemesterMenuOpen((o) => !o)}
-              aria-label="Filtrar por período"
+              aria-label={`Período: ${currentPeriodLabel}`}
               aria-expanded={semesterMenuOpen}
               className="shrink-0 inline-flex items-center gap-xs px-md py-2 min-h-[40px] lg:min-h-0 lg:py-xs rounded-full bg-surface-card border border-outline shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-on-surface-secondary font-label text-label-sm transition-colors duration-120 ease-out hover:bg-surface-subtle hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
@@ -363,34 +177,19 @@ export function PracticeNotesScreen({
                 role="menu"
                 className="absolute right-0 top-9 z-30 w-56 bg-surface-card border border-outline rounded-lg shadow-[0_8px_24px_rgba(15,23,42,0.12)] py-xs"
               >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    flushPendingInlineSave();
-                    setSelectedSemesterId("all");
-                    setSemesterMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-md py-sm font-body text-body-md hover:bg-surface-subtle ${
-                    selectedSemesterId === "all" ? "text-primary font-medium" : "text-on-surface"
-                  }`}
-                >
-                  Todos os períodos
-                </button>
-                {semesters.map((sem) => (
+                {[{ id: "all", name: "Todos os períodos" }, ...semesters].map((sem) => (
                   <button
                     key={sem.id}
                     type="button"
-                    role="menuitem"
+                    role="menuitemradio"
+                    aria-checked={selectedSemesterId === sem.id}
                     onClick={() => {
-                      flushPendingInlineSave();
+                      semesterPickedRef.current = true;
                       setSelectedSemesterId(sem.id);
                       setSemesterMenuOpen(false);
                     }}
                     className={`w-full text-left px-md py-sm font-body text-body-md hover:bg-surface-subtle ${
-                      selectedSemesterId === sem.id
-                        ? "text-primary font-medium"
-                        : "text-on-surface"
+                      selectedSemesterId === sem.id ? "text-primary font-medium" : "text-on-surface"
                     }`}
                   >
                     {sem.name}
@@ -414,9 +213,7 @@ export function PracticeNotesScreen({
               className="bg-surface-card border border-outline rounded-lg p-page-margin flex flex-col gap-md"
             >
               <div className="flex flex-col gap-xs">
-                <h2 className="font-title text-title-md text-on-surface">
-                  Nenhum período cadastrado ainda
-                </h2>
+                <h2 className="font-title text-title-md text-on-surface">Nenhum período cadastrado ainda</h2>
                 <p className="font-body text-body-md text-on-surface-secondary">
                   Crie um período acadêmico ou importe sua grade para registrar suas anotações e
                   condutas clínicas.
@@ -447,464 +244,149 @@ export function PracticeNotesScreen({
             </section>
           ) : (
             <>
-          {/* Barra de Busca */}
-          <div className="relative">
-            <label htmlFor="search-notes" className="sr-only">
-              Buscar caso, conduta ou local
-            </label>
-            <div className="bg-surface-card border border-outline rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] px-md py-sm flex items-center gap-sm focus-within:border-primary">
-              <Search
-                className="w-4 h-4 text-on-surface-secondary shrink-0"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              <input
-                id="search-notes"
-                type="search"
-                value={searchQuery}
-                onChange={(e) => {
-                  flushPendingInlineSave();
-                  setSearchQuery(e.target.value);
-                }}
-                placeholder="Buscar caso, conduta ou local..."
-                className="w-full border-0 bg-transparent p-0 font-body text-body-md text-on-surface placeholder:text-on-surface-muted focus:ring-0 focus:outline-none"
-              />
-            </div>
-          </div>
+              <div className="bg-surface-card border border-outline rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] px-md py-sm flex items-center gap-sm focus-within:border-primary">
+                <Search className="w-4 h-4 text-on-surface-secondary shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <label htmlFor="search-notes" className="sr-only">
+                  Buscar caso, conduta ou local
+                </label>
+                <input
+                  id="search-notes"
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Buscar caso, conduta ou local..."
+                  className="w-full border-0 bg-transparent p-0 font-body text-body-md text-on-surface placeholder:text-on-surface-muted focus:ring-0 focus:outline-none"
+                />
+              </div>
 
-          {/* Filtros em Pílulas */}
-          <div
-            role="tablist"
-            aria-label="Filtrar por local de prática"
-            className="flex items-center gap-sm overflow-x-auto pb-xs -mx-page-margin px-page-margin no-scrollbar lg:flex-wrap lg:overflow-visible lg:mx-0 lg:px-0 lg:pb-0 lg:gap-xs"
-          >
-            {pillFilters.map((filter) => {
-              const active = locationFilter === filter.id;
-              return (
-                <button
-                  key={filter.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    flushPendingInlineSave();
-                    setLocationFilter(filter.id);
-                  }}
-                  className={`relative shrink-0 px-md lg:px-sm py-2 lg:py-xs min-h-[40px] lg:min-h-0 inline-flex items-center rounded-full font-label text-label-sm transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                    active
-                      ? "z-10 border border-transparent text-on-primary"
-                      : "bg-surface-card border border-outline text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
-                  }`}
+              {locations.length > 0 ? (
+                <div
+                  role="group"
+                  aria-label="Filtrar por local de prática"
+                  className="flex items-center gap-sm overflow-x-auto pb-xs -mx-page-margin px-page-margin no-scrollbar lg:flex-wrap lg:overflow-visible lg:mx-0 lg:px-0 lg:pb-0 lg:gap-xs"
                 >
-                  {active ? (
-                    <SlidingPill
-                      layoutId="practice-filter-pill"
-                      className="-inset-px rounded-full bg-primary"
-                    />
-                  ) : null}
-                  <span className="relative">{filter.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Feed de Anotações Clínicas */}
-          <section aria-label="Anotações clínicas" className="flex flex-col gap-md lg:gap-sm">
-            {filteredNotes.length === 0 ? (
-              <article className="bg-surface-card border border-outline rounded-lg p-page-margin flex flex-col gap-sm">
-                <p className="font-body text-body-md text-on-surface-secondary">
-                  Nenhuma anotação encontrada com os filtros atuais.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (window.matchMedia("(min-width: 1024px)").matches) {
-                      void handleCreateInlineNote();
-                    } else {
-                      onOpenNoteModal(null);
-                    }
-                  }}
-                  className="self-start font-label text-label-md text-primary"
-                >
-                  Registrar primeira anotação
-                </button>
-              </article>
-            ) : (
-              filteredNotes.map((note) => {
-                const loc = note.locationId ? locationMap.get(note.locationId) : undefined;
-                const sem = semesterMap.get(note.semesterId);
-                const isSelected = activeNote?.id === note.id;
-
-                return (
-                  <button
-                    key={note.id}
-                    type="button"
-                      onClick={() => {
-                      if (window.matchMedia("(min-width: 1024px)").matches) {
-                        flushPendingInlineSave();
-                        setSelectedNoteId(note.id);
-                      } else {
-                        onOpenNoteModal(note);
-                      }
-                    }}
-                    className={`relative w-full text-left rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-page-margin lg:p-md flex flex-col gap-sm lg:gap-xs transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                      isSelected
-                        ? "bg-surface-card border border-outline lg:bg-primary-container lg:border-primary/40"
-                        : "bg-surface-card border border-outline hover:bg-surface-subtle"
-                    }`}
-                  >
-                    {isSelected ? (
-                      <SlidingPill
-                        layoutId="practice-active-note"
-                        className="hidden lg:block left-0 top-md bottom-md w-1 rounded-r-full bg-primary"
-                      />
-                    ) : null}
-                    <div className="w-full flex items-center justify-between gap-sm min-w-0">
-                      <span
-                        role="status"
-                        className="inline-flex items-center max-w-[180px] truncate px-sm py-xs lg:px-0 lg:py-0 rounded-full bg-practice-container lg:bg-transparent text-on-practice-container font-label text-label-sm"
+                  {locationPills.map((pill) => {
+                    const active = locationFilter === pill.id;
+                    return (
+                      <button
+                        key={pill.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setLocationFilter(pill.id)}
+                        className={`${PILL_BASE} ${
+                          active
+                            ? "z-10 border border-transparent text-on-primary"
+                            : "bg-surface-card border border-outline text-on-surface-secondary hover:bg-surface-subtle hover:text-on-surface"
+                        }`}
                       >
-                        {loc?.name ?? "Prática Geral"}
-                      </span>
-                      <span className="shrink-0 font-label text-label-sm text-on-surface-secondary tabular-nums">
-                        {formatNoteShortDate(note.createdAt)} • {sem?.code ?? "P"}
-                      </span>
-                    </div>
+                        {active ? (
+                          <SlidingPill layoutId="practice-filter-pill" className="-inset-px rounded-full bg-primary" />
+                        ) : null}
+                        <span className="relative">{pill.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
 
-                    <h2 className="font-title text-title-md text-on-surface line-clamp-2 break-words">
-                      {note.title}
-                    </h2>
-
-                    {note.content ? (
-                      <p className="font-body text-body-md text-on-surface-secondary line-clamp-2 text-pretty">
-                        {note.content}
+              <section aria-label="Anotações clínicas" className="flex flex-col gap-md lg:gap-sm">
+                {filteredNotes.length === 0 ? (
+                  hasFilters ? (
+                    <div className="bg-surface-card border border-outline rounded-lg p-page-margin flex flex-col gap-sm">
+                      <p className="font-body text-body-md text-on-surface-secondary">
+                        Nenhuma anotação com esses filtros.
                       </p>
-                    ) : null}
-
-                    {note.tags.length > 0 ? (
-                      <div className="lg:hidden flex flex-wrap items-center gap-sm pt-xs">
-                        {note.tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className={`font-label text-label-sm ${
-                              tag === "pesquisar" ? "text-warning" : "text-on-surface-secondary"
-                            }`}
-                          >
-                            #{tag}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-                  </button>
-                );
-              })
-            )}
-          </section>
+                      <button
+                        type="button"
+                        onClick={clearFilters}
+                        className="self-start font-label text-label-md text-primary"
+                      >
+                        Limpar filtros
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="bg-surface-card border border-outline rounded-lg p-page-margin flex flex-col gap-sm">
+                      <h2 className="font-title text-title-md text-on-surface">
+                        Seu caderno de campo ainda está vazio.
+                      </h2>
+                      <p className="font-body text-body-md text-on-surface-secondary">
+                        Registre condutas, achados e dúvidas da prática. O que você marcar para
+                        pesquisar depois pode virar tema de estudo.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => startNote()}
+                        className="self-start inline-flex items-center gap-xs px-md py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
+                      >
+                        <Plus className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                        <span>Registrar primeira anotação</span>
+                      </button>
+                    </div>
+                  )
+                ) : (
+                  filteredNotes.map((note) => (
+                    <PracticeNoteCard
+                      key={note.id}
+                      note={note}
+                      subjectName={note.subjectId ? subjectNames.get(note.subjectId) : undefined}
+                      showMeta
+                      locationName={note.locationId ? locationNames.get(note.locationId) : undefined}
+                      selected={activeNote?.id === note.id}
+                      onSelect={() => selectNote(note)}
+                    />
+                  ))
+                )}
+              </section>
             </>
           )}
         </main>
       </div>
 
-      {/* Coluna Direita (62% no lg:): Editor / Leitura Inline */}
       <section
         aria-label="Editor da anotação clínica"
         className="hidden lg:flex lg:flex-col lg:justify-between lg:h-full lg:overflow-y-auto bg-surface-card p-xl"
       >
-        {activeNote ? (
+        {selection.draft || activeNote ? (
           <m.div
-            key={activeNote.id}
+            key={editorKey}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.15, ease: EASE_CLINICAL }}
-            className="flex-1 flex flex-col justify-between"
+            className="flex-1 flex flex-col"
           >
-            <div className="flex flex-col gap-lg">
-              {/* Topo do Editor */}
-              <div className="flex items-center justify-between gap-md pb-md border-b border-outline">
-                <div className="flex flex-wrap items-center gap-sm">
-                  <span className="inline-flex items-center px-sm py-xs rounded-full bg-practice-container text-on-practice-container font-label text-label-sm tabular-nums">
-                    {activeLocation?.name ?? "Prática Geral"} •{" "}
-                    {formatNoteShortDate(activeNote.createdAt)} •{" "}
-                    {activeSemester?.code ?? "P"}
-                  </span>
-
-                  <select
-                    aria-label="Alterar local da anotação"
-                    value={draftLocationId}
-                    onChange={(e) => {
-                      const nextLoc = e.target.value;
-                      setDraftLocationId(nextLoc);
-                      void commitInlineSave(activeNote, {
-                        title: draftTitle,
-                        content: draftContent,
-                        tagsRaw: draftTagsRaw,
-                        locationId: nextLoc,
-                        semesterId: draftSemesterId,
-                        researchLater: draftResearchLater,
-                      });
-                    }}
-                    className="px-sm py-xs bg-surface border border-outline rounded-md font-label text-label-sm text-on-surface-secondary focus:border-primary focus:outline-none"
-                  >
-                    <option value="">Sem local</option>
-                    {locations.map((loc) => (
-                      <option key={loc.id} value={loc.id}>
-                        {loc.name}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    aria-label="Alterar período da anotação"
-                    value={draftSemesterId}
-                    onChange={(e) => {
-                      const nextSem = e.target.value;
-                      setDraftSemesterId(nextSem);
-                      void commitInlineSave(activeNote, {
-                        title: draftTitle,
-                        content: draftContent,
-                        tagsRaw: draftTagsRaw,
-                        locationId: draftLocationId,
-                        semesterId: nextSem,
-                        researchLater: draftResearchLater,
-                      });
-                    }}
-                    className="px-sm py-xs bg-surface border border-outline rounded-md font-label text-label-sm text-on-surface-secondary focus:border-primary focus:outline-none"
-                  >
-                    {semesters.map((sem) => (
-                      <option key={sem.id} value={sem.id}>
-                        {sem.shortName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="flex items-center gap-sm shrink-0">
-                  {confirmDeleteId === activeNote.id ? (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const noteId = activeNote.id;
-                        setConfirmDeleteId(null);
-                        // Save the last keystrokes first so "Desfazer" restores the full text.
-                        const pending = pendingDraftRef.current;
-                        clearPendingTimerAndDraft();
-                        if (pending && pending.note.id === noteId) {
-                          await commitInlineSave(pending.note, pending.draft);
-                        }
-                        void onDeleteNote(noteId);
-                      }}
-                      className="px-sm py-xs bg-error text-on-error rounded-md font-label text-label-sm"
-                    >
-                      Confirmar exclusão
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteId(activeNote.id)}
-                      aria-label="Excluir anotação"
-                      className="inline-flex items-center justify-center w-9 h-9 bg-surface-card text-on-surface-secondary border border-outline rounded-md hover:bg-error-container hover:text-error transition-colors duration-120 ease-out"
-                    >
-                      <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => void handleCreateInlineNote()}
-                    className="inline-flex items-center gap-xs px-md py-sm bg-primary text-on-primary rounded-md font-label text-body-medium transition-opacity duration-120 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
-                    <Plus className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Nova anotação</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Título & Corpo Editáveis */}
-              <div className="flex flex-col gap-md max-w-prose">
-                <input
-                  type="text"
-                  aria-label="Título da anotação clínica"
-                  value={draftTitle}
-                  onChange={(e) => {
-                    const nextTitle = e.target.value;
-                    setDraftTitle(nextTitle);
-                    scheduleInlineSave({
-                      title: nextTitle,
-                      content: draftContent,
-                      tagsRaw: draftTagsRaw,
-                      locationId: draftLocationId,
-                      semesterId: draftSemesterId,
-                      researchLater: draftResearchLater,
-                    });
-                  }}
-                  onBlur={() =>
-                    void commitInlineSave(activeNote, {
-                      title: draftTitle,
-                      content: draftContent,
-                      tagsRaw: draftTagsRaw,
-                      locationId: draftLocationId,
-                      semesterId: draftSemesterId,
-                      researchLater: draftResearchLater,
-                    })
-                  }
-                  placeholder="Título do caso ou conduta..."
-                  className="w-full border-0 bg-transparent p-0 font-headline text-headline-lg text-on-surface placeholder:text-on-surface-muted focus:ring-0 focus:outline-none"
-                />
-
-                <NoteTemplatePicker
-                  className="pb-sm"
-                  onPick={(template) => {
-                    const { content: nextContent, caret } = insertNoteTemplate(draftContent, template);
-                    setDraftContent(nextContent);
-                    focusTextareaAt(inlineContentRef.current, caret);
-                    scheduleInlineSave({
-                      title: draftTitle,
-                      content: nextContent,
-                      tagsRaw: draftTagsRaw,
-                      locationId: draftLocationId,
-                      semesterId: draftSemesterId,
-                      researchLater: draftResearchLater,
-                    });
-                  }}
-                />
-                <textarea
-                  ref={inlineContentRef}
-                  aria-label="Conteúdo da anotação clínica"
-                  rows={14}
-                  value={draftContent}
-                  onChange={(e) => {
-                    const nextContent = e.target.value;
-                    setDraftContent(nextContent);
-                    scheduleInlineSave({
-                      title: draftTitle,
-                      content: nextContent,
-                      tagsRaw: draftTagsRaw,
-                      locationId: draftLocationId,
-                      semesterId: draftSemesterId,
-                      researchLater: draftResearchLater,
-                    });
-                  }}
-                  onBlur={() =>
-                    void commitInlineSave(activeNote, {
-                      title: draftTitle,
-                      content: draftContent,
-                      tagsRaw: draftTagsRaw,
-                      locationId: draftLocationId,
-                      semesterId: draftSemesterId,
-                      researchLater: draftResearchLater,
-                    })
-                  }
-                  placeholder="Descreva avaliação inicial, exames, conduta terapêutica e observações da preceptoria..."
-                  aria-describedby="inline-note-content-privacy"
-                  className="w-full border-0 bg-transparent p-0 font-body text-body-md text-on-surface-secondary leading-relaxed placeholder:text-on-surface-muted resize-y focus:ring-0 focus:outline-none"
-                />
-                <PatientPrivacyHint id="inline-note-content-privacy" className="pt-xs" />
-              </div>
-            </div>
-
-            {/* Rodapé do Editor: Tags & Status */}
-            <footer className="pt-md border-t border-outline flex flex-wrap items-center justify-between gap-md">
-              <div className="flex flex-wrap items-center gap-sm flex-1">
-                <input
-                  type="text"
-                  aria-label="Tags separadas por vírgula"
-                  value={draftTagsRaw}
-                  onChange={(e) => {
-                    const nextTags = e.target.value;
-                    setDraftTagsRaw(nextTags);
-                    scheduleInlineSave({
-                      title: draftTitle,
-                      content: draftContent,
-                      tagsRaw: nextTags,
-                      locationId: draftLocationId,
-                      semesterId: draftSemesterId,
-                      researchLater: draftResearchLater,
-                    });
-                  }}
-                  onBlur={() =>
-                    void commitInlineSave(activeNote, {
-                      title: draftTitle,
-                      content: draftContent,
-                      tagsRaw: draftTagsRaw,
-                      locationId: draftLocationId,
-                      semesterId: draftSemesterId,
-                      researchLater: draftResearchLater,
-                    })
-                  }
-                  placeholder="conduta, cirurgia..."
-                  className="px-sm py-xs bg-surface border border-outline rounded-full font-label text-label-sm text-on-surface-secondary focus:border-primary focus:outline-none"
-                />
-
-                <label className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-surface border border-outline cursor-pointer font-label text-label-sm text-on-surface-secondary">
-                  <input
-                    type="checkbox"
-                    checked={draftResearchLater}
-                    onChange={(e) => {
-                      const nextResearch = e.target.checked;
-                      setDraftResearchLater(nextResearch);
-                      void commitInlineSave(activeNote, {
-                        title: draftTitle,
-                        content: draftContent,
-                        tagsRaw: draftTagsRaw,
-                        locationId: draftLocationId,
-                        semesterId: draftSemesterId,
-                        researchLater: nextResearch,
-                      });
-                    }}
-                    className="w-3.5 h-3.5 rounded-sm border-outline-dashed text-primary focus:ring-primary"
-                  />
-                  <span>#pesquisar</span>
-                </label>
-
-                {onConvertNoteToTopic && (draftResearchLater || activeNote.tags.includes("pesquisar")) ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      flushPendingInlineSave();
-                      onConvertNoteToTopic({
-                        ...activeNote,
-                        title: draftTitle.trim() || activeNote.title,
-                        content: draftContent,
-                        semesterId: draftSemesterId || activeNote.semesterId,
-                        locationId: draftLocationId || null,
-                        researchLater: draftResearchLater,
-                        tags: parseTags(draftTagsRaw, draftResearchLater),
-                      });
-                    }}
-                    className="inline-flex items-center gap-xs px-sm py-xs min-h-[34px] rounded-full bg-primary-container text-primary font-label text-label-sm hover:opacity-85 transition-opacity"
-                  >
-                    <BookPlus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Virar tema de estudo</span>
-                  </button>
-                ) : null}
-              </div>
-
-              <span
-                className={`font-label text-label-sm ${
-                  saveStatus === "short_title" ? "text-warning" : "text-on-surface-secondary"
-                }`}
-              >
-                {saveStatus === "saving"
-                  ? "Salvando..."
-                  : saveStatus === "saved"
-                    ? "Salvo automaticamente"
-                    : saveStatus === "short_title"
-                      ? "Título precisa ter ao menos 2 caracteres"
-                      : "Edição automática ativada"}
-              </span>
-            </footer>
+            <PracticeNoteEditor
+              note={activeNote}
+              draftContext={selection.draft}
+              fallbackSemesterId={activeSemesterId || semesters[0]?.id || ""}
+              todayKey={toDateKey(new Date())}
+              semesters={semesters}
+              locations={locations}
+              subjects={subjects}
+              onSave={onSaveNote}
+              onCreated={(saved) => {
+                setRecentlyCreated(saved);
+                // The draft may save on its way out (user already moved on): only adopt it if still open.
+                const draftKey = editorKey;
+                setSelection((s) =>
+                  s.key === draftKey && s.draft ? { ...s, noteId: saved.id, draft: null } : s,
+                );
+              }}
+              onDelete={onDeleteNote}
+              onConvertToTopic={onConvertNoteToTopic}
+              onNewNote={() => startNote()}
+            />
           </m.div>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center gap-md text-center">
             <p className="font-body text-body-md text-on-surface-secondary">
               {hasSemesters
-                ? "Selecione uma anotação à esquerda ou crie um novo registro clínico."
-                : "Cadastre um período acadêmico para começar seu caderno clínico."}
+                ? "Selecione uma anotação à esquerda ou comece uma nova."
+                : "Cadastre um período acadêmico para começar seu caderno de campo."}
             </p>
             {hasSemesters ? (
               <button
                 type="button"
-                onClick={() => void handleCreateInlineNote()}
+                onClick={() => startNote()}
                 className="inline-flex items-center gap-xs px-md py-sm min-h-[40px] bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90"
               >
                 <Plus className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
@@ -915,7 +397,6 @@ export function PracticeNotesScreen({
         )}
       </section>
 
-      {/* FAB Mobile (< lg) */}
       {hasSemesters ? (
         <div className="lg:hidden fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 w-full max-w-[560px] px-page-margin flex justify-end pointer-events-none z-40">
           <button
