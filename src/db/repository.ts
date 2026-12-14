@@ -823,6 +823,8 @@ export async function saveFieldNote(
     tags: parsed.tags,
     researchLater: parsed.researchLater,
     createdAt: input.createdAt ?? new Date().toISOString(),
+    practiceDate: parsed.practiceDate,
+    needsReview: parsed.needsReview,
   };
   await database.fieldNotes.put(note);
 

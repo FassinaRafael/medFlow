@@ -359,3 +359,7 @@ $$;
 
 REVOKE ALL ON FUNCTION public.verify_digest_cron_token(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.verify_digest_cron_token(text) TO service_role;
+
+-- Practice capture (2026-12): practice day + quick-capture flag on field notes.
+ALTER TABLE public.field_notes ADD COLUMN IF NOT EXISTS practice_date date;
+ALTER TABLE public.field_notes ADD COLUMN IF NOT EXISTS needs_review boolean NOT NULL DEFAULT false;

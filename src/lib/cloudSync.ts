@@ -575,7 +575,7 @@ function toReviewRow(r: SpacedReview, userId: string) {
   };
 }
 
-function toFieldNoteRow(n: FieldNote, userId: string) {
+export function toFieldNoteRow(n: FieldNote, userId: string) {
   return {
     id: n.id,
     user_id: userId,
@@ -587,6 +587,24 @@ function toFieldNoteRow(n: FieldNote, userId: string) {
     tags: n.tags,
     research_later: n.researchLater,
     created_at: n.createdAt,
+    practice_date: n.practiceDate ?? null,
+    needs_review: n.needsReview ?? false,
+  };
+}
+
+export function fromFieldNoteRow(r: Record<string, unknown>): FieldNote {
+  return {
+    id: String(r.id),
+    semesterId: String(r.semester_id ?? ""),
+    subjectId: r.subject_id ? String(r.subject_id) : null,
+    locationId: r.location_id ? String(r.location_id) : null,
+    title: String(r.title),
+    content: String(r.content ?? ""),
+    tags: Array.isArray(r.tags) ? r.tags.map(String) : [],
+    researchLater: Boolean(r.research_later),
+    createdAt: String(r.created_at),
+    practiceDate: r.practice_date ? String(r.practice_date).slice(0, 10) : null,
+    needsReview: Boolean(r.needs_review),
   };
 }
 
@@ -996,17 +1014,7 @@ async function fetchRemoteSnapshotFromSupabase(userId: string): Promise<LocalSna
       dueDate: String(r.due_date).slice(0, 10),
       completedAt: r.completed_at ? String(r.completed_at) : null,
     })),
-    fieldNotes: (noteRes.data ?? []).map((r) => ({
-      id: String(r.id),
-      semesterId: String(r.semester_id ?? ""),
-      subjectId: r.subject_id ? String(r.subject_id) : null,
-      locationId: r.location_id ? String(r.location_id) : null,
-      title: String(r.title),
-      content: String(r.content ?? ""),
-      tags: Array.isArray(r.tags) ? r.tags.map(String) : [],
-      researchLater: Boolean(r.research_later),
-      createdAt: String(r.created_at),
-    })),
+    fieldNotes: (noteRes.data ?? []).map((r) => fromFieldNoteRow(r)),
     freeWindowBlocks: (freeRes.data ?? []).map((r) => ({
       id: String(r.id),
       semesterId: String(r.semester_id),

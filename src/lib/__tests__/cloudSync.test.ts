@@ -8,12 +8,14 @@ import {
   EMPTY_SNAPSHOT,
   enqueueSyncOutbox,
   flushPendingOutbox,
+  fromFieldNoteRow,
   isUuid,
   pullCloudToLocal,
   readLocalSnapshot,
   readSyncOutbox,
   remapLegacyIdsToUuids,
   replaceLocalSnapshot,
+  toFieldNoteRow,
   type SyncOutboxOperation,
 } from "../cloudSync";
 
@@ -328,4 +330,36 @@ describe("cloudSync", () => {
       clearSyncOutbox(storage);
     }
   });
+
+describe("field note row mapping", () => {
+  const note = {
+    id: "8a6f2c1e-1d2b-4c3d-9e8f-001122334455",
+    semesterId: "",
+    subjectId: null,
+    locationId: null,
+    title: "Dúvida",
+    content: "",
+    tags: ["pesquisar"],
+    researchLater: true,
+    createdAt: "2026-12-16T15:00:00.000Z",
+    practiceDate: "2026-12-16",
+    needsReview: true,
+  };
+
+  it("maps practice day and needs-review to snake_case columns", () => {
+    expect(toFieldNoteRow(note, "user-1")).toMatchObject({
+      practice_date: "2026-12-16",
+      needs_review: true,
+    });
+  });
+
+  it("reads rows without the new columns as null / false", () => {
+    const row = { ...toFieldNoteRow(note, "user-1") } as Record<string, unknown>;
+    delete row.practice_date;
+    delete row.needs_review;
+    expect(fromFieldNoteRow(row)).toMatchObject({ practiceDate: null, needsReview: false });
+    expect(fromFieldNoteRow(toFieldNoteRow(note, "user-1"))).toEqual(note);
+  });
+});
+
 });

@@ -93,6 +93,23 @@ describe("backup import", () => {
       expect(result.backup.snapshot.freeWindowBlocks).toEqual([]);
     }
   });
+  it("defaults the practice day and needs-review flag of notes from older backups", async () => {
+    await seedIfEmpty(source, new Date("2026-08-10T09:00:00"));
+    await replaceLocalSnapshot(remapLegacyIdsToUuids(await readLocalSnapshot(source)), source);
+    const parsedJson = JSON.parse(await exportBackupJson(source));
+    for (const note of parsedJson.snapshot?.fieldNotes ?? parsedJson.fieldNotes ?? []) {
+      delete note.practiceDate;
+      delete note.needsReview;
+    }
+    const result = parseBackupJson(JSON.stringify(parsedJson));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.backup.snapshot.fieldNotes.length).toBeGreaterThan(0);
+    for (const note of result.backup.snapshot.fieldNotes) {
+      expect(note.practiceDate).toBeNull();
+      expect(note.needsReview).toBe(false);
+    }
+  });
 });
 
 describe("summarizeBackup", () => {
@@ -109,4 +126,6 @@ describe("summarizeBackup", () => {
   it("says when the backup is empty", () => {
     expect(summarizeBackup(EMPTY_SNAPSHOT)).toBe("nenhum dado");
   });
+
+
 });

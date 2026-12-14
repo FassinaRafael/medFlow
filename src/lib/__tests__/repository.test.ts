@@ -834,4 +834,32 @@ describe("repository & Dexie integration", () => {
       await v3Db.delete();
     }
   });
+
+  it("persists the practice day and the needs-review flag of a field note", async () => {
+    const withFields = await saveFieldNote(
+      {
+        semesterId: "",
+        subjectId: null,
+        locationId: null,
+        title: "Nota rápida",
+        content: "",
+        tags: [],
+        researchLater: false,
+        practiceDate: "2026-12-16",
+        needsReview: true,
+      },
+      testDb,
+    );
+    expect(await testDb.fieldNotes.get(withFields.id)).toMatchObject({
+      practiceDate: "2026-12-16",
+      needsReview: true,
+    });
+
+    const plain = await saveFieldNote(
+      { semesterId: "", subjectId: null, locationId: null, title: "Sem data", content: "", tags: [], researchLater: false },
+      testDb,
+    );
+    expect(await testDb.fieldNotes.get(plain.id)).toMatchObject({ practiceDate: null, needsReview: false });
+  });
+
 });
