@@ -140,24 +140,40 @@ export function debriefKey(classId: string, dateKey: string): string {
 export const DEBRIEF_SUMMARY_TAG = "pratica";
 
 /**
- * Practice to invite a debrief for: today's practice once it ended, unless the user dismissed
- * it (saving a debrief also dismisses it) or a summary note for that practice already exists.
+ * Practice to invite a debrief for: the latest of today's ended practices that the user did not
+ * dismiss (saving a debrief also dismisses it) and that has no summary note yet (same day,
+ * location and subject). Independent of the featured practice, so a morning practice is still
+ * offered while the afternoon one is ahead.
  * Quick captures taken in a break don't count.
  */
 export function selectDebriefPrompt(
-  featured: FeaturedPractice | null,
+  classes: ClassSession[],
+  now: Date,
+  weekParity: WeekParity,
   notes: FieldNote[],
   dismissed: string[],
 ): FeaturedPractice | null {
-  if (!featured || featured.status !== "ended") return null;
-  if (dismissed.includes(debriefKey(featured.classSession.id, featured.dateKey))) return null;
-  const done = notes.some(
-    (n) =>
-      n.practiceDate === featured.dateKey &&
-      n.locationId === featured.classSession.locationId &&
-      n.tags.includes(DEBRIEF_SUMMARY_TAG),
+  const isoWeekday = getIsoWeekday(now);
+  if (isoWeekday > 5) return null;
+  const todayKey = toDateKey(now);
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const practices = classes.filter((c) => c.classType === "practice");
+  // Latest ended first, so the practice just finished is offered before an earlier one.
+  const ended = getClassesForDay(practices, isoWeekday as DayOfWeek, weekParity)
+    .filter((c) => timeToMinutes(c.endTime) <= minutes)
+    .sort((a, b) => timeToMinutes(b.endTime) - timeToMinutes(a.endTime));
+  const pending = ended.find(
+    (c) =>
+      !dismissed.includes(debriefKey(c.id, todayKey)) &&
+      !notes.some(
+        (n) =>
+          n.practiceDate === todayKey &&
+          n.locationId === c.locationId &&
+          n.subjectId === c.subjectId &&
+          n.tags.includes(DEBRIEF_SUMMARY_TAG),
+      ),
   );
-  return done ? null : featured;
+  return pending ? { classSession: pending, dateKey: todayKey, isToday: true, status: "ended" } : null;
 }
 
 export function groupNotesByPracticeDay(

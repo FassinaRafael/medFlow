@@ -60,6 +60,7 @@ import {
   saveClassSession,
   saveExam,
   saveFieldNote,
+  saveFieldNotes,
   saveFreeWindowBlock,
   saveFreeWindowBlocksBatch,
   savePracticeLocation,
@@ -600,11 +601,7 @@ export function App() {
   const [debriefTarget, setDebriefTarget] = useState<FeaturedPractice | null>(null);
   const debriefPrompt = currentSemester?.isArchived
     ? null
-    : selectDebriefPrompt(
-        selectFeaturedPractice(currentClasses, now, effectiveWeekParity),
-        fieldNotes,
-        dismissedDebriefs,
-      );
+    : selectDebriefPrompt(currentClasses, now, effectiveWeekParity, fieldNotes, dismissedDebriefs);
   const [quickCaptureFocus] = useState<number | undefined>(() =>
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("quick") === "1"
       ? Date.now()
@@ -936,9 +933,8 @@ export function App() {
     payloads: FieldNotePayload[],
     target: FeaturedPractice,
   ): Promise<void> => {
-    for (const payload of payloads) {
-      await saveFieldNote(payload);
-    }
+    // All or nothing, so a retry after a failure never duplicates the summary.
+    await saveFieldNotes(payloads);
     handleDismissDebrief(target);
     const doubts = payloads.filter((p) => p.researchLater).length;
     const summary = payloads.length - doubts;

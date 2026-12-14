@@ -224,29 +224,46 @@ describe("noteDayKey", () => {
 
 describe("selectDebriefPrompt", () => {
   const p = practice("p1", 1, "14:00", "18:00");
-  const ended = { classSession: p, dateKey: "2026-12-07", isToday: true, status: "ended" as const };
+  const at19 = monday(19);
+  const prompt = (classes: ClassSession[], now: Date, notes: FieldNote[] = [], dismissed: string[] = []) =>
+    selectDebriefPrompt(classes, now, "week_a", notes, dismissed);
 
   it("prompts after today's practice ended", () => {
-    expect(selectDebriefPrompt(ended, [], [])).toBe(ended);
+    expect(prompt([p], at19)).toMatchObject({ classSession: p, dateKey: "2026-12-07", status: "ended" });
   });
 
-  it("does not prompt before the end, after a dismissal or once a note exists for it", () => {
-    expect(selectDebriefPrompt({ ...ended, status: "ongoing" }, [], [])).toBeNull();
-    expect(selectDebriefPrompt(ended, [], [debriefKey("p1", "2026-12-07")])).toBeNull();
-    const summary = note("d", monday(19), { practiceDate: "2026-12-07", locationId: "loc-1", tags: ["pratica"] });
-    expect(selectDebriefPrompt(ended, [summary], [])).toBeNull();
-    expect(selectDebriefPrompt(null, [], [])).toBeNull();
+  it("does not prompt before the end, after a dismissal or once a summary exists for it", () => {
+    expect(prompt([p], monday(15))).toBeNull();
+    expect(prompt([p], at19, [], [debriefKey("p1", "2026-12-07")])).toBeNull();
+    const summary = note("d", monday(19), { practiceDate: "2026-12-07", locationId: "loc-1", subjectId: "sub-a", tags: ["pratica"] });
+    expect(prompt([p], at19, [summary])).toBeNull();
+    expect(prompt([], at19)).toBeNull();
   });
 
   it("keeps prompting after quick captures taken in a break", () => {
-    const quick = note("q", monday(15), { practiceDate: "2026-12-07", locationId: "loc-1", needsReview: true });
-    const doubt = note("r", monday(15), { practiceDate: "2026-12-07", locationId: "loc-1", researchLater: true, tags: ["pesquisar"] });
-    expect(selectDebriefPrompt(ended, [quick, doubt], [])).toBe(ended);
+    const quick = note("q", monday(15), { practiceDate: "2026-12-07", locationId: "loc-1", subjectId: "sub-a", needsReview: true });
+    const doubt = note("r", monday(15), { practiceDate: "2026-12-07", locationId: "loc-1", subjectId: "sub-a", researchLater: true, tags: ["pesquisar"] });
+    expect(prompt([p], at19, [quick, doubt])).toMatchObject({ classSession: p });
   });
 
-  it("still prompts when the only note of that day is from another location", () => {
-    const other = note("o", monday(19), { practiceDate: "2026-12-07", locationId: "loc-2", tags: ["pratica"] });
-    expect(selectDebriefPrompt(ended, [other], [])).toBe(ended);
+  it("still prompts when the only summary of that day is from another location", () => {
+    const other = note("o", monday(19), { practiceDate: "2026-12-07", locationId: "loc-2", subjectId: "sub-a", tags: ["pratica"] });
+    expect(prompt([p], at19, [other])).toMatchObject({ classSession: p });
+  });
+
+  it("prompts for a morning practice while the afternoon one is still ahead", () => {
+    const morning = practice("am", 1, "07:00", "12:00");
+    const afternoon = { ...practice("pm", 1, "13:00", "17:00"), subjectId: "sub-b" };
+    expect(prompt([morning, afternoon], monday(12, 30))).toMatchObject({ classSession: morning });
+  });
+
+  it("prompts for the morning practice once the afternoon one is done", () => {
+    const morning = practice("am", 1, "07:00", "12:00");
+    const afternoon = { ...practice("pm", 1, "13:00", "17:00"), subjectId: "sub-b" };
+    const pmSummary = note("s", monday(18), { practiceDate: "2026-12-07", locationId: "loc-1", subjectId: "sub-b", tags: ["pratica"] });
+    expect(prompt([morning, afternoon], at19)).toMatchObject({ classSession: afternoon });
+    expect(prompt([morning, afternoon], at19, [pmSummary])).toMatchObject({ classSession: morning });
+    expect(prompt([morning, afternoon], at19, [], [debriefKey("pm", "2026-12-07")])).toMatchObject({ classSession: morning });
   });
 });
 

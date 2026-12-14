@@ -22,6 +22,12 @@ describe("parseDoubtLines", () => {
 });
 
 describe("buildDebriefNotes", () => {
+  it("gives a one-character doubt a title that still saves", () => {
+    const notes = buildDebriefNotes({ ...base, saw: "", did: "", research: "?\nK" });
+    expect(notes.map((n) => n.title)).toEqual(["Dúvida: ?", "Dúvida: K"]);
+    expect(notes.every((n) => n.title.length >= 2)).toBe(true);
+  });
+
   it("builds one summary note and one note per doubt, tied to the practice", () => {
     const notes = buildDebriefNotes({
       ...base,

@@ -17,6 +17,7 @@ import {
   resetToSeed,
   saveExam,
   saveFieldNote,
+  saveFieldNotes,
   saveFreeWindowBlock,
   saveFreeWindowBlocksBatch,
   savePracticeLocation,
@@ -860,6 +861,18 @@ describe("repository & Dexie integration", () => {
       testDb,
     );
     expect(await testDb.fieldNotes.get(plain.id)).toMatchObject({ practiceDate: null, needsReview: false });
+  });
+
+  it("saves a batch of field notes all or nothing", async () => {
+    const valid = { semesterId: "", subjectId: null, locationId: null, content: "", tags: [], researchLater: false };
+    await expect(
+      saveFieldNotes([{ ...valid, title: "Resumo" }, { ...valid, title: "?" }], testDb),
+    ).rejects.toThrow();
+    expect(await testDb.fieldNotes.count()).toBe(0);
+
+    const saved = await saveFieldNotes([{ ...valid, title: "Resumo" }, { ...valid, title: "Dúvida" }], testDb);
+    expect(saved).toHaveLength(2);
+    expect(await testDb.fieldNotes.count()).toBe(2);
   });
 
 });

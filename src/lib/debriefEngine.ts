@@ -69,11 +69,12 @@ export function buildDebriefNotes(input: DebriefInput): FieldNotePayload[] {
   }
 
   for (const doubt of parseDoubtLines(input.research)) {
-    const title = capTitle(doubt);
+    // A one-character line ("?", "K") is still a doubt, but a note title needs 2+ characters.
+    const title = capTitle(doubt.length < 2 ? `Dúvida: ${doubt}` : doubt);
     notes.push({
       ...shared,
       title,
-      content: title === doubt ? "" : doubt,
+      content: title === doubt || doubt.length < 2 ? "" : doubt,
       tags: ["pesquisar"],
       researchLater: true,
     });

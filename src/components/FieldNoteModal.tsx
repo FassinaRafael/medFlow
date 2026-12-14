@@ -62,6 +62,9 @@ export function FieldNoteModal({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Read through a ref: a midnight tick must not reset a note being typed.
+  const todayKeyRef = useRef(todayKey);
+  todayKeyRef.current = todayKey;
 
   useEffect(() => {
     if (!open) return;
@@ -86,11 +89,11 @@ export function FieldNoteModal({
       setContent("");
       setTagsRaw("");
       setResearchLater(false);
-      setPracticeDate(defaultContext?.practiceDate ?? todayKey);
+      setPracticeDate(defaultContext?.practiceDate ?? todayKeyRef.current);
     }
     setError(null);
     setConfirmDelete(false);
-  }, [open, initialNote, defaultContext, activeSemesterId, todayKey]);
+  }, [open, initialNote, defaultContext, activeSemesterId]);
 
   const handleSubmit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
