@@ -6,6 +6,7 @@ import { ModalSheet } from "./ModalSheet";
 import { PatientPrivacyHint } from "./PatientPrivacyHint";
 import { focusTextareaAt, NoteTemplatePicker } from "./NoteTemplatePicker";
 import { insertNoteTemplate } from "../lib/noteTemplates";
+import { parseTags, reconcileSubjectForSemester } from "../lib/fieldNoteDraft";
 
 export interface FieldNoteDefaultContext {
   semesterId?: string;
@@ -70,17 +71,17 @@ export function FieldNoteModal({
       setLocationId(
         defaultContext && defaultContext.locationId !== undefined
           ? (defaultContext.locationId ?? "")
-          : (locations[0]?.id ?? ""),
+          : "",
       );
       setSubjectId(defaultContext?.subjectId ?? "");
       setTitle(defaultContext?.title ?? "");
       setContent("");
-      setTagsRaw("conduta");
+      setTagsRaw("");
       setResearchLater(false);
     }
     setError(null);
     setConfirmDelete(false);
-  }, [open, initialNote, defaultContext, activeSemesterId, locations]);
+  }, [open, initialNote, defaultContext, activeSemesterId]);
 
   const handleSubmit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -90,16 +91,7 @@ export function FieldNoteModal({
       return;
     }
 
-    const rawTags = tagsRaw
-      .split(",")
-      .map((t) => t.trim().replace(/^#/, "").toLowerCase())
-      .filter((t) => t.length > 0);
-
-    const parsedTags = researchLater
-      ? rawTags.includes("pesquisar")
-        ? rawTags
-        : [...rawTags, "pesquisar"]
-      : rawTags.filter((t) => t !== "pesquisar");
+    const parsedTags = parseTags(tagsRaw, researchLater);
 
     setSubmitting(true);
     try {
@@ -194,12 +186,7 @@ export function FieldNoteModal({
               onChange={(e) => {
                 const nextSemId = e.target.value;
                 setSemesterId(nextSemId);
-                if (
-                  subjectId &&
-                  !subjects.some((s) => s.id === subjectId && s.semesterId === nextSemId)
-                ) {
-                  setSubjectId("");
-                }
+                setSubjectId(reconcileSubjectForSemester(subjectId || null, nextSemId, subjects) ?? "");
               }}
               className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
             >
@@ -283,20 +270,12 @@ export function FieldNoteModal({
           </span>
         </label>
 
-        {initialNote && onConvertToTopic && (researchLater || initialNote.tags.includes("pesquisar")) ? (
+        {initialNote && onConvertToTopic ? (
           <button
             type="button"
             disabled={submitting}
             onClick={() => {
-              const rawTags = tagsRaw
-                .split(",")
-                .map((t) => t.trim().replace(/^#/, "").toLowerCase())
-                .filter((t) => t.length > 0);
-              const parsedTags = researchLater
-                ? rawTags.includes("pesquisar")
-                  ? rawTags
-                  : [...rawTags, "pesquisar"]
-                : rawTags.filter((t) => t !== "pesquisar");
+              const parsedTags = parseTags(tagsRaw, researchLater);
               onClose();
               onConvertToTopic({
                 ...initialNote,
