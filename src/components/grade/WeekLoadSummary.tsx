@@ -1,6 +1,9 @@
 import { CalendarClock, CalendarPlus, Layers, Share2 } from "lucide-react";
+import { m } from "motion/react";
 import { formatMinutesBrief } from "../../lib/freeWindowEngine";
+import { NUMBER_TWEEN } from "../../lib/motion";
 import type { WeekLoadSummary as WeekLoad } from "../../lib/timeAxisEngine";
+import { AnimatedNumber } from "../AnimatedNumber";
 
 interface WeekLoadSummaryProps {
   load: WeekLoad;
@@ -19,7 +22,7 @@ export function WeekLoadSummary({ load, practicesCount, theoriesCount, onShare }
             <Layers className="w-4 h-4 text-primary shrink-0" strokeWidth={1.75} aria-hidden="true" />
             <dt className="sr-only">Aulas</dt>
             <dd className="font-label text-label-md text-on-surface tabular-nums">
-              {formatMinutesBrief(load.classMinutes)} de aula
+              <AnimatedNumber value={load.classMinutes} format={formatMinutesBrief} /> de aula
               <span className="text-on-surface-secondary">
                 {" "}
                 · {practicesCount} {practicesCount === 1 ? "prática" : "práticas"} · {theoriesCount}{" "}
@@ -33,15 +36,16 @@ export function WeekLoadSummary({ load, practicesCount, theoriesCount, onShare }
             <dd className="flex items-center gap-sm font-label text-label-md text-on-surface tabular-nums">
               {load.plannedMinutes > 0 ? (
                 <span>
-                  {formatMinutesBrief(load.plannedMinutes)}
+                  <AnimatedNumber value={load.plannedMinutes} format={formatMinutesBrief} />
                   <span className="text-on-surface-secondary">
                     {" "}
-                    de {formatMinutesBrief(load.freeMinutes)} livres planejadas
+                    de <AnimatedNumber value={load.freeMinutes} format={formatMinutesBrief} /> livres
+                    planejadas
                   </span>
                 </span>
               ) : (
                 <span>
-                  {formatMinutesBrief(load.freeMinutes)} livres
+                  <AnimatedNumber value={load.freeMinutes} format={formatMinutesBrief} /> livres
                   <span className="text-on-surface-secondary"> · nada planejado ainda</span>
                 </span>
               )}
@@ -53,9 +57,11 @@ export function WeekLoadSummary({ load, practicesCount, theoriesCount, onShare }
                 aria-valuenow={load.plannedPercent}
                 className="hidden sm:block w-16 h-1 rounded-full bg-outline/70 overflow-hidden"
               >
-                <span
-                  className="block h-full rounded-full bg-primary"
-                  style={{ width: `${load.plannedPercent}%` }}
+                <m.span
+                  className="block h-full w-full rounded-full bg-primary origin-left"
+                  initial={false}
+                  animate={{ scaleX: load.plannedPercent / 100 }}
+                  transition={NUMBER_TWEEN}
                 />
               </span>
             </dd>

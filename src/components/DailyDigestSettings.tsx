@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { DEFAULT_DIGEST_PREFS, type DigestPrefs } from "../lib/digestScheduler";
 import { DIGEST_TIME_OPTIONS, loadDigestPrefs, saveDigestPrefs } from "../lib/digestPrefsStore";
 import { formatErrorMessage } from "../lib/errorUtils";
+import { Skeleton, SkeletonGroup } from "./Skeleton";
 
 interface DailyDigestSettingsProps {
   userId: string;
@@ -51,9 +52,16 @@ export function DailyDigestSettings({ userId, onNotify }: DailyDigestSettingsPro
 
   if (!prefs) {
     return (
-      <div className="px-page-margin py-md font-body text-body-md text-on-surface-secondary" role="status">
-        Carregando resumo diário...
-      </div>
+      <SkeletonGroup label="Carregando resumo diário" className="px-page-margin py-md flex flex-col gap-md">
+        <div className="flex items-center justify-between gap-md">
+          <div className="flex flex-col gap-xs flex-1">
+            <Skeleton className="h-4 w-32 rounded-sm" />
+            <Skeleton className="h-3 w-56 max-w-full rounded-sm" />
+          </div>
+          <Skeleton className="h-6 w-11 rounded-full shrink-0" />
+        </div>
+        <Skeleton className="h-10 w-full rounded-md" />
+      </SkeletonGroup>
     );
   }
 

@@ -29,6 +29,12 @@ export const EASE_EXIT = [0.3, 0, 1, 1] as const;
 export const FADE: Transition = { duration: 0.18, ease: EASE_CLINICAL };
 export const FADE_EXIT: Transition = { duration: 0.15, ease: EASE_EXIT };
 
+/**
+ * Counting numbers (`AnimatedNumber`) and meter bars that follow them.
+ * Longer than the other tokens on purpose: below ~350ms the count is unreadable.
+ */
+export const NUMBER_TWEEN: Transition = { duration: 0.45, ease: EASE_CLINICAL };
+
 /** Hover/press colour and opacity changes. */
 export const STATE_CHANGE: Transition = { duration: 0.12, ease: "easeOut" };
 
