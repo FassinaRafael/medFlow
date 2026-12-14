@@ -5,12 +5,27 @@ import { SlidingPill } from "../components/MotionPrimitives";
 import type { FieldNoteDefaultContext } from "../components/FieldNoteModal";
 import { PracticeNoteCard } from "../components/practice/PracticeNoteCard";
 import { PracticeNoteEditor } from "../components/practice/PracticeNoteEditor";
+import { PracticeSessionCard } from "../components/practice/PracticeSessionCard";
+import { ResearchInbox } from "../components/practice/ResearchInbox";
 import { useDismissable } from "../hooks/useDismissable";
 import { toDateKey } from "../lib/dateUtils";
 import type { FieldNotePayload } from "../lib/fieldNoteDraft";
 import { EASE_CLINICAL } from "../lib/motion";
-import { filterPracticeNotes } from "../lib/practiceTabEngine";
-import type { FieldNote, PracticeLocation, Semester, Subject } from "../types/domain";
+import {
+  filterPracticeNotes,
+  groupNotesByPracticeDay,
+  isResearchPending,
+  selectFeaturedPractice,
+} from "../lib/practiceTabEngine";
+import type {
+  ChecklistState,
+  ClassSession,
+  FieldNote,
+  PracticeLocation,
+  Semester,
+  Subject,
+  WeekParity,
+} from "../types/domain";
 
 interface PracticeNotesScreenProps {
   notes: FieldNote[];
@@ -29,6 +44,15 @@ interface PracticeNotesScreenProps {
   onConvertNoteToTopic?: (note: FieldNote) => void;
   onCreateSemester?: () => void;
   onStartImport?: () => void;
+  /** Classes of the current semester, for the practice card. */
+  classes?: ClassSession[];
+  checklistStates?: ChecklistState[];
+  now?: Date;
+  weekParity?: WeekParity;
+  isReadOnly?: boolean;
+  onToggleChecklistItem?: (classId: string, dateKey: string, item: string) => void;
+  /** Mobile: open the note modal prefilled with the class context. */
+  onCreateNoteForClass?: (cls: ClassSession) => void;
 }
 
 /** What the desktop editor pane shows. `key` only changes when the user moves to another note. */
@@ -56,6 +80,13 @@ export function PracticeNotesScreen({
   onConvertNoteToTopic,
   onCreateSemester,
   onStartImport,
+  classes = [],
+  checklistStates = [],
+  now = new Date(),
+  weekParity = "week_a",
+  isReadOnly = false,
+  onToggleChecklistItem,
+  onCreateNoteForClass,
 }: PracticeNotesScreenProps) {
   const [selectedSemesterId, setSelectedSemesterId] = useState<string>(() =>
     semesters.some((s) => s.id === activeSemesterId) ? activeSemesterId : "all",
@@ -101,6 +132,22 @@ export function PracticeNotesScreen({
     locationNames,
   );
   const hasFilters = locationFilter !== "all" || searchQuery.trim().length > 0;
+  const dayGroups = groupNotesByPracticeDay(filteredNotes, locationNames);
+  const researchNotes = filterPracticeNotes(
+    notes,
+    { semesterId: selectedSemesterId, locationId: "all", query: "" },
+    locationNames,
+  ).filter(isResearchPending);
+
+  const featured = selectFeaturedPractice(classes, now, weekParity);
+  const featuredLocation = featured?.classSession.locationId
+    ? locations.find((l) => l.id === featured.classSession.locationId)
+    : undefined;
+  const featuredChecked = featured
+    ? (checklistStates.find(
+        (c) => c.classId === featured.classSession.id && c.dateKey === featured.dateKey,
+      )?.checkedItems ?? [])
+    : [];
 
   const selectedNote = selection.noteId
     ? (filteredNotes.find((n) => n.id === selection.noteId) ??
@@ -244,6 +291,38 @@ export function PracticeNotesScreen({
             </section>
           ) : (
             <>
+              {featured ? (
+                <PracticeSessionCard
+                  featured={featured}
+                  subject={subjects.find((s) => s.id === featured.classSession.subjectId)}
+                  location={featuredLocation}
+                  checkedItems={featuredChecked}
+                  now={now}
+                  isReadOnly={isReadOnly}
+                  onToggleItem={(item) =>
+                    onToggleChecklistItem?.(featured.classSession.id, featured.dateKey, item)
+                  }
+                  onAnnotate={() => {
+                    const cls = featured.classSession;
+                    if (!isDesktop() && onCreateNoteForClass) {
+                      onCreateNoteForClass(cls);
+                      return;
+                    }
+                    startNote({
+                      semesterId: cls.semesterId,
+                      subjectId: cls.subjectId,
+                      locationId: cls.locationId,
+                    });
+                  }}
+                />
+              ) : null}
+
+              <ResearchInbox
+                notes={researchNotes}
+                onOpen={selectNote}
+                onConvert={onConvertNoteToTopic}
+              />
+
               <div className="bg-surface-card border border-outline rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] px-md py-sm flex items-center gap-sm focus-within:border-primary">
                 <Search className="w-4 h-4 text-on-surface-secondary shrink-0" strokeWidth={1.75} aria-hidden="true" />
                 <label htmlFor="search-notes" className="sr-only">
@@ -324,16 +403,22 @@ export function PracticeNotesScreen({
                     </div>
                   )
                 ) : (
-                  filteredNotes.map((note) => (
-                    <PracticeNoteCard
-                      key={note.id}
-                      note={note}
-                      subjectName={note.subjectId ? subjectNames.get(note.subjectId) : undefined}
-                      showMeta
-                      locationName={note.locationId ? locationNames.get(note.locationId) : undefined}
-                      selected={activeNote?.id === note.id}
-                      onSelect={() => selectNote(note)}
-                    />
+                  dayGroups.map((group) => (
+                    <div key={group.key} role="group" aria-label={group.label} className="flex flex-col gap-sm lg:gap-xs">
+                      <h2 className="pt-xs font-label text-label-sm text-on-surface-secondary">
+                        {group.label}
+                      </h2>
+                      {group.notes.map((note) => (
+                        <PracticeNoteCard
+                          key={note.id}
+                          note={note}
+                          subjectName={note.subjectId ? subjectNames.get(note.subjectId) : undefined}
+                          showMeta={false}
+                          selected={activeNote?.id === note.id}
+                          onSelect={() => selectNote(note)}
+                        />
+                      ))}
+                    </div>
                   ))
                 )}
               </section>

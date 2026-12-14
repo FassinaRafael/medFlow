@@ -1374,6 +1374,18 @@ export function App() {
                 onConvertNoteToTopic={handleConvertNoteToTopic}
                 onCreateSemester={() => setSemesterModalState({ open: true, semester: null })}
                 onStartImport={() => openImportFrom("none")}
+                classes={currentClasses}
+                checklistStates={checklistStates}
+                now={now}
+                weekParity={effectiveWeekParity}
+                isReadOnly={currentSemester?.isArchived ?? false}
+                onToggleChecklistItem={(classId, dateKey, item) => {
+                  if (currentSemester?.isArchived) return;
+                  void toggleChecklistItem(classId, dateKey, item).catch((err) => {
+                    console.error(formatErrorMessage(err, "Erro ao atualizar checklist."));
+                  });
+                }}
+                onCreateNoteForClass={openFieldNoteForClass}
               />
             ) : null}
 
