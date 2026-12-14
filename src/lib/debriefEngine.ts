@@ -1,5 +1,6 @@
 import { formatShortPtDate } from "./dateUtils";
 import type { FieldNotePayload } from "./fieldNoteDraft";
+import { DEBRIEF_SUMMARY_TAG } from "./practiceTabEngine";
 
 const MAX_TITLE = 120;
 
@@ -62,7 +63,7 @@ export function buildDebriefNotes(input: DebriefInput): FieldNotePayload[] {
       ...shared,
       title: `Prática de ${formatShortPtDate(input.dateKey)}${place}`,
       content: sections.map(([heading, text]) => `## ${heading}\n${text}`).join("\n\n"),
-      tags: ["pratica"],
+      tags: [DEBRIEF_SUMMARY_TAG],
       researchLater: false,
     });
   }

@@ -136,9 +136,13 @@ export function debriefKey(classId: string, dateKey: string): string {
   return `${classId}:${dateKey}`;
 }
 
+/** Tag of the summary note a debrief creates ("O que eu vi" / "O que eu fiz"). */
+export const DEBRIEF_SUMMARY_TAG = "pratica";
+
 /**
  * Practice to invite a debrief for: today's practice once it ended, unless the user dismissed
- * it or already has a note for that practice day at that location.
+ * it (saving a debrief also dismisses it) or a summary note for that practice already exists.
+ * Quick captures taken in a break don't count.
  */
 export function selectDebriefPrompt(
   featured: FeaturedPractice | null,
@@ -149,7 +153,9 @@ export function selectDebriefPrompt(
   if (dismissed.includes(debriefKey(featured.classSession.id, featured.dateKey))) return null;
   const done = notes.some(
     (n) =>
-      n.practiceDate === featured.dateKey && n.locationId === featured.classSession.locationId,
+      n.practiceDate === featured.dateKey &&
+      n.locationId === featured.classSession.locationId &&
+      n.tags.includes(DEBRIEF_SUMMARY_TAG),
   );
   return done ? null : featured;
 }

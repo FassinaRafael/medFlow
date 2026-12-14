@@ -233,13 +233,19 @@ describe("selectDebriefPrompt", () => {
   it("does not prompt before the end, after a dismissal or once a note exists for it", () => {
     expect(selectDebriefPrompt({ ...ended, status: "ongoing" }, [], [])).toBeNull();
     expect(selectDebriefPrompt(ended, [], [debriefKey("p1", "2026-12-07")])).toBeNull();
-    const done = note("d", monday(19), { practiceDate: "2026-12-07", locationId: "loc-1" });
-    expect(selectDebriefPrompt(ended, [done], [])).toBeNull();
+    const summary = note("d", monday(19), { practiceDate: "2026-12-07", locationId: "loc-1", tags: ["pratica"] });
+    expect(selectDebriefPrompt(ended, [summary], [])).toBeNull();
     expect(selectDebriefPrompt(null, [], [])).toBeNull();
   });
 
+  it("keeps prompting after quick captures taken in a break", () => {
+    const quick = note("q", monday(15), { practiceDate: "2026-12-07", locationId: "loc-1", needsReview: true });
+    const doubt = note("r", monday(15), { practiceDate: "2026-12-07", locationId: "loc-1", researchLater: true, tags: ["pesquisar"] });
+    expect(selectDebriefPrompt(ended, [quick, doubt], [])).toBe(ended);
+  });
+
   it("still prompts when the only note of that day is from another location", () => {
-    const other = note("o", monday(19), { practiceDate: "2026-12-07", locationId: "loc-2" });
+    const other = note("o", monday(19), { practiceDate: "2026-12-07", locationId: "loc-2", tags: ["pratica"] });
     expect(selectDebriefPrompt(ended, [other], [])).toBe(ended);
   });
 });
