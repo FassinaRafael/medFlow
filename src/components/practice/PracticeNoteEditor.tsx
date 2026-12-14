@@ -44,6 +44,7 @@ const AUTOSAVE_DELAY_MS = 400;
 function draftFromContext(
   context: FieldNoteDefaultContext | null,
   fallbackSemesterId: string,
+  todayKey: string,
 ): FieldNoteDraft {
   return {
     title: context?.title ?? "",
@@ -53,6 +54,7 @@ function draftFromContext(
     semesterId: context?.semesterId || fallbackSemesterId,
     subjectId: context?.subjectId ?? "",
     researchLater: false,
+    practiceDate: context?.practiceDate ?? todayKey,
   };
 }
 
@@ -75,7 +77,7 @@ export function PracticeNoteEditor({
   onEdit,
 }: PracticeNoteEditorProps) {
   const [draft, setDraft] = useState<FieldNoteDraft>(() =>
-    note ? draftFromNote(note) : draftFromContext(draftContext, fallbackSemesterId),
+    note ? draftFromNote(note) : draftFromContext(draftContext, fallbackSemesterId, todayKey),
   );
   const [status, setStatus] = useState<SaveStatus>("idle");
   const [confirmDelete, setConfirmDelete] = useState(false);

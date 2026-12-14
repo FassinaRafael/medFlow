@@ -3,7 +3,11 @@ import {
   filterPracticeNotes,
   formatPracticeWhen,
   groupNotesByPracticeDay,
+  debriefKey,
+  isNeedsReview,
   isResearchPending,
+  noteDayKey,
+  selectDebriefPrompt,
   resolveActiveNote,
   selectFeaturedPractice,
 } from "../practiceTabEngine";
@@ -202,5 +206,47 @@ describe("resolveActiveNote", () => {
     expect(
       resolveActiveNote({ noteId: null, isDraft: true, notes: [a], filteredNotes: [a], recentlyCreated: null }),
     ).toEqual({ note: null, explicit: false });
+  });
+});
+
+describe("noteDayKey", () => {
+  it("prefers the practice day over the creation day", () => {
+    const lateNote = note("late", new Date(2026, 11, 8, 0, 30), { practiceDate: "2026-12-07" });
+    expect(noteDayKey(lateNote)).toBe("2026-12-07");
+    const [group] = groupNotesByPracticeDay([lateNote], new Map([["loc-1", "Hospital X"]]));
+    expect(group.dateKey).toBe("2026-12-07");
+  });
+
+  it("falls back to the local creation day", () => {
+    expect(noteDayKey(note("old", monday(23, 30)))).toBe("2026-12-07");
+  });
+});
+
+describe("selectDebriefPrompt", () => {
+  const p = practice("p1", 1, "14:00", "18:00");
+  const ended = { classSession: p, dateKey: "2026-12-07", isToday: true, status: "ended" as const };
+
+  it("prompts after today's practice ended", () => {
+    expect(selectDebriefPrompt(ended, [], [])).toBe(ended);
+  });
+
+  it("does not prompt before the end, after a dismissal or once a note exists for it", () => {
+    expect(selectDebriefPrompt({ ...ended, status: "ongoing" }, [], [])).toBeNull();
+    expect(selectDebriefPrompt(ended, [], [debriefKey("p1", "2026-12-07")])).toBeNull();
+    const done = note("d", monday(19), { practiceDate: "2026-12-07", locationId: "loc-1" });
+    expect(selectDebriefPrompt(ended, [done], [])).toBeNull();
+    expect(selectDebriefPrompt(null, [], [])).toBeNull();
+  });
+
+  it("still prompts when the only note of that day is from another location", () => {
+    const other = note("o", monday(19), { practiceDate: "2026-12-07", locationId: "loc-2" });
+    expect(selectDebriefPrompt(ended, [other], [])).toBe(ended);
+  });
+});
+
+describe("isNeedsReview", () => {
+  it("reads the optional flag", () => {
+    expect(isNeedsReview(note("a", monday(9), { needsReview: true }))).toBe(true);
+    expect(isNeedsReview(note("b", monday(9)))).toBe(false);
   });
 });

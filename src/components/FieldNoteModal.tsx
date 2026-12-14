@@ -13,6 +13,8 @@ export interface FieldNoteDefaultContext {
   subjectId?: string | null;
   locationId?: string | null;
   title?: string;
+  /** Day of the practice the note is about (YYYY-MM-DD). */
+  practiceDate?: string;
 }
 
 interface FieldNoteModalProps {

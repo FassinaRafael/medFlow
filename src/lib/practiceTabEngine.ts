@@ -121,9 +121,37 @@ export function filterPracticeNotes(
     .sort(byNewest);
 }
 
-function noteDateKey(note: FieldNote): string {
+/** Day a note belongs to in the diary: its practice day, else the local day it was written. */
+export function noteDayKey(note: FieldNote): string {
+  if (note.practiceDate) return note.practiceDate;
   const parsed = new Date(note.createdAt);
   return Number.isNaN(parsed.getTime()) ? note.createdAt.slice(0, 10) : toDateKey(parsed);
+}
+
+export function isNeedsReview(note: FieldNote): boolean {
+  return note.needsReview === true;
+}
+
+export function debriefKey(classId: string, dateKey: string): string {
+  return `${classId}:${dateKey}`;
+}
+
+/**
+ * Practice to invite a debrief for: today's practice once it ended, unless the user dismissed
+ * it or already has a note for that practice day at that location.
+ */
+export function selectDebriefPrompt(
+  featured: FeaturedPractice | null,
+  notes: FieldNote[],
+  dismissed: string[],
+): FeaturedPractice | null {
+  if (!featured || featured.status !== "ended") return null;
+  if (dismissed.includes(debriefKey(featured.classSession.id, featured.dateKey))) return null;
+  const done = notes.some(
+    (n) =>
+      n.practiceDate === featured.dateKey && n.locationId === featured.classSession.locationId,
+  );
+  return done ? null : featured;
 }
 
 export function groupNotesByPracticeDay(
@@ -132,7 +160,7 @@ export function groupNotesByPracticeDay(
 ): PracticeDayGroup[] {
   const groups = new Map<string, PracticeDayGroup>();
   for (const note of notes) {
-    const dateKey = noteDateKey(note);
+    const dateKey = noteDayKey(note);
     const locationName = note.locationId ? locationNames.get(note.locationId) : undefined;
     const locationId = locationName ? note.locationId : null;
     const key = `${dateKey}|${locationId ?? "none"}`;
