@@ -7,3 +7,6 @@ dist
 *.log
 .DS_Store
 graphify-out/
+
+# Claude Code local settings (machine-specific hooks, e.g. graphify)
+.claude/settings.local.json
