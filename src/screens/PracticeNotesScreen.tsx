@@ -8,6 +8,7 @@ import { PracticeNoteEditor } from "../components/practice/PracticeNoteEditor";
 import { PracticeSessionCard } from "../components/practice/PracticeSessionCard";
 import { NoteQueue } from "../components/practice/NoteQueue";
 import { QuickCaptureBar } from "../components/practice/QuickCaptureBar";
+import { SearchHint } from "../components/SearchHint";
 import { useDismissable } from "../hooks/useDismissable";
 import { toDateKey } from "../lib/dateUtils";
 import type { FieldNotePayload } from "../lib/fieldNoteDraft";
@@ -334,6 +335,8 @@ export function PracticeNotesScreen({
               {onQuickCapture ? (
                 <QuickCaptureBar onCapture={onQuickCapture} focusRequest={quickCaptureFocus} />
               ) : null}
+
+              {onOpenSearch ? <SearchHint itemCount={notes.length} /> : null}
 
               {featured ? (
                 <PracticeSessionCard

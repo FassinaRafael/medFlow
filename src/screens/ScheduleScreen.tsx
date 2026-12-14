@@ -67,6 +67,7 @@ import { DesktopClassCard } from "../components/grade/DesktopClassCard";
 import { WeekLoadSummary } from "../components/grade/WeekLoadSummary";
 import { SemesterSwitcher } from "../components/grade/SemesterSwitcher";
 import { GradeEmptyState } from "../components/grade/GradeEmptyState";
+import { FirstUseHint } from "../components/FirstUseHint";
 import {
   COLLAPSED_HOUR_PX,
   DESKTOP_PIXELS_PER_HOUR,
@@ -127,6 +128,9 @@ const MOBILE_VIEW_TABS = [
   { id: "month", label: "Mês" },
   { id: "pending", label: "Pendências" },
 ] as const;
+
+const GRADE_CLASS_TAP_HINT =
+  "Toque numa aula para marcar presença ou falta, ver o local e o checklist da prática.";
 
 const PANEL_STORAGE_KEY = "medflow_grade_pending_panel_v1";
 const COMPACT_STORAGE_KEY = "medflow_grade_compact_hours_v1";
@@ -230,6 +234,7 @@ export function ScheduleScreen({
 
   const summary = computeWeeklySummary(classes, viewedWeekParity);
   const desktopGrid = computeDesktopTimeGrid(classes, viewedWeekParity);
+  const weekHasClasses = ([1, 2, 3, 4, 5] as const).some((d) => desktopGrid.days[d].classes.length > 0);
   const mobileShiftSections = buildMobileShiftTimeline(desktopGrid.days[selectedDay]);
   // Vertical scale of the desktop grid; empty hours shrink when compacting.
   const timeAxis = buildTimeAxis({
@@ -682,6 +687,14 @@ export function ScheduleScreen({
             ) : null}
           </div>
 
+          <FirstUseHint
+            id="grade_class_tap"
+            when={desktopGrid.days[selectedDay].classes.length > 0}
+            caret="down"
+          >
+            {GRADE_CLASS_TAP_HINT}
+          </FirstUseHint>
+
           <m.div
             key={`${selectedDay}-${viewedWeek.mondayKey}`}
             className="min-w-0 flex flex-col gap-md"
@@ -764,6 +777,9 @@ export function ScheduleScreen({
           }`}
         >
         <section aria-label="Grade semanal completa por horário" className="min-w-0 flex flex-col gap-sm">
+          <FirstUseHint id="grade_class_tap" when={weekHasClasses} caret="down" className="max-w-[36rem]">
+            {GRADE_CLASS_TAP_HINT}
+          </FirstUseHint>
           <DesktopWeekGrid
             weekKey={viewedWeek.mondayKey}
             weekDateKeys={weekDateKeys}

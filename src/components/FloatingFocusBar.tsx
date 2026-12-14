@@ -6,6 +6,7 @@ import { useIsDesktop } from "../hooks/useMediaQuery";
 import { formatFocusClock } from "../lib/focusTimerEngine";
 import { FADE_EXIT, SPRING_SNAPPY } from "../lib/motion";
 import { useAnyPanelOpen } from "../lib/openPanels";
+import { FirstUseHint } from "./FirstUseHint";
 
 interface FloatingFocusBarProps {
   controller: FocusTimerController;
@@ -84,6 +85,11 @@ export function FloatingFocusBar({
               />
             </div>
           ) : null}
+
+          <FirstUseHint id="focus_floating_bar" when layer="overlay" embedded>
+            O foco continua contando enquanto você usa o app. Toque no relógio para voltar ao modo
+            foco.
+          </FirstUseHint>
 
           <div className="px-md py-sm flex items-center gap-sm">
             <button

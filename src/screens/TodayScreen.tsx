@@ -86,6 +86,7 @@ import {
 import { countOverdueReviews } from "../lib/overdueReviewsEngine";
 import { OverdueReviewsCallout } from "../components/OverdueReviewsCallout";
 import { FreeWindowCard } from "../components/today/FreeWindowCard";
+import { FirstUseHint } from "../components/FirstUseHint";
 interface TodayScreenProps {
   /** Current time from App (`useNow`), so the screen follows the clock. */
   now: Date;
@@ -274,6 +275,28 @@ export function TodayScreen({
 
   const isPastBlock = (endTime: string): boolean =>
     isTimelineBlockPast(endTime, currentMinutes, timelineDateKey === todayKey);
+
+  /** First-use hint goes above the first free window that is still ahead. */
+  const firstOpenFreeBlockId = (blocks: typeof fullTimeline): string | null =>
+    blocks.find((b) => b.kind === "free" && !isPastBlock(b.endTime))?.id ?? null;
+  const mobileHintBlockId = firstOpenFreeBlockId(mobileTimeline);
+  const desktopHintBlockId = firstOpenFreeBlockId(fullTimeline);
+  const withFreeWindowHint = (
+    blockId: string,
+    hintBlockId: string | null,
+    card: ReactNode,
+  ): ReactNode =>
+    blockId === hintBlockId ? (
+      <div key={blockId} className="min-w-0 flex flex-col gap-sm">
+        <FirstUseHint id="today_free_window" when={!isReadOnly} caret="down">
+          Este é um intervalo livre entre aulas. Toque em Planejar para encaixar o que estudar e
+          iniciar o foco.
+        </FirstUseHint>
+        {card}
+      </div>
+    ) : (
+      card
+    );
 
   /** Planner from an empty timeline: next free quarter hour today (around the practice), morning on a previewed Monday. */
   const suggestedWindow = suggestPlannerWindow(
@@ -948,7 +971,9 @@ export function TodayScreen({
                             windowStart: block.startTime,
                             windowEnd: block.endTime,
                           });
-                          return (
+                          return withFreeWindowHint(
+                            block.id,
+                            mobileHintBlockId,
                             <FreeWindowCard
                               key={block.id}
                               variant="mobile"
@@ -977,7 +1002,7 @@ export function TodayScreen({
                               onToggleBlock={(blockId) =>
                                 onToggleFreeBlockCompleted(blockId, timelineDateKey)
                               }
-                            />
+                            />,
                           );
                         }
 
@@ -1079,7 +1104,9 @@ export function TodayScreen({
                             windowStart: block.startTime,
                             windowEnd: block.endTime,
                           });
-                          return (
+                          return withFreeWindowHint(
+                            block.id,
+                            desktopHintBlockId,
                             <FreeWindowCard
                               key={block.id}
                               variant="desktop"
@@ -1108,7 +1135,7 @@ export function TodayScreen({
                               onToggleBlock={(blockId) =>
                                 onToggleFreeBlockCompleted(blockId, timelineDateKey)
                               }
-                            />
+                            />,
                           );
                         }
 
