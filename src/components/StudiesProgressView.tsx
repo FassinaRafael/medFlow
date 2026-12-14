@@ -21,6 +21,7 @@ import type {
   StudyTopic,
   Subject,
 } from "../types/domain";
+import { AnimatedNumber } from "./AnimatedNumber";
 import { FocusWeekDetails } from "./FocusWeekDetails";
 
 interface StudiesProgressViewProps {
@@ -41,6 +42,9 @@ const CARD =
   "bg-surface-card border border-outline rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
 
 const WEEKDAY_INITIALS = ["D", "S", "T", "Q", "Q", "S", "S"] as const;
+
+const formatDays = (days: number): string => (days === 1 ? "1 dia" : `${days} dias`);
+const formatPercent = (percent: number): string => `${percent}%`;
 
 function streakCaption(current: number, reviewedToday: boolean): string {
   if (current === 0)
@@ -99,7 +103,7 @@ export function StudiesProgressView({
               </h2>
             </div>
             <p className="font-headline text-headline-lg text-on-surface tabular-nums">
-              {streak.current === 1 ? "1 dia" : `${streak.current} dias`}
+              <AnimatedNumber value={streak.current} format={formatDays} />
               <span className="font-body text-body-md text-on-surface-secondary">
                 {" "}
                 seguidos
@@ -219,7 +223,7 @@ export function StudiesProgressView({
           </div>
           <div className="flex items-baseline justify-between gap-sm flex-wrap">
             <span className="font-headline text-headline-lg text-on-surface tabular-nums">
-              {summary.reviewsOnTrack.percent}%
+              <AnimatedNumber value={summary.reviewsOnTrack.percent} format={formatPercent} />
             </span>
             <span className="font-label text-label-sm text-on-surface-secondary tabular-nums">
               {summary.reviewsOnTrack.totalDueCount === 0

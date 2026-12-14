@@ -38,6 +38,7 @@ import type { SettingsSectionId } from "./lib/settingsSections";
 import { GettingStartedCard } from "./components/GettingStartedCard";
 import { SemesterModal } from "./components/SemesterModal";
 import { SidebarNav } from "./components/SidebarNav";
+import { Skeleton, SkeletonGroup } from "./components/Skeleton";
 import { StudyTopicModal } from "./components/StudyTopicModal";
 import { SubjectModal } from "./components/SubjectModal";
 import { ToastBanner, type ToastAction, type ToastMessage } from "./components/ToastBanner";
@@ -1130,11 +1131,22 @@ export function App() {
 
   if (!seeded) {
     return (
-      <div className="min-h-screen w-full bg-surface flex items-center justify-center p-page-margin">
-        <p className="font-body text-body-md text-on-surface-secondary">
-          Carregando MedFlow...
-        </p>
-      </div>
+      <SkeletonGroup label="Carregando MedFlow" className="min-h-screen w-full bg-surface lg:flex">
+        <div className="hidden lg:flex w-[220px] shrink-0 h-screen bg-surface-card border-r border-outline p-page-margin flex-col gap-md">
+          <Skeleton className="h-6 w-28 rounded-sm" />
+          <Skeleton className="h-9 w-full rounded-md" />
+          <Skeleton className="h-9 w-full rounded-md" />
+          <Skeleton className="h-9 w-full rounded-md" />
+          <Skeleton className="h-9 w-full rounded-md" />
+        </div>
+        <div className="flex-1 min-w-0 p-page-margin lg:p-lg flex flex-col gap-md max-w-3xl">
+          <Skeleton className="h-4 w-24 rounded-sm" />
+          <Skeleton className="h-7 w-56 rounded-sm" />
+          <Skeleton className="h-28 w-full rounded-lg" />
+          <Skeleton className="h-20 w-full rounded-lg" />
+          <Skeleton className="h-20 w-full rounded-lg" />
+        </div>
+      </SkeletonGroup>
     );
   }
 

@@ -6,6 +6,7 @@ import { formatErrorMessage } from "../lib/errorUtils";
 import type { AttendanceStatus, ClassAttendance, ClassSession, DayOfWeek, Subject } from "../types/domain";
 import { useRetainedValue } from "../hooks/useRetainedValue";
 import { AdaptivePanel } from "./AdaptivePanel";
+import { AnimatedNumber } from "./AnimatedNumber";
 
 interface AttendanceHistorySheetProps {
   open: boolean;
@@ -152,19 +153,19 @@ export function AttendanceHistorySheet({
           <div className="bg-surface-subtle border border-outline rounded-md p-sm flex flex-col gap-xxs">
             <span className="font-label text-label-sm text-on-surface-secondary">Presenças</span>
             <span className="font-title text-title-md text-on-surface tabular-nums">
-              {stats.presences}
+              <AnimatedNumber value={stats.presences} />
             </span>
           </div>
           <div className={`border rounded-md p-sm flex flex-col gap-xxs ${statusToneClass}`}>
             <span className="font-label text-label-sm">Faltas</span>
             <span className="font-title text-title-md tabular-nums">
-              {stats.absences}/{stats.maxAbsences}
+              <AnimatedNumber value={stats.absences} />/{stats.maxAbsences}
             </span>
           </div>
           <div className="bg-surface-subtle border border-outline rounded-md p-sm flex flex-col gap-xxs">
             <span className="font-label text-label-sm text-on-surface-secondary">Saldo</span>
             <span className="font-title text-title-md text-on-surface tabular-nums">
-              {stats.remaining} rest.
+              <AnimatedNumber value={stats.remaining} /> rest.
             </span>
           </div>
         </section>
