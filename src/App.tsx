@@ -1648,10 +1648,14 @@ export function App() {
           const created =
             payloads.length === 1 ? "Tema criado" : `${payloads.length} temas criados`;
           if (options?.resolveSourceNote && topicModalState.sourceNote) {
+            // Only clear the flag on the latest copy: the note may have been edited since the
+            // modal opened (e.g. autosave in the Practice editor), so never write the old snapshot.
+            const sourceId = topicModalState.sourceNote.id;
+            const latest = fieldNotes.find((n) => n.id === sourceId) ?? topicModalState.sourceNote;
             await saveFieldNote({
-              ...topicModalState.sourceNote,
+              ...latest,
               researchLater: false,
-              tags: topicModalState.sourceNote.tags.filter((t) => t !== "pesquisar"),
+              tags: latest.tags.filter((t) => t !== "pesquisar"),
             });
             showToast(`${created} com revisões agendadas e dúvida resolvida.`);
           } else {

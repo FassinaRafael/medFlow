@@ -4,6 +4,7 @@ import {
   buildNotePayload,
   draftFromNote,
   isDraftUnchanged,
+  mergeExternalNoteChange,
   parseTags,
   reconcileSubjectForSemester,
   resolveCommitTitle,
@@ -117,5 +118,30 @@ describe("resolveCommitTitle", () => {
       `Anotação de ${formatShortPtDate("2026-12-07")}`,
     );
     expect(resolveCommitTitle("", "", null, "2026-12-07")).toBeNull();
+  });
+});
+
+describe("mergeExternalNoteChange", () => {
+  const base = draftFromNote(note);
+
+  it("adopts outside changes on fields the user did not touch", () => {
+    const draft = { ...base, content: "ECG normal, troponina negativa" };
+    const incoming = { ...note, researchLater: false, tags: ["conduta"] };
+    expect(mergeExternalNoteChange(draft, base, incoming)).toEqual({
+      ...draft,
+      researchLater: false,
+      tagsRaw: "conduta",
+    });
+  });
+
+  it("keeps the user's edit when both sides changed the same field", () => {
+    const draft = { ...base, title: "Dor torácica atípica" };
+    const incoming = { ...note, title: "Outro título" };
+    expect(mergeExternalNoteChange(draft, base, incoming).title).toBe("Dor torácica atípica");
+  });
+
+  it("is a full adoption when there are no local edits", () => {
+    const incoming = { ...note, content: "novo", locationId: null };
+    expect(mergeExternalNoteChange(base, base, incoming)).toEqual(draftFromNote(incoming));
   });
 });
