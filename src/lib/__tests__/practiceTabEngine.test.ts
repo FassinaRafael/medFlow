@@ -8,6 +8,7 @@ import {
   isResearchPending,
   noteDayKey,
   selectDebriefPrompt,
+  practiceForQuickCapture,
   resolveActiveNote,
   selectFeaturedPractice,
 } from "../practiceTabEngine";
@@ -264,6 +265,27 @@ describe("selectDebriefPrompt", () => {
     expect(prompt([morning, afternoon], at19)).toMatchObject({ classSession: afternoon });
     expect(prompt([morning, afternoon], at19, [pmSummary])).toMatchObject({ classSession: morning });
     expect(prompt([morning, afternoon], at19, [], [debriefKey("pm", "2026-12-07")])).toMatchObject({ classSession: morning });
+  });
+});
+
+describe("practiceForQuickCapture", () => {
+  const p = practice("p1", 1, "14:00", "18:00");
+  const featured = (status: "ongoing" | "upcoming" | "ended", isToday = true) => ({
+    classSession: p,
+    dateKey: "2026-12-07",
+    isToday,
+    status,
+  });
+
+  it("uses today's practice while it runs or after it ended", () => {
+    expect(practiceForQuickCapture(featured("ongoing"))).toBe(p);
+    expect(practiceForQuickCapture(featured("ended"))).toBe(p);
+  });
+
+  it("ignores a practice that has not started yet", () => {
+    expect(practiceForQuickCapture(featured("upcoming"))).toBeNull();
+    expect(practiceForQuickCapture(featured("upcoming", false))).toBeNull();
+    expect(practiceForQuickCapture(null)).toBeNull();
   });
 });
 

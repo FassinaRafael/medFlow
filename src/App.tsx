@@ -19,6 +19,7 @@ import type { FieldNotePayload } from "./lib/fieldNoteDraft";
 import {
   debriefKey,
   selectDebriefPrompt,
+  practiceForQuickCapture,
   selectFeaturedPractice,
   type FeaturedPractice,
 } from "./lib/practiceTabEngine";
@@ -602,11 +603,16 @@ export function App() {
   const debriefPrompt = currentSemester?.isArchived
     ? null
     : selectDebriefPrompt(currentClasses, now, effectiveWeekParity, fieldNotes, dismissedDebriefs);
-  const [quickCaptureFocus] = useState<number | undefined>(() =>
+  const [quickCaptureFocus, setQuickCaptureFocus] = useState<number | undefined>(() =>
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("quick") === "1"
       ? Date.now()
       : undefined,
   );
+  // The "Nota rápida" shortcut focuses the field once; leaving Prática drops the request so
+  // coming back later does not pop the keyboard again.
+  useEffect(() => {
+    if (activeTab !== "pratica") setQuickCaptureFocus(undefined);
+  }, [activeTab]);
 
   const currentExams = useMemo(
     () => exams.filter((e) => e.semesterId === currentSemesterId),
@@ -955,7 +961,7 @@ export function App() {
       return false;
     }
     const featured = selectFeaturedPractice(currentClasses, now, effectiveWeekParity);
-    const practiceToday = featured?.isToday ? featured.classSession : null;
+    const practiceToday = practiceForQuickCapture(featured);
     const payload = buildQuickNote(text, isDoubt, {
       dateKey: todayKey,
       semesterId: currentSemesterId,
