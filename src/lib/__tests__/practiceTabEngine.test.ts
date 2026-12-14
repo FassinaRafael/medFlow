@@ -1,0 +1,175 @@
+import { describe, expect, it } from "vitest";
+import {
+  filterPracticeNotes,
+  formatPracticeWhen,
+  groupNotesByPracticeDay,
+  isResearchPending,
+  selectFeaturedPractice,
+} from "../practiceTabEngine";
+import type { ClassSession, DayOfWeek, FieldNote } from "../../types/domain";
+
+function practice(
+  id: string,
+  dayOfWeek: DayOfWeek,
+  startTime: string,
+  endTime: string,
+): ClassSession {
+  return {
+    id,
+    semesterId: "sem-1",
+    subjectId: "sub-a",
+    locationId: "loc-1",
+    dayOfWeek,
+    startTime,
+    endTime,
+    classType: "practice",
+    groupLabel: "G1",
+    frequency: "weekly",
+    roomOrObs: "",
+  };
+}
+
+function note(id: string, createdAt: Date, extra: Partial<FieldNote> = {}): FieldNote {
+  return {
+    id,
+    semesterId: "sem-1",
+    subjectId: null,
+    locationId: "loc-1",
+    title: `Nota ${id}`,
+    content: "",
+    tags: [],
+    researchLater: false,
+    createdAt: createdAt.toISOString(),
+    ...extra,
+  };
+}
+
+// 2026-12-07 is a Monday.
+const monday = (h: number, m = 0): Date => new Date(2026, 11, 7, h, m);
+
+describe("selectFeaturedPractice", () => {
+  const classes = [practice("p1", 1, "14:00", "18:00")];
+
+  it("returns today's practice as ongoing while it runs", () => {
+    expect(selectFeaturedPractice(classes, monday(15), "week_a")).toMatchObject({
+      dateKey: "2026-12-07",
+      isToday: true,
+      status: "ongoing",
+    });
+  });
+
+  it("keeps today's practice after it ended, until midnight", () => {
+    const result = selectFeaturedPractice(classes, monday(19), "week_a");
+    expect(result?.classSession.id).toBe("p1");
+    expect(result).toMatchObject({ isToday: true, status: "ended" });
+  });
+
+  it("prefers a later practice today over one that ended", () => {
+    const two = [...classes, practice("p2", 1, "20:00", "22:00")];
+    expect(selectFeaturedPractice(two, monday(19), "week_a")).toMatchObject({
+      classSession: { id: "p2" },
+      status: "upcoming",
+      isToday: true,
+    });
+  });
+
+  it("is upcoming before it starts", () => {
+    expect(selectFeaturedPractice(classes, monday(9), "week_a")?.status).toBe("upcoming");
+  });
+
+  it("falls back to the next weekday practice on weekends", () => {
+    const saturday = new Date(2026, 11, 12, 10, 0);
+    expect(selectFeaturedPractice(classes, saturday, "week_a")).toMatchObject({
+      dateKey: "2026-12-14",
+      isToday: false,
+      status: "upcoming",
+    });
+  });
+
+  it("returns null without practice classes", () => {
+    expect(selectFeaturedPractice([], monday(10), "week_a")).toBeNull();
+  });
+});
+
+describe("formatPracticeWhen", () => {
+  const p = practice("p1", 1, "14:00", "18:00");
+
+  it("describes each status", () => {
+    expect(
+      formatPracticeWhen({ classSession: p, dateKey: "2026-12-07", isToday: true, status: "ongoing" }, monday(15)),
+    ).toBe("Agora · até 18:00");
+    expect(
+      formatPracticeWhen({ classSession: p, dateKey: "2026-12-07", isToday: true, status: "upcoming" }, monday(9)),
+    ).toBe("Hoje · 14:00–18:00");
+    expect(
+      formatPracticeWhen({ classSession: p, dateKey: "2026-12-07", isToday: true, status: "ended" }, monday(19)),
+    ).toBe("Hoje, encerrada");
+    expect(
+      formatPracticeWhen({ classSession: p, dateKey: "2026-12-08", isToday: false, status: "upcoming" }, monday(19)),
+    ).toBe("Amanhã · 14:00–18:00");
+    expect(
+      formatPracticeWhen({ classSession: p, dateKey: "2026-12-11", isToday: false, status: "upcoming" }, monday(19)),
+    ).toBe("Sex, 11 Dez · 14:00–18:00");
+  });
+});
+
+describe("groupNotesByPracticeDay", () => {
+  const names = new Map([["loc-1", "Hospital X"]]);
+
+  it("groups by local day and location, newest first", () => {
+    const groups = groupNotesByPracticeDay(
+      [
+        note("a", monday(9)),
+        note("b", monday(17)),
+        note("c", new Date(2026, 11, 4, 10, 0)),
+      ],
+      names,
+    );
+    expect(groups.map((g) => g.label)).toEqual([
+      "Seg, 07 Dez · Hospital X · 2 notas",
+      "Sex, 04 Dez · Hospital X · 1 nota",
+    ]);
+    expect(groups[0].notes.map((n) => n.id)).toEqual(["b", "a"]);
+  });
+
+  it("uses the local day for late-night notes", () => {
+    const [group] = groupNotesByPracticeDay([note("late", monday(23, 30))], names);
+    expect(group.dateKey).toBe("2026-12-07");
+  });
+
+  it("labels missing or deleted locations as Sem local", () => {
+    const groups = groupNotesByPracticeDay(
+      [note("x", monday(9), { locationId: "gone" }), note("y", monday(10), { locationId: null })],
+      names,
+    );
+    expect(groups).toHaveLength(1);
+    expect(groups[0].label).toBe("Seg, 07 Dez · Sem local · 2 notas");
+  });
+});
+
+describe("filterPracticeNotes", () => {
+  const names = new Map([
+    ["loc-1", "Hospital X"],
+    ["loc-2", "UBS Centro"],
+  ]);
+  const notes = [
+    note("a", monday(9), { title: "Asma", tags: ["conduta"] }),
+    note("b", monday(10), { locationId: "loc-2", semesterId: "sem-2" }),
+  ];
+
+  it("filters by semester, location and query, newest first", () => {
+    expect(filterPracticeNotes(notes, { semesterId: "all", locationId: "all", query: "" }).map((n) => n.id)).toEqual(["b", "a"]);
+    expect(filterPracticeNotes(notes, { semesterId: "sem-1", locationId: "all", query: "" }, names).map((n) => n.id)).toEqual(["a"]);
+    expect(filterPracticeNotes(notes, { semesterId: "all", locationId: "loc-2", query: "" }, names).map((n) => n.id)).toEqual(["b"]);
+    expect(filterPracticeNotes(notes, { semesterId: "all", locationId: "all", query: "ubs" }, names).map((n) => n.id)).toEqual(["b"]);
+    expect(filterPracticeNotes(notes, { semesterId: "all", locationId: "all", query: "CONDUTA" }, names).map((n) => n.id)).toEqual(["a"]);
+  });
+});
+
+describe("isResearchPending", () => {
+  it("accepts the flag or the tag", () => {
+    expect(isResearchPending(note("a", monday(9), { researchLater: true }))).toBe(true);
+    expect(isResearchPending(note("b", monday(9), { tags: ["pesquisar"] }))).toBe(true);
+    expect(isResearchPending(note("c", monday(9)))).toBe(false);
+  });
+});
