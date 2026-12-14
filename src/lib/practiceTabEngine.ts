@@ -17,10 +17,14 @@ export interface FeaturedPractice {
   status: "upcoming" | "ongoing" | "ended";
 }
 
+export type PracticeQueueTab = "all" | "research" | "to_complete";
+export type PracticeCardLayout = "active" | "debrief" | "ended";
+
 export interface PracticeNoteFilters {
   semesterId: string | "all";
   locationId: string | "all";
   query: string;
+  tab?: PracticeQueueTab;
 }
 
 export interface PracticeDayGroup {
@@ -104,16 +108,45 @@ function byNewest(a: FieldNote, b: FieldNote): number {
   return b.createdAt.localeCompare(a.createdAt);
 }
 
+export function resolvePracticeCardLayout(
+  featured: Pick<FeaturedPractice, "status">,
+  debriefPending: boolean,
+): PracticeCardLayout {
+  if (featured.status === "ended") {
+    return debriefPending ? "debrief" : "ended";
+  }
+  return "active";
+}
+
+export function computePracticeTabCounts(
+  notes: ReadonlyArray<FieldNote>,
+  semesterId: string | "all",
+): { all: number; research: number; toComplete: number } {
+  let all = 0;
+  let research = 0;
+  let toComplete = 0;
+  for (const note of notes) {
+    if (semesterId !== "all" && note.semesterId !== semesterId) continue;
+    all += 1;
+    if (isResearchPending(note)) research += 1;
+    if (isNeedsReview(note)) toComplete += 1;
+  }
+  return { all, research, toComplete };
+}
+
 export function filterPracticeNotes(
   notes: FieldNote[],
   filters: PracticeNoteFilters,
   locationNames: Map<string, string> = new Map(),
 ): FieldNote[] {
   const q = filters.query.trim().toLowerCase();
+  const tab = filters.tab ?? "all";
   return notes
     .filter((note) => {
       if (filters.semesterId !== "all" && note.semesterId !== filters.semesterId) return false;
       if (filters.locationId !== "all" && note.locationId !== filters.locationId) return false;
+      if (tab === "research" && !isResearchPending(note)) return false;
+      if (tab === "to_complete" && !isNeedsReview(note)) return false;
       if (!q) return true;
       const locName = (note.locationId ? locationNames.get(note.locationId) : "") ?? "";
       return (

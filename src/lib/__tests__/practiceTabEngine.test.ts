@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  computePracticeTabCounts,
   filterPracticeNotes,
   formatPracticeWhen,
   groupNotesByPracticeDay,
@@ -7,6 +8,7 @@ import {
   isNeedsReview,
   isResearchPending,
   noteDayKey,
+  resolvePracticeCardLayout,
   selectDebriefPrompt,
   practiceForQuickCapture,
   resolveActiveNote,
@@ -293,5 +295,45 @@ describe("isNeedsReview", () => {
   it("reads the optional flag", () => {
     expect(isNeedsReview(note("a", monday(9), { needsReview: true }))).toBe(true);
     expect(isNeedsReview(note("b", monday(9)))).toBe(false);
+  });
+});
+
+describe("Practice queue tabs and card layout", () => {
+  it("filters notes by queue tab and computes counts per semester", () => {
+    const notes = [
+      note("n1", monday(9), { researchLater: true, tags: ["pesquisar"] }),
+      note("n2", monday(10), { needsReview: true }),
+      note("n3", monday(11)),
+      note("other-sem", monday(12), { semesterId: "sem-2", researchLater: true, needsReview: true }),
+    ];
+
+    expect(computePracticeTabCounts(notes, "sem-1")).toEqual({
+      all: 3,
+      research: 1,
+      toComplete: 1,
+    });
+    expect(computePracticeTabCounts(notes, "all")).toEqual({
+      all: 4,
+      research: 2,
+      toComplete: 2,
+    });
+
+    expect(
+      filterPracticeNotes(notes, { semesterId: "sem-1", locationId: "all", query: "", tab: "research" }).map(
+        (n) => n.id,
+      ),
+    ).toEqual(["n1"]);
+    expect(
+      filterPracticeNotes(notes, { semesterId: "sem-1", locationId: "all", query: "", tab: "to_complete" }).map(
+        (n) => n.id,
+      ),
+    ).toEqual(["n2"]);
+  });
+
+  it("picks the compact session card layout from status and debriefPending", () => {
+    expect(resolvePracticeCardLayout({ status: "upcoming" }, false)).toBe("active");
+    expect(resolvePracticeCardLayout({ status: "ongoing" }, true)).toBe("active");
+    expect(resolvePracticeCardLayout({ status: "ended" }, true)).toBe("debrief");
+    expect(resolvePracticeCardLayout({ status: "ended" }, false)).toBe("ended");
   });
 });

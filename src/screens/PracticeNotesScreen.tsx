@@ -6,7 +6,6 @@ import type { FieldNoteDefaultContext } from "../components/FieldNoteModal";
 import { PracticeNoteCard } from "../components/practice/PracticeNoteCard";
 import { PracticeNoteEditor } from "../components/practice/PracticeNoteEditor";
 import { PracticeSessionCard } from "../components/practice/PracticeSessionCard";
-import { NoteQueue } from "../components/practice/NoteQueue";
 import { QuickCaptureBar } from "../components/practice/QuickCaptureBar";
 import { SearchHint } from "../components/SearchHint";
 import { useDismissable } from "../hooks/useDismissable";
@@ -14,12 +13,12 @@ import { toDateKey } from "../lib/dateUtils";
 import type { FieldNotePayload } from "../lib/fieldNoteDraft";
 import { EASE_CLINICAL } from "../lib/motion";
 import {
+  computePracticeTabCounts,
   filterPracticeNotes,
   groupNotesByPracticeDay,
-  isNeedsReview,
-  isResearchPending,
   resolveActiveNote,
   selectFeaturedPractice,
+  type PracticeQueueTab,
 } from "../lib/practiceTabEngine";
 import type {
   ChecklistState,
@@ -120,6 +119,7 @@ export function PracticeNotesScreen({
   const semesterMenuRef = useDismissable<HTMLDivElement>(semesterMenuOpen, closeSemesterMenu);
   const [searchQuery, setSearchQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState<string>("all");
+  const [queueTab, setQueueTab] = useState<PracticeQueueTab>("all");
   const [actionError, setActionError] = useState<string | null>(null);
   const [selection, setSelection] = useState<EditorSelection>({ key: "none", noteId: null, draft: null });
   // A note just created from a draft, until the live query includes it.
@@ -144,23 +144,27 @@ export function PracticeNotesScreen({
       ? "Todos os períodos"
       : semesterMap.get(selectedSemesterId)?.shortName ?? "Períodos";
 
+  const tabCounts = computePracticeTabCounts(notes, selectedSemesterId);
   const filteredNotes = filterPracticeNotes(
     notes,
-    { semesterId: selectedSemesterId, locationId: locationFilter, query: searchQuery },
+    { semesterId: selectedSemesterId, locationId: locationFilter, query: searchQuery, tab: queueTab },
     locationNames,
   );
-  const hasFilters = locationFilter !== "all" || searchQuery.trim().length > 0;
+  const hasFilters = locationFilter !== "all" || searchQuery.trim().length > 0 || queueTab !== "all";
   const dayGroups = groupNotesByPracticeDay(filteredNotes, locationNames);
-  const researchNotes = filterPracticeNotes(
-    notes,
-    { semesterId: selectedSemesterId, locationId: "all", query: "" },
-    locationNames,
-  ).filter(isResearchPending);
-  const toCompleteNotes = filterPracticeNotes(
-    notes,
-    { semesterId: selectedSemesterId, locationId: "all", query: "" },
-    locationNames,
-  ).filter(isNeedsReview);
+
+  const queueTabs: Array<{
+    id: PracticeQueueTab;
+    label: string;
+    count: number;
+    tone?: "warning" | "primary";
+  }> = [
+    { id: "all", label: "Todas", count: tabCounts.all },
+    { id: "research", label: "A pesquisar", count: tabCounts.research, tone: "warning" },
+    ...(tabCounts.toComplete > 0 || queueTab === "to_complete"
+      ? [{ id: "to_complete" as const, label: "Para completar", count: tabCounts.toComplete, tone: "primary" as const }]
+      : []),
+  ];
 
   const featured = selectFeaturedPractice(classes, now, weekParity);
   const featuredLocation = featured?.classSession.locationId
@@ -222,6 +226,7 @@ export function PracticeNotesScreen({
   const clearFilters = (): void => {
     setLocationFilter("all");
     setSearchQuery("");
+    setQueueTab("all");
   };
 
   const locationPills: Array<{ id: string; label: string }> = [
@@ -333,7 +338,9 @@ export function PracticeNotesScreen({
           ) : (
             <>
               {onQuickCapture ? (
-                <QuickCaptureBar onCapture={onQuickCapture} focusRequest={quickCaptureFocus} />
+                <div className="lg:hidden">
+                  <QuickCaptureBar onCapture={onQuickCapture} focusRequest={quickCaptureFocus} />
+                </div>
               ) : null}
 
               {onOpenSearch ? <SearchHint itemCount={notes.length} /> : null}
@@ -368,48 +375,89 @@ export function PracticeNotesScreen({
                 />
               ) : null}
 
-              <NoteQueue
-                id="queue-to-complete"
-                title="Para completar"
-                hint="anotações rápidas"
-                tone="primary"
-                notes={toCompleteNotes}
-                onOpen={selectNote}
-              />
+              <div
+                role="tablist"
+                aria-label="Filtrar anotações por fila"
+                className="flex items-center gap-xs p-xs bg-surface-subtle border border-outline rounded-md"
+              >
+                {queueTabs.map((tab) => {
+                  const selected = queueTab === tab.id;
+                  const showCount = tab.id === "all" ? tab.count > 0 : tab.count > 0;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => setQueueTab(tab.id)}
+                      className={`relative isolate flex-1 min-w-0 inline-flex items-center justify-center gap-xs px-sm py-1.5 min-h-[36px] rounded-sm font-label text-label-sm transition-colors duration-120 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                        selected
+                          ? "text-on-surface"
+                          : "text-on-surface-secondary hover:text-on-surface"
+                      }`}
+                    >
+                      {selected ? (
+                        <SlidingPill
+                          layoutId="practice-queue-tab"
+                          className="inset-0 -z-10 rounded-sm bg-surface-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                        />
+                      ) : null}
+                      <span className="truncate">{tab.label}</span>
+                      {showCount ? (
+                        <span
+                          className={`tabular-nums ${
+                            tab.tone === "warning"
+                              ? "text-warning"
+                              : tab.tone === "primary"
+                                ? "text-primary"
+                                : "text-on-surface-muted"
+                          }`}
+                        >
+                          {tab.count}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
 
-              <NoteQueue
-                id="queue-research"
-                title="A pesquisar"
-                hint="vira tema com revisões"
-                notes={researchNotes}
-                onOpen={selectNote}
-                action={
-                  onConvertNoteToTopic
-                    ? { label: "Virar tema", ariaPrefix: "Virar tema de estudo", onClick: onConvertNoteToTopic }
-                    : undefined
-                }
-              />
+              <div className="flex items-center gap-xs">
+                <div className="flex-1 min-w-0 bg-surface-card border border-outline rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] px-md py-sm flex items-center gap-sm focus-within:border-primary">
+                  <Search className="w-4 h-4 text-on-surface-secondary shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <label htmlFor="search-notes" className="sr-only">
+                    Buscar caso, conduta ou local
+                  </label>
+                  <input
+                    id="search-notes"
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Buscar caso, conduta ou local..."
+                    className="w-full border-0 bg-transparent p-0 font-body text-body-md text-on-surface placeholder:text-on-surface-muted focus:ring-0 focus:outline-none"
+                  />
+                </div>
 
-              <div className="bg-surface-card border border-outline rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] px-md py-sm flex items-center gap-sm focus-within:border-primary">
-                <Search className="w-4 h-4 text-on-surface-secondary shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                <label htmlFor="search-notes" className="sr-only">
-                  Buscar caso, conduta ou local
-                </label>
-                <input
-                  id="search-notes"
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar caso, conduta ou local..."
-                  className="w-full border-0 bg-transparent p-0 font-body text-body-md text-on-surface placeholder:text-on-surface-muted focus:ring-0 focus:outline-none"
-                />
+                {locations.length > 0 ? (
+                  <select
+                    aria-label="Filtrar por local de prática"
+                    value={locationFilter}
+                    onChange={(e) => setLocationFilter(e.target.value)}
+                    className="hidden lg:block shrink-0 max-w-[140px] bg-surface-card border border-outline rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] px-sm py-sm font-label text-label-sm text-on-surface-secondary focus:border-primary focus:outline-none"
+                  >
+                    {locationPills.map((pill) => (
+                      <option key={pill.id} value={pill.id}>
+                        {pill.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
               </div>
 
               {locations.length > 0 ? (
                 <div
                   role="group"
                   aria-label="Filtrar por local de prática"
-                  className="flex items-center gap-sm overflow-x-auto pb-xs -mx-page-margin px-page-margin no-scrollbar lg:flex-wrap lg:overflow-visible lg:mx-0 lg:px-0 lg:pb-0 lg:gap-xs"
+                  className="lg:hidden flex items-center gap-sm overflow-x-auto pb-xs -mx-page-margin px-page-margin no-scrollbar"
                 >
                   {locationPills.map((pill) => {
                     const active = locationFilter === pill.id;
@@ -440,14 +488,20 @@ export function PracticeNotesScreen({
                   hasFilters ? (
                     <div className="bg-surface-card border border-outline rounded-lg p-page-margin flex flex-col gap-sm">
                       <p className="font-body text-body-md text-on-surface-secondary">
-                        Nenhuma anotação com esses filtros.
+                        {queueTab === "research" && !searchQuery.trim() && locationFilter === "all"
+                          ? "Nenhuma dúvida marcada para pesquisar."
+                          : queueTab === "to_complete" && !searchQuery.trim() && locationFilter === "all"
+                            ? "Nenhuma anotação pendente para completar."
+                            : "Nenhuma anotação com esses filtros."}
                       </p>
                       <button
                         type="button"
                         onClick={clearFilters}
                         className="self-start font-label text-label-md text-primary"
                       >
-                        Limpar filtros
+                        {queueTab !== "all" && !searchQuery.trim() && locationFilter === "all"
+                          ? "Ver todas"
+                          : "Limpar filtros"}
                       </button>
                     </div>
                   ) : (
@@ -483,6 +537,11 @@ export function PracticeNotesScreen({
                           showMeta={false}
                           selected={activeNote?.id === note.id}
                           onSelect={() => selectNote(note)}
+                          onConvertToTopic={
+                            queueTab === "research" && onConvertNoteToTopic
+                              ? () => onConvertNoteToTopic(note)
+                              : undefined
+                          }
                         />
                       ))}
                     </div>
