@@ -121,6 +121,15 @@ const fieldNoteSchema: z.ZodType<FieldNote> = z.object({
   tags: z.array(z.string()),
   researchLater: z.boolean(),
   createdAt: z.string(),
+  practiceDate: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
+  needsReview: z
+    .boolean()
+    .optional()
+    .transform((v) => v ?? false),
 });
 
 const freeWindowBlockSchema: z.ZodType<FreeWindowBlock> = z.object({

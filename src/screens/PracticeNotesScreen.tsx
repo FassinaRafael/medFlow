@@ -6,7 +6,8 @@ import type { FieldNoteDefaultContext } from "../components/FieldNoteModal";
 import { PracticeNoteCard } from "../components/practice/PracticeNoteCard";
 import { PracticeNoteEditor } from "../components/practice/PracticeNoteEditor";
 import { PracticeSessionCard } from "../components/practice/PracticeSessionCard";
-import { ResearchInbox } from "../components/practice/ResearchInbox";
+import { NoteQueue } from "../components/practice/NoteQueue";
+import { QuickCaptureBar } from "../components/practice/QuickCaptureBar";
 import { useDismissable } from "../hooks/useDismissable";
 import { toDateKey } from "../lib/dateUtils";
 import type { FieldNotePayload } from "../lib/fieldNoteDraft";
@@ -14,6 +15,7 @@ import { EASE_CLINICAL } from "../lib/motion";
 import {
   filterPracticeNotes,
   groupNotesByPracticeDay,
+  isNeedsReview,
   isResearchPending,
   resolveActiveNote,
   selectFeaturedPractice,
@@ -53,7 +55,14 @@ interface PracticeNotesScreenProps {
   isReadOnly?: boolean;
   onToggleChecklistItem?: (classId: string, dateKey: string, item: string) => void;
   /** Mobile: open the note modal prefilled with the class context. */
-  onCreateNoteForClass?: (cls: ClassSession) => void;
+  onCreateNoteForClass?: (cls: ClassSession, dateKey: string) => void;
+  /** Today's practice ended and wasn't registered yet. */
+  debriefPending?: boolean;
+  onStartDebrief?: () => void;
+  onDismissDebrief?: () => void;
+  onQuickCapture?: (text: string, isDoubt: boolean) => Promise<boolean>;
+  /** Nonce from the "Nota rápida" shortcut: focuses the quick capture field. */
+  quickCaptureFocus?: number;
 }
 
 /** What the desktop editor pane shows. `key` only changes when the user moves to another note. */
@@ -88,6 +97,11 @@ export function PracticeNotesScreen({
   isReadOnly = false,
   onToggleChecklistItem,
   onCreateNoteForClass,
+  debriefPending = false,
+  onStartDebrief,
+  onDismissDebrief,
+  onQuickCapture,
+  quickCaptureFocus,
 }: PracticeNotesScreenProps) {
   const [selectedSemesterId, setSelectedSemesterId] = useState<string>(() =>
     semesters.some((s) => s.id === activeSemesterId) ? activeSemesterId : "all",
@@ -139,6 +153,11 @@ export function PracticeNotesScreen({
     { semesterId: selectedSemesterId, locationId: "all", query: "" },
     locationNames,
   ).filter(isResearchPending);
+  const toCompleteNotes = filterPracticeNotes(
+    notes,
+    { semesterId: selectedSemesterId, locationId: "all", query: "" },
+    locationNames,
+  ).filter(isNeedsReview);
 
   const featured = selectFeaturedPractice(classes, now, weekParity);
   const featuredLocation = featured?.classSession.locationId
@@ -297,6 +316,10 @@ export function PracticeNotesScreen({
             </section>
           ) : (
             <>
+              {onQuickCapture ? (
+                <QuickCaptureBar onCapture={onQuickCapture} focusRequest={quickCaptureFocus} />
+              ) : null}
+
               {featured ? (
                 <PracticeSessionCard
                   featured={featured}
@@ -311,22 +334,42 @@ export function PracticeNotesScreen({
                   onAnnotate={() => {
                     const cls = featured.classSession;
                     if (!isDesktop() && onCreateNoteForClass) {
-                      onCreateNoteForClass(cls);
+                      onCreateNoteForClass(cls, featured.dateKey);
                       return;
                     }
                     startNote({
                       semesterId: cls.semesterId,
                       subjectId: cls.subjectId,
                       locationId: cls.locationId,
+                      practiceDate: featured.dateKey,
                     });
                   }}
+                  debriefPending={debriefPending}
+                  onDebrief={onStartDebrief}
+                  onDismissDebrief={onDismissDebrief}
                 />
               ) : null}
 
-              <ResearchInbox
+              <NoteQueue
+                id="queue-to-complete"
+                title="Para completar"
+                hint="anotações rápidas"
+                tone="primary"
+                notes={toCompleteNotes}
+                onOpen={selectNote}
+              />
+
+              <NoteQueue
+                id="queue-research"
+                title="A pesquisar"
+                hint="vira tema com revisões"
                 notes={researchNotes}
                 onOpen={selectNote}
-                onConvert={onConvertNoteToTopic}
+                action={
+                  onConvertNoteToTopic
+                    ? { label: "Virar tema", ariaPrefix: "Virar tema de estudo", onClick: onConvertNoteToTopic }
+                    : undefined
+                }
               />
 
               <div className="bg-surface-card border border-outline rounded-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] px-md py-sm flex items-center gap-sm focus-within:border-primary">
@@ -449,7 +492,7 @@ export function PracticeNotesScreen({
               note={activeNote}
               draftContext={selection.draft}
               fallbackSemesterId={activeSemesterId || semesters[0]?.id || ""}
-              todayKey={toDateKey(new Date())}
+              todayKey={toDateKey(now)}
               semesters={semesters}
               locations={locations}
               subjects={subjects}

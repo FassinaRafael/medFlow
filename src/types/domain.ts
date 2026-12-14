@@ -109,6 +109,10 @@ export interface FieldNote {
   tags: string[];
   researchLater: boolean;
   createdAt: string; // ISO string
+  /** Day of the practice the note is about (YYYY-MM-DD); null/absent → use createdAt. */
+  practiceDate?: string | null;
+  /** Quick capture not yet completed ("Para completar"); absent → false. */
+  needsReview?: boolean;
 }
 
 export interface FreeWindowBlock {
@@ -253,6 +257,16 @@ export const fieldNoteInputSchema = z.object({
   content: z.string().trim().default(""),
   tags: z.array(z.string().trim().min(1)).default([]),
   researchLater: z.boolean().default(false),
+  practiceDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
+  needsReview: z
+    .boolean()
+    .optional()
+    .transform((v) => v ?? false),
 });
 
 export const freeWindowBlockInputSchema = z

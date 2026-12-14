@@ -121,9 +121,59 @@ export function filterPracticeNotes(
     .sort(byNewest);
 }
 
-function noteDateKey(note: FieldNote): string {
+/** Day a note belongs to in the diary: its practice day, else the local day it was written. */
+export function noteDayKey(note: FieldNote): string {
+  if (note.practiceDate) return note.practiceDate;
   const parsed = new Date(note.createdAt);
   return Number.isNaN(parsed.getTime()) ? note.createdAt.slice(0, 10) : toDateKey(parsed);
+}
+
+export function isNeedsReview(note: FieldNote): boolean {
+  return note.needsReview === true;
+}
+
+export function debriefKey(classId: string, dateKey: string): string {
+  return `${classId}:${dateKey}`;
+}
+
+/** Tag of the summary note a debrief creates ("O que eu vi" / "O que eu fiz"). */
+export const DEBRIEF_SUMMARY_TAG = "pratica";
+
+/**
+ * Practice to invite a debrief for: the latest of today's ended practices that the user did not
+ * dismiss (saving a debrief also dismisses it) and that has no summary note yet (same day,
+ * location and subject). Independent of the featured practice, so a morning practice is still
+ * offered while the afternoon one is ahead.
+ * Quick captures taken in a break don't count.
+ */
+export function selectDebriefPrompt(
+  classes: ClassSession[],
+  now: Date,
+  weekParity: WeekParity,
+  notes: FieldNote[],
+  dismissed: string[],
+): FeaturedPractice | null {
+  const isoWeekday = getIsoWeekday(now);
+  if (isoWeekday > 5) return null;
+  const todayKey = toDateKey(now);
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const practices = classes.filter((c) => c.classType === "practice");
+  // Latest ended first, so the practice just finished is offered before an earlier one.
+  const ended = getClassesForDay(practices, isoWeekday as DayOfWeek, weekParity)
+    .filter((c) => timeToMinutes(c.endTime) <= minutes)
+    .sort((a, b) => timeToMinutes(b.endTime) - timeToMinutes(a.endTime));
+  const pending = ended.find(
+    (c) =>
+      !dismissed.includes(debriefKey(c.id, todayKey)) &&
+      !notes.some(
+        (n) =>
+          n.practiceDate === todayKey &&
+          n.locationId === c.locationId &&
+          n.subjectId === c.subjectId &&
+          n.tags.includes(DEBRIEF_SUMMARY_TAG),
+      ),
+  );
+  return pending ? { classSession: pending, dateKey: todayKey, isToday: true, status: "ended" } : null;
 }
 
 export function groupNotesByPracticeDay(
@@ -132,7 +182,7 @@ export function groupNotesByPracticeDay(
 ): PracticeDayGroup[] {
   const groups = new Map<string, PracticeDayGroup>();
   for (const note of notes) {
-    const dateKey = noteDateKey(note);
+    const dateKey = noteDayKey(note);
     const locationName = note.locationId ? locationNames.get(note.locationId) : undefined;
     const locationId = locationName ? note.locationId : null;
     const key = `${dateKey}|${locationId ?? "none"}`;

@@ -6,6 +6,7 @@ import { ModalSheet } from "./ModalSheet";
 import { PatientPrivacyHint } from "./PatientPrivacyHint";
 import { focusTextareaAt, NoteTemplatePicker } from "./NoteTemplatePicker";
 import { insertNoteTemplate } from "../lib/noteTemplates";
+import { noteDayKey } from "../lib/practiceTabEngine";
 import { parseTags, reconcileSubjectForSemester } from "../lib/fieldNoteDraft";
 
 export interface FieldNoteDefaultContext {
@@ -13,10 +14,14 @@ export interface FieldNoteDefaultContext {
   subjectId?: string | null;
   locationId?: string | null;
   title?: string;
+  /** Day of the practice the note is about (YYYY-MM-DD). */
+  practiceDate?: string;
 }
 
 interface FieldNoteModalProps {
   open: boolean;
+  /** Today (YYYY-MM-DD): default practice day of a new note. */
+  todayKey: string;
   initialNote: FieldNote | null;
   defaultContext?: FieldNoteDefaultContext | null;
   activeSemesterId: string;
@@ -33,6 +38,7 @@ interface FieldNoteModalProps {
 
 export function FieldNoteModal({
   open,
+  todayKey,
   initialNote,
   defaultContext = null,
   activeSemesterId,
@@ -52,9 +58,13 @@ export function FieldNoteModal({
   const contentRef = useRef<HTMLTextAreaElement | null>(null);
   const [tagsRaw, setTagsRaw] = useState("");
   const [researchLater, setResearchLater] = useState(false);
+  const [practiceDate, setPracticeDate] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Read through a ref: a midnight tick must not reset a note being typed.
+  const todayKeyRef = useRef(todayKey);
+  todayKeyRef.current = todayKey;
 
   useEffect(() => {
     if (!open) return;
@@ -66,6 +76,7 @@ export function FieldNoteModal({
       setContent(initialNote.content);
       setTagsRaw(initialNote.tags.join(", "));
       setResearchLater(initialNote.researchLater);
+      setPracticeDate(noteDayKey(initialNote));
     } else {
       setSemesterId(defaultContext?.semesterId || activeSemesterId);
       setLocationId(
@@ -78,6 +89,7 @@ export function FieldNoteModal({
       setContent("");
       setTagsRaw("");
       setResearchLater(false);
+      setPracticeDate(defaultContext?.practiceDate ?? todayKeyRef.current);
     }
     setError(null);
     setConfirmDelete(false);
@@ -105,6 +117,9 @@ export function FieldNoteModal({
         content: content.trim(),
         tags: parsedTags,
         researchLater,
+        practiceDate: practiceDate || null,
+        // Saving from the full form completes a quick capture.
+        needsReview: false,
       });
       onClose();
     } catch (err) {
@@ -197,6 +212,20 @@ export function FieldNoteModal({
               ))}
             </select>
           </div>
+        </div>
+
+        <div className="flex flex-col gap-xs">
+          <label htmlFor="note-practice-date" className="font-label text-label-md text-on-surface">
+            Dia da prática
+          </label>
+          <input
+            id="note-practice-date"
+            type="date"
+            value={practiceDate}
+            max={todayKey}
+            onChange={(e) => setPracticeDate(e.target.value)}
+            className="w-full px-md py-sm bg-surface-card border border-outline rounded-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+          />
         </div>
 
         <div className="flex flex-col gap-xs">

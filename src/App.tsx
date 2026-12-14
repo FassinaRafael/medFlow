@@ -11,6 +11,17 @@ import { ClassFormModal } from "./components/ClassFormModal";
 import { ExamModal } from "./components/ExamModal";
 import { ExamPrepSheet } from "./components/ExamPrepSheet";
 import { FieldNoteModal, type FieldNoteDefaultContext } from "./components/FieldNoteModal";
+import { PracticeDebriefSheet } from "./components/practice/PracticeDebriefSheet";
+import { PracticeDebriefPrompt } from "./components/today/PracticeDebriefPrompt";
+import { buildQuickNote } from "./lib/debriefEngine";
+import { dismissDebrief, readDismissedDebriefs } from "./lib/debriefPrefs";
+import type { FieldNotePayload } from "./lib/fieldNoteDraft";
+import {
+  debriefKey,
+  selectDebriefPrompt,
+  selectFeaturedPractice,
+  type FeaturedPractice,
+} from "./lib/practiceTabEngine";
 import { FreeWindowPlannerSheet } from "./components/FreeWindowPlannerSheet";
 import { LocationModal } from "./components/LocationModal";
 import { OnboardingTourModal } from "./components/OnboardingTourModal";
@@ -49,6 +60,7 @@ import {
   saveClassSession,
   saveExam,
   saveFieldNote,
+  saveFieldNotes,
   saveFreeWindowBlock,
   saveFreeWindowBlocksBatch,
   savePracticeLocation,
@@ -582,6 +594,20 @@ export function App() {
     () => classes.filter((c) => c.semesterId === currentSemesterId),
     [classes, currentSemesterId],
   );
+  // Post-practice debrief: invite once today's practice ended (device-local dismissals).
+  const [dismissedDebriefs, setDismissedDebriefs] = useState<string[]>(() =>
+    readDismissedDebriefs(toDateKey(new Date())),
+  );
+  const [debriefTarget, setDebriefTarget] = useState<FeaturedPractice | null>(null);
+  const debriefPrompt = currentSemester?.isArchived
+    ? null
+    : selectDebriefPrompt(currentClasses, now, effectiveWeekParity, fieldNotes, dismissedDebriefs);
+  const [quickCaptureFocus] = useState<number | undefined>(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("quick") === "1"
+      ? Date.now()
+      : undefined,
+  );
+
   const currentExams = useMemo(
     () => exams.filter((e) => e.semesterId === currentSemesterId),
     [exams, currentSemesterId],
@@ -884,7 +910,7 @@ export function App() {
     }
   };
 
-  const openFieldNoteForClass = (cls: ClassSession): void => {
+  const openFieldNoteForClass = (cls: ClassSession, dateKey?: string): void => {
     setNoteModalState({
       open: true,
       note: null,
@@ -892,8 +918,59 @@ export function App() {
         semesterId: cls.semesterId,
         subjectId: cls.subjectId,
         locationId: cls.locationId,
+        practiceDate: dateKey ?? todayKey,
       },
     });
+  };
+
+  const handleDismissDebrief = (target: FeaturedPractice): void => {
+    setDismissedDebriefs(
+      dismissDebrief(debriefKey(target.classSession.id, target.dateKey), todayKey),
+    );
+  };
+
+  const handleSaveDebrief = async (
+    payloads: FieldNotePayload[],
+    target: FeaturedPractice,
+  ): Promise<void> => {
+    // All or nothing, so a retry after a failure never duplicates the summary.
+    await saveFieldNotes(payloads);
+    handleDismissDebrief(target);
+    const doubts = payloads.filter((p) => p.researchLater).length;
+    const summary = payloads.length - doubts;
+    const parts = [
+      summary > 0 ? "1 nota" : null,
+      doubts > 0 ? `${doubts} ${doubts === 1 ? "dúvida" : "dúvidas"} para pesquisar` : null,
+    ].filter(Boolean);
+    showToast(`Registro salvo: ${parts.join(" e ")}.`);
+  };
+
+  const handleQuickCapture = async (text: string, isDoubt: boolean): Promise<boolean> => {
+    if (!currentSemesterId) {
+      showToast("Crie um período antes de anotar.", "error");
+      return false;
+    }
+    if (currentSemester?.isArchived) {
+      showToast("Período arquivado: escolha o período atual para anotar.", "error");
+      return false;
+    }
+    const featured = selectFeaturedPractice(currentClasses, now, effectiveWeekParity);
+    const practiceToday = featured?.isToday ? featured.classSession : null;
+    const payload = buildQuickNote(text, isDoubt, {
+      dateKey: todayKey,
+      semesterId: currentSemesterId,
+      subjectId: practiceToday?.subjectId ?? null,
+      locationId: practiceToday?.locationId ?? null,
+    });
+    if (!payload) return false;
+    try {
+      await saveFieldNote(payload);
+      showToast(isDoubt ? "Salvo em A pesquisar." : "Salvo em Para completar.");
+      return true;
+    } catch (err) {
+      showToast(formatErrorMessage(err, "Erro ao salvar anotação."), "error");
+      return false;
+    }
   };
 
   const handleSignedOut = async (): Promise<void> => {
@@ -1080,6 +1157,7 @@ export function App() {
           }
         }}
         pendingReviewsCount={pendingReviewsCount}
+        practiceAttention={debriefPrompt !== null}
       />
 
       <div className="flex-1 min-w-0 w-full max-w-[560px] mx-auto lg:max-w-none lg:mx-0">
@@ -1177,6 +1255,16 @@ export function App() {
           <>
             {activeTab === "hoje" ? (
               <TodayScreen
+                practiceDebriefSlot={
+                  debriefPrompt ? (
+                    <PracticeDebriefPrompt
+                      subjectName={subjects.find((s) => s.id === debriefPrompt.classSession.subjectId)?.name}
+                      locationName={locations.find((l) => l.id === debriefPrompt.classSession.locationId)?.name}
+                      onStart={() => setDebriefTarget(debriefPrompt)}
+                      onDismiss={() => handleDismissDebrief(debriefPrompt)}
+                    />
+                  ) : null
+                }
                 now={now}
                 semester={currentSemester}
                 isReadOnly={currentSemester?.isArchived ?? false}
@@ -1386,6 +1474,13 @@ export function App() {
                   });
                 }}
                 onCreateNoteForClass={openFieldNoteForClass}
+                debriefPending={debriefPrompt !== null}
+                onStartDebrief={() => setDebriefTarget(debriefPrompt)}
+                onDismissDebrief={() => {
+                  if (debriefPrompt) handleDismissDebrief(debriefPrompt);
+                }}
+                onQuickCapture={handleQuickCapture}
+                quickCaptureFocus={quickCaptureFocus}
               />
             ) : null}
 
@@ -1403,6 +1498,7 @@ export function App() {
             }}
             onOpenSettings={() => openSettings()}
             pendingReviewsCount={pendingReviewsCount}
+            practiceAttention={debriefPrompt !== null}
           />
         ) : null}
       </div>
@@ -1442,8 +1538,9 @@ export function App() {
           setAttendanceHistorySubjectId(subjectId);
         }}
         onCreateFieldNote={(cls) => {
+          const dateKey = detailTarget?.dateKey;
           setDetailTarget(null);
-          openFieldNoteForClass(cls);
+          openFieldNoteForClass(cls, dateKey);
         }}
       />
 
@@ -1664,8 +1761,18 @@ export function App() {
         }}
       />
 
+      <PracticeDebriefSheet
+        target={debriefTarget}
+        subjects={subjects}
+        locations={locations}
+        todayKey={todayKey}
+        onClose={() => setDebriefTarget(null)}
+        onSave={handleSaveDebrief}
+      />
+
       <FieldNoteModal
         open={noteModalState.open}
+        todayKey={todayKey}
         initialNote={noteModalState.note}
         defaultContext={noteModalState.defaultContext ?? null}
         activeSemesterId={activeSemesterId}

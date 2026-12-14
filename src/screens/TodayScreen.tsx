@@ -128,6 +128,8 @@ interface TodayScreenProps {
   isDemo?: boolean;
   /** "Primeiros passos" card, rendered by App when it applies. */
   gettingStartedSlot?: ReactNode;
+  /** Invite to register today's practice once it ended (rendered above the day). */
+  practiceDebriefSlot?: ReactNode;
   user: AuthUser | null;
   onOpenAuth: () => void;
 }
@@ -178,6 +180,7 @@ export function TodayScreen({
   onLoadP6ATemplate,
   isDemo = false,
   gettingStartedSlot = null,
+  practiceDebriefSlot = null,
   user,
   onOpenAuth,
 }: TodayScreenProps) {
@@ -647,6 +650,8 @@ export function TodayScreen({
         ) : null}
 
         {guideBanner === "gettingStarted" ? gettingStartedSlot : null}
+
+        {semester ? practiceDebriefSlot : null}
 
         {!semester ? (
           <section

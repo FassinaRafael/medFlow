@@ -10,6 +10,8 @@ export interface FieldNoteDraft {
   semesterId: string;
   subjectId: string;
   researchLater: boolean;
+  /** YYYY-MM-DD; "" = none. */
+  practiceDate: string;
 }
 
 export type FieldNotePayload = Omit<FieldNote, "id" | "createdAt">;
@@ -57,6 +59,7 @@ export function draftFromNote(note: FieldNote): FieldNoteDraft {
     semesterId: note.semesterId,
     subjectId: note.subjectId ?? "",
     researchLater: note.researchLater,
+    practiceDate: note.practiceDate ?? "",
   };
 }
 
@@ -73,6 +76,9 @@ export function buildNotePayload(
     content: draft.content,
     tags: parseTags(draft.tagsRaw, draft.researchLater),
     researchLater: draft.researchLater,
+    practiceDate: draft.practiceDate || null,
+    // Any saved edit completes a quick capture.
+    needsReview: false,
   };
 }
 
@@ -84,6 +90,8 @@ export function isDraftUnchanged(note: FieldNote, payload: FieldNotePayload): bo
     payload.semesterId === note.semesterId &&
     payload.subjectId === note.subjectId &&
     payload.researchLater === note.researchLater &&
+    (payload.practiceDate ?? null) === (note.practiceDate ?? null) &&
+    (payload.needsReview ?? false) === (note.needsReview ?? false) &&
     payload.tags.length === note.tags.length &&
     payload.tags.every((t, i) => t === note.tags[i])
   );

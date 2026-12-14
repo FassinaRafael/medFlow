@@ -83,6 +83,8 @@ describe("buildNotePayload / isDraftUnchanged", () => {
       content: "ECG normal",
       tags: ["conduta", "pesquisar"],
       researchLater: true,
+      practiceDate: null,
+      needsReview: false,
     });
     expect(isDraftUnchanged(note, payload)).toBe(true);
   });
@@ -143,5 +145,21 @@ describe("mergeExternalNoteChange", () => {
   it("is a full adoption when there are no local edits", () => {
     const incoming = { ...note, content: "novo", locationId: null };
     expect(mergeExternalNoteChange(base, base, incoming)).toEqual(draftFromNote(incoming));
+  });
+});
+
+describe("practice day and needs-review in drafts", () => {
+  it("carries the practice day and clears needs-review on save", () => {
+    const quick = { ...note, practiceDate: "2026-12-16", needsReview: true };
+    const draft = draftFromNote(quick);
+    expect(draft.practiceDate).toBe("2026-12-16");
+    const payload = buildNotePayload({ ...draft, practiceDate: "" }, quick.title, subjects);
+    expect(payload.practiceDate).toBeNull();
+    expect(payload.needsReview).toBe(false);
+    expect(isDraftUnchanged(quick, buildNotePayload(draft, quick.title, subjects))).toBe(false);
+  });
+
+  it("treats a missing practice day as null", () => {
+    expect(isDraftUnchanged(note, buildNotePayload(draftFromNote(note), note.title, subjects))).toBe(true);
   });
 });

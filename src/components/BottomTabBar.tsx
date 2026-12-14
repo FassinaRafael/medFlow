@@ -12,6 +12,8 @@ interface BottomTabBarProps {
   onSelectTab: (tab: AppTab) => void;
   onOpenSettings: () => void;
   pendingReviewsCount?: number;
+  /** Today's practice ended and wasn't registered yet. */
+  practiceAttention?: boolean;
 }
 
 const TABS: Array<{
@@ -31,6 +33,7 @@ export function BottomTabBar({
   onSelectTab,
   onOpenSettings,
   pendingReviewsCount = 0,
+  practiceAttention = false,
 }: BottomTabBarProps) {
   return (
     <nav
@@ -65,6 +68,16 @@ export function BottomTabBar({
                       animate={{ scale: 1, opacity: 1, transition: SPRING_SNAPPY }}
                       exit={{ scale: 0, opacity: 0, transition: { duration: 0.12 } }}
                       className="absolute -top-0.5 -right-1.5 w-2 h-2 rounded-full bg-warning"
+                    />
+                  ) : null}
+                  {id === "pratica" && practiceAttention ? (
+                    <m.span
+                      key="practice-dot"
+                      aria-label="Prática de hoje para registrar"
+                      initial={{ scale: 0, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1, transition: SPRING_SNAPPY }}
+                      exit={{ scale: 0, opacity: 0, transition: { duration: 0.12 } }}
+                      className="absolute -top-0.5 -right-1.5 w-2 h-2 rounded-full bg-practice"
                     />
                   ) : null}
                 </AnimatePresence>

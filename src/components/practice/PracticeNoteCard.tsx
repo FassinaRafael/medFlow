@@ -59,7 +59,8 @@ export function PracticeNoteCard({
 
       {note.content ? (
         <p className="font-body text-body-md text-on-surface-secondary line-clamp-2 text-pretty">
-          {note.content}
+          {/* Debrief notes use "## " section headings; the preview shows plain text. */}
+          {note.content.replace(/^#{1,3}\s+/gm, "")}
         </p>
       ) : null}
 

@@ -823,6 +823,8 @@ export async function saveFieldNote(
     tags: parsed.tags,
     researchLater: parsed.researchLater,
     createdAt: input.createdAt ?? new Date().toISOString(),
+    practiceDate: parsed.practiceDate,
+    needsReview: parsed.needsReview,
   };
   await database.fieldNotes.put(note);
 
@@ -831,6 +833,39 @@ export async function saveFieldNote(
   }
 
   return note;
+}
+
+/** Saves several notes in one transaction: if any fails validation or the write, none is saved. */
+export async function saveFieldNotes(
+  inputs: Array<Omit<FieldNote, "id" | "createdAt">>,
+  database: MedFlowDatabase = db,
+): Promise<FieldNote[]> {
+  const createdAt = new Date().toISOString();
+  const notes: FieldNote[] = inputs.map((input) => {
+    const parsed = fieldNoteInputSchema.parse(input);
+    return {
+      id: newId(),
+      semesterId: parsed.semesterId,
+      subjectId: parsed.subjectId,
+      locationId: parsed.locationId,
+      title: parsed.title,
+      content: parsed.content,
+      tags: parsed.tags,
+      researchLater: parsed.researchLater,
+      createdAt,
+      practiceDate: parsed.practiceDate,
+      needsReview: parsed.needsReview,
+    };
+  });
+  await database.transaction("rw", database.fieldNotes, () => database.fieldNotes.bulkPut(notes));
+
+  if (shouldSyncCloud(database)) {
+    for (const note of notes) {
+      await queueCloudOperation({ type: "upsert_field_note", note }, database);
+    }
+  }
+
+  return notes;
 }
 
 export async function deleteFieldNote(

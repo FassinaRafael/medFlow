@@ -13,7 +13,7 @@ import {
   type FieldNoteDraft,
   type FieldNotePayload,
 } from "../../lib/fieldNoteDraft";
-import { isResearchPending } from "../../lib/practiceTabEngine";
+import { isResearchPending, noteDayKey } from "../../lib/practiceTabEngine";
 import type { FieldNote, PracticeLocation, Semester, Subject } from "../../types/domain";
 
 type SaveStatus = "idle" | "saving" | "saved" | "short_title" | "error" | "delete_error";
@@ -44,6 +44,7 @@ const AUTOSAVE_DELAY_MS = 400;
 function draftFromContext(
   context: FieldNoteDefaultContext | null,
   fallbackSemesterId: string,
+  todayKey: string,
 ): FieldNoteDraft {
   return {
     title: context?.title ?? "",
@@ -53,6 +54,7 @@ function draftFromContext(
     semesterId: context?.semesterId || fallbackSemesterId,
     subjectId: context?.subjectId ?? "",
     researchLater: false,
+    practiceDate: context?.practiceDate ?? todayKey,
   };
 }
 
@@ -75,7 +77,7 @@ export function PracticeNoteEditor({
   onEdit,
 }: PracticeNoteEditorProps) {
   const [draft, setDraft] = useState<FieldNoteDraft>(() =>
-    note ? draftFromNote(note) : draftFromContext(draftContext, fallbackSemesterId),
+    note ? draftFromNote(note) : draftFromContext(draftContext, fallbackSemesterId, todayKey),
   );
   const [status, setStatus] = useState<SaveStatus>("idle");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -257,6 +259,15 @@ export function PracticeNoteEditor({
                 </option>
               ))}
             </select>
+            <input
+              type="date"
+              aria-label="Dia da prática"
+              title="Dia da prática"
+              value={draft.practiceDate || (noteRef.current ? noteDayKey(noteRef.current) : "")}
+              max={todayKey}
+              onChange={(e) => update({ practiceDate: e.target.value }, "now")}
+              className={SELECT_CLASS}
+            />
           </div>
 
           <div className="flex items-center gap-sm shrink-0">
