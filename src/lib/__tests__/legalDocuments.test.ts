@@ -4,6 +4,7 @@ import {
   LEGAL_DOCUMENTS,
   LEGAL_VERSION,
   buildTermsAcceptanceMetadata,
+  getTermsAcceptanceStatus,
   formatLegalVersion,
 } from "../legalDocuments";
 
@@ -37,5 +38,20 @@ describe("legalDocuments", () => {
       terms_version: LEGAL_VERSION,
       terms_accepted_at: "2026-12-17T16:50:00.000Z",
     });
+  });
+
+  it("asks accounts without a stored version to accept the terms", () => {
+    expect(getTermsAcceptanceStatus(undefined)).toBe("never-accepted");
+    expect(getTermsAcceptanceStatus(null)).toBe("never-accepted");
+    expect(getTermsAcceptanceStatus({})).toBe("never-accepted");
+    expect(getTermsAcceptanceStatus({ terms_version: "" })).toBe("never-accepted");
+    expect(getTermsAcceptanceStatus({ terms_version: 20261217 })).toBe("never-accepted");
+  });
+
+  it("asks again only when the accepted version is older than the current one", () => {
+    expect(getTermsAcceptanceStatus({ terms_version: "2026-12-17" }, "2026-12-17")).toBe("accepted");
+    expect(getTermsAcceptanceStatus({ terms_version: "2026-12-17" }, "2027-03-01")).toBe("outdated");
+    expect(getTermsAcceptanceStatus({ terms_version: "2027-03-01" }, "2026-12-17")).toBe("accepted");
+    expect(getTermsAcceptanceStatus(buildTermsAcceptanceMetadata(new Date()))).toBe("accepted");
   });
 });

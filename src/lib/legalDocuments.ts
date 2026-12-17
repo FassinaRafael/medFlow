@@ -195,3 +195,20 @@ export function buildTermsAcceptanceMetadata(acceptedAt: Date): TermsAcceptanceM
     terms_accepted_at: acceptedAt.toISOString(),
   };
 }
+
+export type TermsAcceptanceStatus = "accepted" | "never-accepted" | "outdated";
+
+/**
+ * Where a signed-in account stands against the current terms, read from its
+ * Supabase user metadata. Accounts created before the terms existed have no
+ * version stored; a version older than LEGAL_VERSION means the terms changed
+ * since the user accepted them. Versions are ISO dates, so they compare as text.
+ */
+export function getTermsAcceptanceStatus(
+  metadata: { terms_version?: unknown } | null | undefined,
+  currentVersion: string = LEGAL_VERSION,
+): TermsAcceptanceStatus {
+  const accepted = metadata?.terms_version;
+  if (typeof accepted !== "string" || accepted.trim() === "") return "never-accepted";
+  return accepted < currentVersion ? "outdated" : "accepted";
+}

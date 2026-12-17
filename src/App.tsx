@@ -6,6 +6,7 @@ import { useNow } from "./hooks/useNow";
 import { m } from "motion/react";
 import { AttendanceHistorySheet } from "./components/AttendanceHistorySheet";
 import { AuthModal } from "./components/AuthModal";
+import { TermsAcceptanceGate } from "./components/TermsAcceptanceGate";
 import { BottomTabBar } from "./components/BottomTabBar";
 import { ClassDetailSheet } from "./components/ClassDetailSheet";
 import { ClassFormModal } from "./components/ClassFormModal";
@@ -96,7 +97,8 @@ import {
 } from "./lib/notificationSupport";
 import { buildDailyDigest } from "./lib/reminderEngine";
 import { isPushNavigateMessage, resolveTabFromUrl } from "./lib/pushPayload";
-import { refreshPushSubscription } from "./lib/pushSubscription";
+import { disablePushOnDevice, refreshPushSubscription } from "./lib/pushSubscription";
+import { getTermsAcceptanceStatus } from "./lib/legalDocuments";
 import {
   pullCloudToLocal,
   resetCloudSyncState,
@@ -1099,6 +1101,17 @@ export function App() {
     clearWeekParityOverrides();
   };
 
+  /** Sign-out from the terms gate: same steps as the account screen's "Sair". */
+  const handleSignOutFromTermsGate = async (): Promise<void> => {
+    if (!supabase) return;
+    await disablePushOnDevice();
+    await supabase.auth.signOut();
+    await handleSignedOut();
+    showToast("Você saiu da conta.");
+  };
+
+  const termsStatus = authUser ? getTermsAcceptanceStatus(authUser.user_metadata) : "accepted";
+
   const openImportFrom = (origin: "none" | "settings"): void => {
     // Coming back from the importer lands on the category that started it.
     if (origin === "settings") setSettingsInitialSection("schedule");
@@ -1705,6 +1718,14 @@ export function App() {
         onSignedOut={handleSignedOut}
         onNotify={showToast}
       />
+
+      {termsStatus !== "accepted" && !authModalState.open ? (
+        <TermsAcceptanceGate
+          status={termsStatus}
+          onSignOut={handleSignOutFromTermsGate}
+          onNotify={showToast}
+        />
+      ) : null}
 
       <OnboardingTourModal
         open={onboardingOpen}
