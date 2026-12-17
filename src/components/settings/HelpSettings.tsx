@@ -1,4 +1,7 @@
-import { Compass, Lightbulb, ListChecks } from "lucide-react";
+import { useState } from "react";
+import { Compass, FileText, Lightbulb, ListChecks, ShieldCheck } from "lucide-react";
+import type { LegalDocumentId } from "../../lib/legalDocuments";
+import { LegalDocumentModal } from "../LegalDocumentModal";
 import { SETTINGS_CARD, SettingsGroup, SettingsLinkRow } from "./SettingsPrimitives";
 
 interface HelpSettingsProps {
@@ -9,7 +12,10 @@ interface HelpSettingsProps {
 }
 
 export function HelpSettings({ onOpenOnboarding, onShowGettingStarted, onResetHints }: HelpSettingsProps) {
+  const [legalDoc, setLegalDoc] = useState<LegalDocumentId | null>(null);
+
   return (
+    <div className="flex flex-col gap-lg">
     <SettingsGroup title="Aprender a usar">
       <div className={`${SETTINGS_CARD} divide-y divide-outline overflow-hidden`}>
         <SettingsLinkRow
@@ -36,5 +42,25 @@ export function HelpSettings({ onOpenOnboarding, onShowGettingStarted, onResetHi
         ) : null}
       </div>
     </SettingsGroup>
+
+    <SettingsGroup title="Termos e privacidade">
+      <div className={`${SETTINGS_CARD} divide-y divide-outline overflow-hidden`}>
+        <SettingsLinkRow
+          icon={FileText}
+          title="Termos de uso"
+          subtitle="Regras de uso do MedFlow"
+          onClick={() => setLegalDoc("terms")}
+        />
+        <SettingsLinkRow
+          icon={ShieldCheck}
+          title="Política de privacidade"
+          subtitle="Que dados guardamos, onde e como pedir exclusão"
+          onClick={() => setLegalDoc("privacy")}
+        />
+      </div>
+    </SettingsGroup>
+
+    <LegalDocumentModal documentId={legalDoc} onClose={() => setLegalDoc(null)} />
+    </div>
   );
 }

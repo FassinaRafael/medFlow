@@ -68,7 +68,7 @@ describe("summarizeSettingsSection", () => {
       "Escuro",
     );
     expect(summarizeSettingsSection("appearance", base)).toBe("Sistema");
-    expect(summarizeSettingsSection("help", base)).toBe("Tour e primeiros passos");
+    expect(summarizeSettingsSection("help", base)).toBe("Tour, termos e privacidade");
     expect(summarizeSettingsSection("data", base)).toBe("Backup e reset");
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canSubmitAuthForm,
   isAlreadyRegisteredAuthError,
   isExistingAccountSignUpResponse,
   translateAuthError,
@@ -49,5 +50,11 @@ describe("authUtils", () => {
     expect(translateAuthError("Auth rate limit exceeded")).toBe(
       "Muitas tentativas em sequência. Aguarde um instante.",
     );
+  });
+
+  it("requires accepting the terms only to sign up", () => {
+    expect(canSubmitAuthForm("login", false)).toBe(true);
+    expect(canSubmitAuthForm("signup", false)).toBe(false);
+    expect(canSubmitAuthForm("signup", true)).toBe(true);
   });
 });

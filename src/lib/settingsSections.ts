@@ -59,7 +59,7 @@ export function summarizeSettingsSection(
     case "appearance":
       return THEME_LABELS[input.themePreference];
     case "help":
-      return "Tour e primeiros passos";
+      return "Tour, termos e privacidade";
     case "data":
       return "Backup e reset";
   }

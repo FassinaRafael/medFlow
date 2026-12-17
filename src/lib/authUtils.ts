@@ -36,3 +36,8 @@ export function isExistingAccountSignUpResponse(
   if (!data.user || !Array.isArray(data.user.identities)) return false;
   return data.user.identities.length === 0;
 }
+
+/** Sign-up requires accepting the terms of use and privacy policy; login doesn't. */
+export function canSubmitAuthForm(mode: "login" | "signup", acceptedTerms: boolean): boolean {
+  return mode === "login" || acceptedTerms;
+}

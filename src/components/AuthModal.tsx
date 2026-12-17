@@ -1,15 +1,23 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { disablePushOnDevice } from "../lib/pushSubscription";
 import type { User } from "@supabase/supabase-js";
-import { AlertCircle, CheckCircle2, Cloud, LogOut, RefreshCw } from "lucide-react";
+import { AlertCircle, ArrowLeft, CheckCircle2, Cloud, LogOut, RefreshCw } from "lucide-react";
 import {
+  canSubmitAuthForm,
   isAlreadyRegisteredAuthError,
   isExistingAccountSignUpResponse,
   translateAuthError,
 } from "../lib/authUtils";
 import type { CloudSyncState } from "../lib/cloudSync";
+import {
+  LEGAL_DOCUMENTS,
+  buildTermsAcceptanceMetadata,
+  type LegalDocumentId,
+} from "../lib/legalDocuments";
 import { isSupabaseConfigured, supabase } from "../lib/supabaseClient";
+import { LegalDocumentBody } from "./LegalDocumentModal";
 import { ModalSheet } from "./ModalSheet";
+import { PasswordInput } from "./PasswordInput";
 
 import { SlidingPill } from "./MotionPrimitives";
 interface AuthModalProps {
@@ -41,12 +49,16 @@ export function AuthModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [legalView, setLegalView] = useState<LegalDocumentId | null>(null);
 
   useEffect(() => {
     if (open) {
       setMode(initialMode);
       setError(null);
       setNotice(null);
+      setAcceptedTerms(false);
+      setLegalView(null);
     }
   }, [open, initialMode]);
 
@@ -59,6 +71,10 @@ export function AuthModal({
     const cleanEmail = email.trim();
     if (!cleanEmail || password.length < 6) {
       setError("Informe um e-mail válido e senha com ao menos 6 caracteres.");
+      return;
+    }
+    if (!canSubmitAuthForm(mode, acceptedTerms)) {
+      setError("Para criar a conta, aceite os Termos de uso e a Política de privacidade.");
       return;
     }
 
@@ -76,6 +92,7 @@ export function AuthModal({
         const { data, error: signUpErr } = await supabase.auth.signUp({
           email: cleanEmail,
           password,
+          options: { data: buildTermsAcceptanceMetadata(new Date()) },
         });
         if (signUpErr) throw signUpErr;
         if (isExistingAccountSignUpResponse(data)) {
@@ -122,14 +139,19 @@ export function AuthModal({
   };
 
   const isImportGate = reason === "import" && !user;
-  const modalTitle = user
+  const showingLegal = legalView !== null && !user;
+  const modalTitle = showingLegal && legalView
+    ? LEGAL_DOCUMENTS[legalView].title
+    : user
     ? "Conta e Sincronização"
     : isImportGate
       ? mode === "signup"
         ? "Criar conta"
         : "Entrar"
       : "Sincronizar na nuvem";
-  const modalSubtitle = user
+  const modalSubtitle = showingLegal
+    ? undefined
+    : user
     ? "Seus dados ficam salvos no aparelho e sincronizados entre celular e iPad"
     : isImportGate
       ? "Salve sua grade na nuvem para não perder nada."
@@ -207,6 +229,18 @@ export function AuthModal({
               <span>Sair da conta</span>
             </button>
           </div>
+        </div>
+      ) : legalView ? (
+        <div className="flex flex-col gap-md">
+          <button
+            type="button"
+            onClick={() => setLegalView(null)}
+            className="self-start inline-flex items-center gap-xs font-label text-body-medium text-primary hover:opacity-80"
+          >
+            <ArrowLeft className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+            <span>{mode === "signup" ? "Voltar ao cadastro" : "Voltar"}</span>
+          </button>
+          <LegalDocumentBody documentId={legalView} />
         </div>
       ) : (
         <div className="flex flex-col gap-md">
@@ -288,9 +322,8 @@ export function AuthModal({
               <label htmlFor="auth-password" className="font-label text-label-md text-on-surface">
                 Senha
               </label>
-              <input
+              <PasswordInput
                 id="auth-password"
-                type="password"
                 autoComplete={mode === "login" ? "current-password" : "new-password"}
                 required
                 minLength={6}
@@ -309,9 +342,35 @@ export function AuthModal({
                 : "Seus dados salvos na nuvem serão carregados neste aparelho."}
             </p>
 
+            {mode === "signup" ? (
+              <div className="flex items-start gap-sm">
+                <input
+                  id="auth-accept-terms"
+                  type="checkbox"
+                  checked={acceptedTerms}
+                  onChange={(e) => {
+                    setAcceptedTerms(e.target.checked);
+                    if (e.target.checked) setError(null);
+                  }}
+                  className="mt-[3px] w-4 h-4 shrink-0 accent-[var(--color-primary)]"
+                />
+                <label htmlFor="auth-accept-terms" className="font-body text-body-md text-on-surface">
+                  Li e aceito os{" "}
+                  <button type="button" onClick={() => setLegalView("terms")} className="text-primary underline">
+                    Termos de uso
+                  </button>{" "}
+                  e a{" "}
+                  <button type="button" onClick={() => setLegalView("privacy")} className="text-primary underline">
+                    Política de privacidade
+                  </button>
+                  .
+                </label>
+              </div>
+            ) : null}
+
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || !canSubmitAuthForm(mode, acceptedTerms)}
               className="w-full inline-flex items-center justify-center px-page-margin py-sm bg-primary text-on-primary rounded-md font-label text-body-medium hover:opacity-90 disabled:opacity-45"
             >
               {submitting
@@ -324,6 +383,18 @@ export function AuthModal({
                     ? "Entrar e sincronizar"
                     : "Criar conta e sincronizar"}
             </button>
+
+            {mode === "login" ? (
+              <p className="font-label text-label-sm text-on-surface-secondary text-center">
+                <button type="button" onClick={() => setLegalView("terms")} className="underline hover:text-on-surface">
+                  Termos de uso
+                </button>
+                {" · "}
+                <button type="button" onClick={() => setLegalView("privacy")} className="underline hover:text-on-surface">
+                  Política de privacidade
+                </button>
+              </p>
+            ) : null}
           </form>
         </div>
       )}
